@@ -377,7 +377,7 @@ function highestOverPlayers(ctx: Ctx, arg: string, zones: GameObject['zone'][]):
   const g = ctx.g;
   let best = 0;
   for (const pl of g.alivePlayers()) {
-    const fc = filterCtxFor(g, pl.id, ctx.source, ctx.svars); fc.event = ctx.event;
+    const fc = filterCtxFor(g, pl.id, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     fc.remembered = ctx.remembered;
     fc.targets = ctx.targets;
     fc.event = ctx.event;
@@ -477,7 +477,7 @@ export function registerCoreValues(): void {
   rv('Count$ValidGraveyard,Exile', countZone(['graveyard', 'exile']));
   rv('Count$ValidExile,Graveyard', countZone(['exile', 'graveyard']));
   rv('Count$LeftGraveyardThisTurn', (ctx, arg) => {
-    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     const spec = arg.trim() || 'Card';
     return ctx.g.s.turnInfo.entered.filter((e) => e.from === 'graveyard').filter((e) => {
       const o = ctx.g.s.lki[e.oldId ?? '']?.obj ?? ctx.g.s.objects[e.id];
@@ -485,7 +485,7 @@ export function registerCoreValues(): void {
     }).length;
   });
   rv('Count$LeftBattlefieldThisTurn', (ctx, arg) => {
-    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     const spec = arg.trim() || 'Card';
     return ctx.g.s.turnInfo.entered.filter((e) => e.from === 'battlefield').filter((e) => {
       const o = ctx.g.s.lki[e.oldId ?? '']?.obj ?? ctx.g.s.objects[e.id];
@@ -642,7 +642,7 @@ export function registerCoreValues(): void {
       const count = (cs: typeof list) => (types ? new Set(cs.flatMap((c) => c.types)).size : cs.length);
       const props = (arg ?? '').replace(/\$CardTypes$/, '').replace(/\+?ControlledBy [A-Za-z.]+/, '').split(' ')[0].split('+').filter((x) => x && x !== 'YouCtrl');
       if (!props.length) return count(list);
-      const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
+      const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
       return count(list.filter((c) => { const o = objOrLki(ctx, c.id); if (!o) return true; try { return matchesFilter(fc, `Card.${props.join('+')}`, o); } catch { return true; } }));
     });
   }
@@ -670,7 +670,7 @@ export function registerCoreValues(): void {
   rv('SpellTargeted$CardManaCost', targeted('ManaCost'));
   rv('Targeted$Amount', (ctx) => ctx.targets.length);
   rv('Targeted$Valid', (ctx, arg) => {
-    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     return ctx.targets.filter((t) => t.kind === 'object' && objOrLki(ctx, t.id) && matchesFilter(fc, arg, objOrLki(ctx, t.id)!)).length;
   });
   // Occult Epiphany, Polluted Cistern
@@ -687,7 +687,7 @@ export function registerCoreValues(): void {
   rv('TriggerObjectsCards$CardTypes', (ctx) => typeCount(ctx, ((ctx.event?.extra?.cards as string[] | undefined) ?? (ctx.event?.card ? [ctx.event.card] : [])).map((id) => objOrLki(ctx, id)).filter(Boolean) as GameObject[]));
   // Skemfar Shadowsage
   rv('Count$MostProminentCreatureType', (ctx, arg) => {
-    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     const tally: Record<string, number> = {};
     let changelings = 0;
     for (const o of ctx.g.inZone('battlefield')) {
@@ -713,7 +713,7 @@ export function registerCoreValues(): void {
   // Winds of Change
   rv('Remembered$Amount', (ctx) => ctx.remembered.filter((id) => !id.startsWith('p:') && !id.startsWith('ch:')).length);
   rv('Remembered$Valid', (ctx, arg) => {
-    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     fc.remembered = ctx.remembered;
     return ctx.remembered.filter((r) => { const o = objOrLki(ctx, r); return o && matchesFilter(fc, arg, o); }).length;
   });
@@ -724,7 +724,7 @@ export function registerCoreValues(): void {
   rv('TriggerCount$ScryBottom', (ctx) => Number(ctx.event?.extra?.bottom ?? 0));
   // Raft Security Officer
   rv('AllTargeted$Valid', (ctx, arg) => {
-    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
+    const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     const all = Object.values(ctx.allTargets ?? {}).flat();
     return (all.length ? all : ctx.targets).filter((t) => t.kind === 'object' && objOrLki(ctx, t.id) && matchesFilter(fc, arg, objOrLki(ctx, t.id)!)).length;
   });

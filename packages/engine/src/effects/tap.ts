@@ -28,7 +28,7 @@ registerEffect('Untap', {
       const g = ctx.g;
       const n = num(ctx, ab, 'Amount', 1);
       for (const who of playersOf(ctx, ab, 'You')) {
-        const fc = filterCtxFor(g, who, ctx.source, ctx.svars); fc.event = ctx.event;
+        const fc = filterCtxFor(g, who, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
         fc.remembered = ctx.remembered; fc.imprinted ??= ctx.imprinted; fc.targets = ctx.targets; fc.event = ctx.event;
         const pool = g.inZone('battlefield').filter((o) => o.tapped && matchesFilter(fc, ab.params.UntapType!, o));
         const k = Math.min(n, pool.length);

@@ -96,6 +96,12 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
         if (o && o.zone === 'stack') out.objects.push(o);
         break;
       }
+      // Vodalian War Machine
+      case 'TriggeredSpellAbility>TappedCards': {
+        const it = g.s.stack.find((i) => i.id === ev?.extra?.stackId);
+        out.objects.push(...((it?.scratch?.tapped ?? []) as GameObject[]).map((o) => g.obj(o.id) ?? o));
+        break;
+      }
       case 'ExiledWith': case 'ExiledWithSource': {
         for (const id of (ctx.source ?? ctx.sourceLki?.obj)?.linked ?? []) { const o = g.obj(id); if (o && o.zone === 'exile') out.objects.push(o); }
         break;

@@ -39,7 +39,7 @@ registerEffect('Dig', {
       } else g.log(`${g.pn(ctx.controller)} looks at the top ${top.length === 1 ? 'card' : `${top.length} cards`} of ${pl === ctx.controller ? 'their' : `${g.pn(pl)}'s`} library.`);
       // Gonti, Night Minister
       if (p.ForceReveal) for (const viewer of resolveDefined(ctx, p.ForceReveal).players) g.s.revealed.push({ id: ++g.s.nextReveal, cards: top.map((o) => o.id), by: pl, to: [viewer], reason: ctx.sourceName });
-      const fc = filterCtxFor(g, pl, ctx.source, ctx.svars); fc.event = ctx.event;
+      const fc = filterCtxFor(g, pl, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
       fc.x = ctx.x; fc.scratch = ctx.scratch;
       if (!fc.targets) fc.targets = ctx.targets;
       fc.imprinted ??= ctx.imprinted;
@@ -158,7 +158,7 @@ registerEffect('DigMultiple', {
       g.s.revealed.push({ id: ++g.s.nextReveal, cards: top.map((o) => o.id), by: pl, to: 'all', reason: ctx.sourceName });
       g.log(`${g.pn(pl)} reveals ${top.map((o) => g.r(o)).join(', ')}.`);
     }
-    const fc = filterCtxFor(g, pl, ctx.source, ctx.svars); fc.event = ctx.event;
+    const fc = filterCtxFor(g, pl, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     const kinds = (p.ChangeValid ?? 'Card').split(',').map((x) => x.trim());
     const cands = top.filter((o) => kinds.some((k) => matchesFilter(fc, k, o)));
     const labels = kinds.map((k) => describeFilter(k));

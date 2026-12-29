@@ -14,7 +14,7 @@ function wouldDestroy(ctx: Ctx, spellId: string, spec: string): boolean {
   const item = g.s.stack.find((i) => i.id === spellId || i.sourceId === spellId);
   const spell = g.obj(spellId as never);
   if (!item || !spell) return false;
-  const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars);
+  const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
   const mine = g.inZone('battlefield').filter((o) => matchesFilter(fc, spec, o));
   const face = g.face(spell);
   const lines = [...face.abilities, ...Object.values(face.svars)].map((l) => (typeof l === 'string' ? l : l.raw));

@@ -63,8 +63,10 @@ function* keepHouse(g: G, t: PendingTrigger): Gen<void> {
   const ctx = ctxFor(g, { controller: t.controller, source, sourceName: source ? safeName(g, source) : '?', svars: t.svars, event: t.event, trigger: t.trigger, remembered: t.remembered });
   if (!source && sourceLki) ctx.sourceLki = sourceLki;
   yield* runChain(ctx, t.ability);
+  // Vodalian War Machine
+  if (source && t.ability.api === 'Cleanup' && t.trigger.params.Phase === 'Cleanup' && t.ability.params.ClearRemembered === 'True') { source.remembered = []; g.touch(); }
   // Infinite Reflection
-  if (source && t.ability.api === 'Bookkeeping' && t.ability.params.RememberObjects) { source.remembered = [...ctx.remembered]; g.touch(); }
+  if (source && t.ability.api === 'Bookkeeping' && t.ability.params.RememberObjects) { source.remembered = t.ability.params.RememberObjects.includes('TappedCards') ? [...new Set([...source.remembered, ...ctx.remembered])] : [...ctx.remembered]; g.touch(); }
 }
 
 function* orderTriggers(g: G, pid: string, ts: PendingTrigger[]): Gen<PendingTrigger[]> {
@@ -101,7 +103,7 @@ function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
     if (linked?.length) { remembered = [...linked]; ctx.remembered = [...linked]; }
   }
   // Living Lore
-  if (!remembered?.length && srcObj?.remembered.length && /Defined\$ (Remembered|Player\.IsRemembered)\b/.test(t.ability.raw)) { remembered = [...srcObj.remembered]; ctx.remembered = [...srcObj.remembered]; }
+  if (!remembered?.length && srcObj?.remembered.length && /Defined\$ (Remembered|Player\.IsRemembered)\b|ValidCards\$ [^|]*\.IsRemembered/.test(t.ability.raw)) { remembered = [...srcObj.remembered]; ctx.remembered = [...srcObj.remembered]; }
   let modes: string[] = [];
   const h = getEffect(t.ability.api);
   if (h?.castTimeAbilities) {

@@ -35,7 +35,7 @@ registerEffect('ChangeTargets', {
       let needs = collectNeeds(cx, item.ability, item.modes).filter((n) => (item.targets[n.key] ?? []).length);
       const only = ab.params.TargetRestriction;
       if (only) {
-        const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
+        const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
         needs = needs.map((n) => ({ ...n, legal: n.legal.filter((t) => { const c = t.kind === 'player' ? t.id : g.obj(t.id); return !!c && matchesFilter(fc, only, c); }) }));
         if (needs.some((n) => !n.legal.length)) continue;
       }
@@ -60,7 +60,7 @@ registerEffect('ChangeTargets', {
       // Grip of Chaos, Chef's Kiss
       if (ab.params.RandomTarget === 'True') {
         const only2 = ab.params.RandomTargetRestriction;
-        const fc = filterCtxFor(g, ctx.controller, ctx.source, ctx.svars); fc.event = ctx.event;
+        const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
         const next = { ...item.targets };
         for (const nd of needs) {
           next[nd.key] = (item.targets[nd.key] ?? []).map((was) => {
