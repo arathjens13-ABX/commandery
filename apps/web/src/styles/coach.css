@@ -13,8 +13,6 @@
 .coach-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 2px 12px; }
 .coach-list li::before { content: '✓ '; color: var(--good); }
 .coach-done .row { margin-top: 10px; }
-@keyframes coach-glow { 50% { outline-color: color-mix(in srgb, var(--coach) 35%, transparent); } }
-@media (prefers-reduced-motion: reduce) { :root .tile, :root [data-coach], :root [data-coach-card] { animation: none !important; } }
 .ph-dock .coach { margin: 2px 2px 4px; padding: 7px 10px; font-size: 14px; line-height: 1.35; max-height: 32vh; overflow: auto; }
 .ph-dock .coach p { margin-top: 3px; }
 .ph-dock .coach-title { font-size: 15px; }

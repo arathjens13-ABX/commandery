@@ -83,7 +83,7 @@ export interface PlayMove {
 }
 export interface PlayMotion {
   moves: PlayMove[];
-  entered: Map<ObjectId, 'fly' | 'drop' | 'draw'>;
+  entered: Map<ObjectId, 'fly' | 'drop' | 'draw' | 'pop'>;
 }
 
 const EMPTY_MOTION: PlayMotion = { moves: [], entered: new Map() };
@@ -91,7 +91,7 @@ const EMPTY_MOTION: PlayMotion = { moves: [], entered: new Map() };
 export function playMotion(prev: GameView | null, next: GameView): PlayMotion {
   if (!prev || prev.gameId !== next.gameId || next.version <= prev.version) return EMPTY_MOTION;
   const moves: PlayMove[] = [];
-  const entered = new Map<ObjectId, 'fly' | 'drop' | 'draw'>();
+  const entered = new Map<ObjectId, 'fly' | 'drop' | 'draw' | 'pop'>();
   const prevStack = new Set(prev.stack.map((s) => s.id));
   const nextStack = new Set(next.stack.map((s) => s.id));
   const usedHand = new Set<ObjectId>();
@@ -137,7 +137,7 @@ export function playMotion(prev: GameView | null, next: GameView): PlayMotion {
         moves.push({ key: `${next.version}:p:${id}`, name: o.name ?? 'Card', show: id, from: h ? { kind: 'obj', id: h } : { kind: 'player', id: o.controller }, to: { kind: 'obj', id } });
         continue;
       }
-      entered.set(id, 'drop');
+      entered.set(id, o.isToken ? 'pop' : 'drop');
     }
   }
   if (next.you) {

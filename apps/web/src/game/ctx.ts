@@ -43,7 +43,7 @@ export interface GameCtxValue {
   /** Answer the manual draw prompt. */
   drawNow(): void;
   dropCard(id: ObjectId, to: import('@commandery/shared').ZoneName): void;
-  entered?: ReadonlyMap<ObjectId, 'fly' | 'drop' | 'draw'>;
+  entered?: ReadonlyMap<ObjectId, 'fly' | 'drop' | 'draw' | 'pop'>;
 }
 
 export const GameCtx = createContext<GameCtxValue | null>(null);

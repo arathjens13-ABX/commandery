@@ -71,7 +71,7 @@ function Glow({ tip }: { tip: CoachTip }) {
     ...(tip.press ? [`[data-coach="${tip.press}"]`] : (tip.cards ?? []).filter(safe).flatMap((id) => [`.table-root .tile[data-id="${id}"]`, `.table-root .tile[data-members~="${id}"]`, `[data-coach-card="${id}"]`])),
   ];
   if (!at.length) return null;
-  return <style>{`${at.join(',')}{outline:3px solid var(--coach);outline-offset:3px;animation:coach-glow 1.6s ease-in-out infinite}`}</style>;
+  return <style>{`${at.join(',')}{outline:3px solid var(--coach);outline-offset:3px}`}</style>;
 }
 
 export function Coach({ c, view, tab, onFinish }: { c: CoachState; view: GameView; /** phone */ tab?: 'you' | 'opps' | 'log'; onFinish?(): void }) {

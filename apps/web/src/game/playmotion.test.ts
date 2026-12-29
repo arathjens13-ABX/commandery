@@ -40,16 +40,16 @@ describe('card play motion', () => {
     expect(m.moves).toHaveLength(1);
     expect(m.moves[0]).toMatchObject({ from: { kind: 'obj', id: 'h1' }, to: { kind: 'stack', id: 'st' }, show: 's1' });
   });
-  it('flies a resolved permanent from the stack, a land from hand, and drops a token in place', () => {
+  it('flies a resolved permanent from the stack, a land from hand, drops a returned card in place, and pops a token', () => {
     const st = [{ id: 'st', sourceId: 's1', cardId: 'ring', controller: 'me', kind: 'spell' as const, name: 'Ring', text: '', targets: [] }];
     const a = view(1, { s1: { zone: 'stack', cardId: 'ring' }, h1: { zone: 'hand', cardId: 'forest' } }, { stack: st });
-    const b = view(2, { b1: { zone: 'battlefield', cardId: 'ring' }, b2: { zone: 'battlefield', cardId: 'forest' }, t1: { zone: 'battlefield', isToken: true } });
+    const b = view(2, { b1: { zone: 'battlefield', cardId: 'ring' }, b2: { zone: 'battlefield', cardId: 'forest' }, t1: { zone: 'battlefield', isToken: true }, r1: { zone: 'battlefield', cardId: 'bear' } });
     const m = playMotion(a, b);
     expect(m.moves.map((x) => [x.from, x.to])).toEqual([
       [{ kind: 'stack', id: 'st' }, { kind: 'obj', id: 'b1' }],
       [{ kind: 'obj', id: 'h1' }, { kind: 'obj', id: 'b2' }],
     ]);
-    expect(Object.fromEntries(m.entered)).toEqual({ b1: 'fly', b2: 'fly', t1: 'drop' });
+    expect(Object.fromEntries(m.entered)).toEqual({ b1: 'fly', b2: 'fly', r1: 'drop', t1: 'pop' });
   });
   it("starts an opponent's land drop at their seat, and marks my new hand cards as drawn", () => {
     const a = view(1, {}, { hands: { opp: 3 } });
