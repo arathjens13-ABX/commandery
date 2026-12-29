@@ -9,16 +9,20 @@ const shots = process.env.GUIDED_SHOTS;
 /** Clicks only what the coach lights up, until `stop` */
 async function follow(page: Page, stop: () => Promise<boolean>, size: string): Promise<string[]> {
   const said: string[] = [];
-  const end = Date.now() + 100_000;
+  const began = Date.now();
+  const end = began + 100_000;
+  let seen = '';
+  page.on('crash', () => console.log(`page crashed (${size}) after ${Date.now() - began} ms\n${said.slice(-4).join('\n')}\non screen: ${seen}`));
   while (Date.now() < end) {
     if (await stop()) return said;
+    seen = await page.evaluate(() => [...document.querySelectorAll('.table-root [class*="ax-"], .table-root [class*="fx-"], body > div:not(#root)')].map((e) => e.className).filter((c) => typeof c === 'string').slice(0, 12).join(' | '));
     const at = await page.evaluate(() => {
       const now = document.querySelector('.coach-now')?.textContent ?? '';
       const sel = document.querySelector('.coach style')?.textContent?.split('{')[0];
       document.querySelector('[data-e2e-next]')?.removeAttribute('data-e2e-next');
-      const seen = sel ? [...document.querySelectorAll<HTMLElement>(sel)].filter((e) => e.offsetParent && e.getBoundingClientRect().width > 0 && !(e as HTMLButtonElement).disabled) : [];
-      seen[0]?.setAttribute('data-e2e-next', '');
-      return { now, lit: seen.length, sel, title: document.querySelector('.coach-title')?.textContent ?? '' };
+      const lit = sel ? [...document.querySelectorAll<HTMLElement>(sel)].filter((e) => e.offsetParent && e.getBoundingClientRect().width > 0 && !(e as HTMLButtonElement).disabled) : [];
+      lit[0]?.setAttribute('data-e2e-next', '');
+      return { now, lit: lit.length, sel, title: document.querySelector('.coach-title')?.textContent ?? '' };
     });
     const line = `${at.title}: ${at.now}`;
     if (at.now && said.at(-1) !== line) {
