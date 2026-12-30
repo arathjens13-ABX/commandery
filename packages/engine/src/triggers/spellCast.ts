@@ -28,7 +28,8 @@ for (const mode of ['SpellCast', 'SpellCastOrCopy']) {
       if (!validPlayer(tc, ev, 'ValidControllingPlayer', ev.player)) return false;
       if (p.ActivatorThisTurnCast) {
         const m = /^(EQ|GE|LE)(\d+)$/.exec(p.ActivatorThisTurnCast);
-        const n = ev.player ? (tc.g.s.turnInfo.cast[ev.player] ?? []).length : 0;
+        // Tuvasa the Sunlit
+        const n = castThisTurn(tc, ev, p.ValidCard ?? 'Card');
         if (m && !(m[1] === 'EQ' ? n === +m[2] : m[1] === 'GE' ? n >= +m[2] : n <= +m[2])) return false;
       }
       if (p.ActivatorThisTurnCastEach && !firstOfSome(tc, ev, p.ActivatorThisTurnCastEach)) return false;
@@ -57,17 +58,25 @@ for (const mode of ['SpellCast', 'SpellCastOrCopy']) {
   });
 }
 
+function castThisTurn(tc: import('../registry.js').TrigCtx, ev: import('../state.js').GameEvent, spec: string): number {
+  if (!ev.player) return 0;
+  const fc = trigFc(tc, ev);
+  return (tc.g.s.turnInfo.cast[ev.player] ?? []).filter((x) => {
+    const o = tc.g.obj(x.id) ?? tc.g.s.lki[x.id]?.obj;
+    return spec === 'Card' || (!!o && matchesFilter(fc, spec, o));
+  }).length;
+}
+
 /** Alania, Divergent Storm */
 function firstOfSome(tc: import('../registry.js').TrigCtx, ev: import('../state.js').GameEvent, spec: string): boolean {
   const m = /^(EQ|GE|LE)(\d+)$/.exec(spec);
   if (!m || !ev.player || !ev.card) return false;
   const fc = trigFc(tc, ev);
-  const cast = (tc.g.s.turnInfo.cast[ev.player] ?? []).map((x) => tc.g.obj(x.id) ?? tc.g.s.lki[x.id]?.obj);
   const spell = tc.g.obj(ev.card);
   if (!spell) return false;
   return (tc.trig.params.ValidCard ?? 'Card').split(',').some((alt) => {
     if (!matchesFilter(fc, alt, spell)) return false;
-    const n = cast.filter((o) => !!o && matchesFilter(fc, alt, o)).length;
+    const n = castThisTurn(tc, ev, alt);
     return m[1] === 'EQ' ? n === +m[2] : m[1] === 'GE' ? n >= +m[2] : n <= +m[2];
   });
 }
