@@ -68,8 +68,8 @@ export function counterText(k: string, n: number): string {
 }
 
 /** Long List of the Ents */
-function ChosenType({ types, chip = false, above }: { types: string[]; chip?: boolean; above?: 'pt' | 'shield' | false }) {
-  const full = `Chosen type: ${types.join(', ')}`;
+function ChosenType({ types, chip = false, above, word = 'Chosen type' }: { types: string[]; chip?: boolean; above?: 'pt' | 'shield' | false; word?: string }) {
+  const full = `${word}: ${types.join(', ')}`;
   return (
     <span className={chip ? 'chip-chosen' : cx('chosen-type', above && 'chosen-over', above === 'shield' && 'chosen-over-shield')} title={full}>
       <b>{types.at(-1)}</b>
@@ -133,7 +133,10 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
   const ptTitle = shift && face ? `Printed ${face.power}/${face.toughness}, now ${o.power}/${o.toughness}${o.damage ? ` with ${o.damage} damage` : ''}` : o.damage ? `${o.damage} damage marked` : undefined;
   const tag = g.tags[id];
   const role = o.zone === 'battlefield' ? blockRole(g.view, o) : null;
-  const chosen = o.zone === 'battlefield' && o.chosenTypes?.length ? o.chosenTypes : null;
+  // Space Beleren
+  const sector = o.zone === 'battlefield' && o.sector ? [o.sector[0].toUpperCase() + o.sector.slice(1)] : null;
+  const chosen = (sector && [{ alpha: 'α', beta: 'β', gamma: 'γ' }[o.sector!] ?? sector[0]]) ?? (o.zone === 'battlefield' && o.chosenTypes?.length ? o.chosenTypes : null);
+  const word = sector ? 'Sector' : 'Chosen type';
   const chip = variant === 'chip';
   const choosing = g.view.pending?.mine && (g.view.pending.decision.kind === 'chooseCards' || g.view.pending.decision.kind === 'chooseTargets');
   const picked = choosing && (hl === 'selected' || hl === 'legal' || hl === 'target' || hl === 'nofit') ? hl === 'selected' : undefined;
@@ -183,7 +186,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
       {...trig}
       role="button"
       tabIndex={0}
-      aria-label={`${d.name}${count > 1 ? ` x${count}` : ''}${chosen ? `, chosen type ${chosen.join(', ')}` : ''}`}
+      aria-label={`${d.name}${count > 1 ? ` x${count}` : ''}${chosen ? `, ${word.toLowerCase()} ${(sector ?? chosen).join(', ')}` : ''}`}
       aria-pressed={picked}
       aria-disabled={hl === 'nofit' || undefined}
       onKeyDown={(e) => {
@@ -206,7 +209,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
             {o.isCommander && <span className="chip-star" title="Commander">★</span>}
             {o.summoningSick && !o.tapped && o.types?.includes('creature') && <span className="chip-sick" {...explains('sick')}>z</span>}
           </div>
-          {chosen && <div className="chip-line chip-sub"><ChosenType types={chosen} chip /></div>}
+          {chosen && <div className="chip-line chip-sub"><ChosenType types={chosen} word={word} chip /></div>}
           {showBadges && (o.attacking || o.blocking?.length || tag || o.damage > 0 || Object.values(o.counters).some(Boolean) || o.faceDown || kws.length > 0) && (
             <div className="chip-line chip-sub">
               {o.attacking && <span className="chip-atk" title={`Attacking ${atkTarget}`}>ATK → {atkTarget}</span>}
@@ -236,7 +239,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
         <>
           <CardFrame d={d} size={size} />
           {count > 1 && <span className="grp-count">×{count}</span>}
-          {chosen && <ChosenType types={chosen} above={showBadges && (o.counters.loyalty || o.counters.defense || o.loyalty || o.defense ? 'shield' : pt ? 'pt' : false)} />}
+          {chosen && <ChosenType types={chosen} word={word} above={showBadges && (o.counters.loyalty || o.counters.defense || o.loyalty || o.defense ? 'shield' : pt ? 'pt' : false)} />}
           {showBadges && (
             <>
               {pt && (

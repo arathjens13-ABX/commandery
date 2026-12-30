@@ -1,3 +1,4 @@
+import { unmask } from './ops.js';
 import { blockerLimits } from './statics/misc.js';
 import { extraBlocks } from './statics/continuous.js';
 import { formBands, spreadBlocks, defenderAssigns } from './banding.js';
@@ -635,6 +636,8 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
   const combat = s.combat;
   if (!combat) return;
   const assignments: Assignment[] = [];
+  // Illusionary Mask
+  for (const a of combat.attackers) for (const id of [a.id, ...a.blockedBy]) { const o = g.obj(id); if (o) unmask(g, o); }
   // CR 702.19b, 510.1c
   const lethalLeft = (t: GameObject, deathtouch: boolean): number => {
     const already = assignments.filter((x) => x.to.kind === 'object' && x.to.id === t.id && x.amount > 0);

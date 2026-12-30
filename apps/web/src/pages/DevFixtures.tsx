@@ -851,6 +851,13 @@ export function withChosenTypes(view: GameView, said: boolean): GameView {
   return { ...view, objects, log: said ? [...view.log, pick(1, view.you, 'Elf'), pick(2, opp.id, 'Goblin')] : view.log };
 }
 
+/** Space Beleren */
+export function withSectors(view: GameView): GameView {
+  const objects = { ...view.objects };
+  Object.values(objects).filter((o) => o.zone === 'battlefield' && o.types?.includes('creature')).forEach((o, i) => { objects[o.id] = { ...o, sector: ['alpha', 'beta', 'gamma'][i % 3] }; });
+  return { ...view, objects };
+}
+
 /** Ghostly Prison */
 export function withPrison(view: GameView, which: string, mana = 10): GameView {
   const pd = view.pending;
@@ -1106,6 +1113,7 @@ export function DevFixturesPage() {
   }, [replay]);
   if (fx4 && replay) fx4 = { ...fx4, view: replay.views[replay.i]! };
   if (fx4 && chosen) fx4 = { ...fx4, view: withChosenTypes(fx4.view, picked) };
+  if (fx4 && new URLSearchParams(location.search).get('sector') === '1') fx4 = { ...fx4, view: withSectors(fx4.view) };
   const demoSrc = typeof location !== 'undefined' && new URLSearchParams(location.search).get('src') === '1';
   const fx = fx4 && demoSrc && fx4.view.pending?.mine && fx4.view.you ? { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...fx4.view.pending.decision, sourceId: fx4.view.zones[fx4.view.you]?.hand.at(-1) } } } } : fx4;
   const ensure = useCardCache((s) => s.put);

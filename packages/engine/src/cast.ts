@@ -2539,7 +2539,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   const item: StackItem = {
     id: g.newMiscId('a'), kind: 'activated', sourceId: obj.id, sourceName: g.nameOf(obj), controller: player, ability: ab, svars: { ...c.svars }, targets, x, modes,
     kicked: 0, isCopy: false, text: describe(ctx, ab) || cleanText(modesText(c.svars, ab, modes) ?? '', { name: g.nameOf(obj) }), abilityIndex: abIdx, remembered: [...obj.remembered],
-    manaSpent: spent ? { total: spent.total, colors: spent.colors, ...(spent.kinds ? { kinds: spent.kinds } : {}) } : undefined,
+    manaSpent: spent ? { total: spent.total, colors: spent.colors, byColor: spent.byColor, ...(spent.kinds ? { kinds: spent.kinds } : {}) } : undefined,
   };
   item.scratch = scratch;
   s.stack.push(item);

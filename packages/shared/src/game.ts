@@ -84,6 +84,8 @@ export interface CardView {
   artFace?: number;
   support?: 'full' | 'partial' | 'manual';
   chosenTypes?: string[];
+  /** Space Beleren */
+  sector?: string;
   revealed?: boolean;
   /** Only for the player who may play it */
   play?: PlayState;
