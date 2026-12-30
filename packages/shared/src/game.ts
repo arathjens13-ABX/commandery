@@ -32,6 +32,15 @@ export type CommanderKey = string;
 
 // ---------------------------------------------------------------- views ----
 
+export type PlayWait = 'timing' | 'step' | 'landUsed' | 'mana' | 'cost' | 'targets' | 'stopped' | 'splitSecond';
+
+export interface PlayState {
+  cost?: string;
+  wait?: PlayWait;
+  /** Missing mana, as symbols */
+  short?: string;
+}
+
 export interface CardView {
   id: ObjectId;
   cardId?: string;
@@ -76,6 +85,8 @@ export interface CardView {
   support?: 'full' | 'partial' | 'manual';
   chosenTypes?: string[];
   revealed?: boolean;
+  /** Only for the player who may play it */
+  play?: PlayState;
 }
 
 export interface CommanderState {

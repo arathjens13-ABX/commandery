@@ -5,6 +5,7 @@ import { cx } from '../lib/util';
 import { CardTile } from './BFCard';
 import { useGame } from './ctx';
 import { playerName } from './helpers';
+import { MayPlayMark } from './MayPlay';
 
 const ZONE_WORD: Record<string, string> = { hand: 'in hand', library: 'in library', graveyard: 'in graveyard', exile: 'in exile', battlefield: 'on battlefield', stack: 'on the stack', command: 'in command zone' };
 
@@ -159,8 +160,8 @@ export function LibraryTop({ pid }: { pid: PlayerId }) {
   const o = id ? g.view.objects[id] : undefined;
   if (!o) return null;
   return (
-    <button className="wt-chip wt-chip-btn wt-chip-top" title="The top card of this library is known to you. Click to inspect." onClick={(e) => { e.stopPropagation(); usePreview.getState().pin(g.cardOf(o)); }}>
-      Top: {o.name}
+    <button className="wt-chip wt-chip-btn wt-chip-top" title="The top card of this library is known to you. Click to inspect." onClick={(e) => { e.stopPropagation(); if (o.play && !g.readOnly) g.openZone(pid, 'library'); else usePreview.getState().pin(g.cardOf(o)); }}>
+      Top: {o.name} <MayPlayMark pid={pid} zone="library" />
     </button>
   );
 }

@@ -9,6 +9,7 @@ import { ManaCost } from '../components/ManaCost';
 import { CardTile, Battlefield } from './BFCard';
 import { CommanderPortrait } from '../lobby/visuals';
 import { useGame } from './ctx';
+import { MayPlayMark } from './MayPlay';
 import { groupBattlefield, playerName } from './helpers';
 import { attackedByText } from './combat';
 import { KnownHand, LibraryTop } from './Reveals';
@@ -178,10 +179,10 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
           <span className="zone-chip" title="Cards in library">Lib {p.libraryCount}</span>
           <LibraryTop pid={p.id} />
           <button className="zone-chip btn-link" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'graveyard'); }}>
-            Graveyard {z?.graveyard.length ?? 0}
+            Graveyard {z?.graveyard.length ?? 0} <MayPlayMark pid={p.id} zone="graveyard" />
           </button>
           <button className="zone-chip btn-link" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'exile'); }}>
-            Exile {z?.exile.length ?? 0}
+            Exile {z?.exile.length ?? 0} <MayPlayMark pid={p.id} zone="exile" />
           </button>
           {maxCmd !== null && <button className={cx('zone-chip btn-link', maxCmd >= 15 && 'zone-warn')} onClick={(e) => { e.stopPropagation(); setCmdOpen(true); }} {...explains('commanderDamage', { note: 'This is the most taken from one commander. Click for details.' })}>
             Cmdr dmg {maxCmd}

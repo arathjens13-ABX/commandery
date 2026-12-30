@@ -7,6 +7,8 @@ import { usePreview } from '../components/Preview';
 import { cx } from '../lib/util';
 import { PermGroup } from './BFCard';
 import { useGame } from './ctx';
+import { MayPlayMark, markWords } from './MayPlay';
+import { fullWhy } from './playWhy';
 import { zonedBattlefield, type BoardZone } from './helpers';
 import { groupPermanents } from './stack';
 import { libraryItems } from './TableKit';
@@ -103,6 +105,7 @@ export function Piles({ p }: { p: PlayerView }) {
   const dEx = useDropZone('exile', isYou && !g.readOnly);
   const menu = (e: { clientX: number; clientY: number }, items: MenuItem[]) => openMenu(e.clientX, e.clientY, items);
   const zoneMenu = (zone: 'graveyard' | 'exile'): MenuItem[] => [{ header: true, label: zone === 'graveyard' ? 'Graveyard' : 'Exile' }, { label: 'Look through', onClick: () => g.openZone(p.id, zone) }];
+  const playTop: MenuItem[] = top?.play ? [{ label: `Play the top card (${top.name})`, disabled: !!fullWhy(v, top) || !g.hl[top.id], title: fullWhy(v, top) ?? undefined, onClick: () => g.onObjectClick(top.id) }, { separator: true }] : [];
   const libTitle = drawHere ? 'Draw your card for the turn' : top ? `Library: ${p.libraryCount} cards. You know the top card: ${top.name}. Click to inspect it.` : `Library: ${p.libraryCount} cards`;
   return (
     <div className="zpiles" aria-label={`${p.name}: library, graveyard and exile`}>
@@ -110,7 +113,7 @@ export function Piles({ p }: { p: PlayerView }) {
         type="button"
         className={cx('zpile', 'zpile-lib', drawHere && 'zpile-draw', !p.libraryCount && 'zpile-none', dLib.over && 'drop-over')}
         title={isYou && !drawHere ? `${libTitle}. Click for library actions; drop a card here to put it on top.` : libTitle}
-        aria-label={drawHere ? 'Draw a card' : `Library, ${p.libraryCount} cards`}
+        aria-label={drawHere ? 'Draw a card' : `Library, ${p.libraryCount} cards${markWords(g, p.id, 'library')}`}
         aria-haspopup={isYou && !drawHere ? 'menu' : undefined}
         {...dLib.props}
         onContextMenu={(e) => {
@@ -122,7 +125,7 @@ export function Piles({ p }: { p: PlayerView }) {
         onClick={(e) => {
           e.stopPropagation();
           if (drawHere) g.drawNow();
-          else if (isYou && !g.readOnly) menu(e, top ? [...libraryItems(g), { separator: true }, { label: `Inspect the top card (${top.name})`, onClick: () => usePreview.getState().pin(g.cardOf(top)) }] : libraryItems(g));
+          else if (isYou && !g.readOnly) menu(e, top ? [...playTop, ...libraryItems(g), { separator: true }, { label: `Inspect the top card (${top.name})`, onClick: () => usePreview.getState().pin(g.cardOf(top)) }] : libraryItems(g));
           else if (top) usePreview.getState().pin(g.cardOf(top));
         }}
       >
@@ -130,18 +133,21 @@ export function Piles({ p }: { p: PlayerView }) {
         <span className="zpile-cap">
           {drawHere ? 'Draw' : top ? 'Top known' : 'Library'} <b>{p.libraryCount}</b>
         </span>
+        <MayPlayMark pid={p.id} zone="library" />
       </button>
-      <button type="button" {...dGy.props} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); menu(e, zoneMenu('graveyard')); }} className={cx('zpile', 'zpile-gy', !gyTop && 'zpile-none', dGy.over && 'drop-over')} aria-label={`Graveyard, ${z?.graveyard.length ?? 0} cards`} title={`Graveyard: ${z?.graveyard.length ?? 0} cards. Click to look through it.`} onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'graveyard'); }}>
+      <button type="button" {...dGy.props} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); menu(e, zoneMenu('graveyard')); }} className={cx('zpile', 'zpile-gy', !gyTop && 'zpile-none', dGy.over && 'drop-over')} aria-label={`Graveyard, ${z?.graveyard.length ?? 0} cards${markWords(g, p.id, 'graveyard')}`} title={`Graveyard: ${z?.graveyard.length ?? 0} cards. Click to look through it.`} onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'graveyard'); }}>
         <span className="zpile-face">{gyTop && <CardFrame d={g.cardOf(gyTop)} size="xs" />}</span>
         <span className="zpile-cap">
           Graveyard <b>{z?.graveyard.length ?? 0}</b>
         </span>
+        <MayPlayMark pid={p.id} zone="graveyard" />
       </button>
-      <button type="button" {...dEx.props} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); menu(e, zoneMenu('exile')); }} className={cx('zpile', 'zpile-ex', !exTop && 'zpile-none', dEx.over && 'drop-over')} aria-label={`Exile, ${z?.exile.length ?? 0} cards`} title={`Exile: ${z?.exile.length ?? 0} cards. Click to look through it.`} onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'exile'); }}>
+      <button type="button" {...dEx.props} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); menu(e, zoneMenu('exile')); }} className={cx('zpile', 'zpile-ex', !exTop && 'zpile-none', dEx.over && 'drop-over')} aria-label={`Exile, ${z?.exile.length ?? 0} cards${markWords(g, p.id, 'exile')}`} title={`Exile: ${z?.exile.length ?? 0} cards. Click to look through it.`} onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'exile'); }}>
         <span className="zpile-face">{exTop && <CardFrame d={g.cardOf(exTop)} size="xs" />}</span>
         <span className="zpile-cap">
           Exile <b>{z?.exile.length ?? 0}</b>
         </span>
+        <MayPlayMark pid={p.id} zone="exile" />
       </button>
     </div>
   );

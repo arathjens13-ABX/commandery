@@ -12,7 +12,7 @@ import { keywordName } from './registry.js';
 import { chosenTypes } from './chosenType.js';
 import { lingeringView } from './lingering.js';
 import { preparedFace } from './prepared.js';
-import { commanderCast, commanderLocked } from './cast.js';
+import { commanderCast, commanderLocked, playStates } from './cast.js';
 
 const supportCache = new Map<string, 'full' | 'partial' | 'manual'>();
 function supportOf(g: G, o: GameObject): 'full' | 'partial' | 'manual' | undefined {
@@ -187,6 +187,10 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
     const o = s.objects[id];
     if (!o) continue;
     objects[id] = cardView(g, viewer, o, canSee(g, viewer, o, extra));
+  }
+  if (viewer !== null && s.players.some((p) => p.id === viewer)) {
+    const mine = pend?.player === viewer ? pend.decision : null;
+    for (const [id, play] of playStates(g, mine?.player ?? viewer, mine?.kind === 'priority')) if (objects[id]?.name) objects[id].play = play;
   }
   const players: PlayerView[] = s.players.map((p) => {
     const commanders: CommanderState[] = [...p.commanderKeys, ...Object.keys(p.signatures ?? {})].map((key) => {
