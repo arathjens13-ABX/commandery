@@ -566,7 +566,7 @@ function TargetsPanel({ d, title, ix, respond, view }: { d: DecisionOf<'chooseTa
       <Keys onPrimary={confirm} onCancel={cancel} />
       {d.repeat && (
         <div className="row gap">
-          <button type="button" data-peek="" className={cx('btn btn-sm', forRest && 'btn-on')} aria-pressed={forRest} onClick={() => setRestFor(forRest ? null : d.id)} title="Your next pick is used for every one of these triggers that can still have it">
+          <button type="button" data-peek="" className={cx('btn btn-sm', forRest && 'btn-on')} aria-pressed={forRest} onClick={() => setRestFor(forRest ? null : d.id)} title="Your next pick is used for all the others that can still have it">
             {forRest ? '✓ ' : ''}Same for all {left}
           </button>
         </div>

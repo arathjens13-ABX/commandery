@@ -167,3 +167,86 @@ describe('Deflecting Swat', () => {
     expect(actions(game).map((a) => a.label)).toContain('Cast Deflecting Swat (without paying its mana cost)');
   });
 });
+
+describe('copied spells and abilities', () => {
+  const at = (id: string): DecisionResponse => ({ kind: 'targets', targets: { t0: [{ kind: 'player', id }] } });
+  const rest = (id: string): DecisionResponse => ({ ...at(id), forRest: true } as DecisionResponse);
+  const keep: DecisionResponse = { kind: 'cancel' };
+  const finish = (game: GameImpl, answers: DecisionResponse[]) => {
+    const asked: Decision[] = [];
+    drive(game, (p, gm) => {
+      const d = p.decision;
+      if (d.kind === 'priority') return gm.g.s.stack.length ? undefined : 'stop';
+      if (d.kind === 'payMana') return { kind: 'payMana', auto: true };
+      if (d.kind === 'arrange') return undefined;
+      asked.push(d);
+      return answers[asked.length - 1] ?? keep;
+    });
+    return asked;
+  };
+  const bolt = (answer: DecisionResponse) => {
+    const { game, me, opp } = setup([], ['Lightning Bolt', 'Reverberate']);
+    addMana(game, me, { R: 5 });
+    game.refreshPending();
+    act(game, /^Cast Lightning Bolt/);
+    targets(game, (t) => t.id === opp);
+    if (pend(game).decision.kind === 'payMana') respond(game, { kind: 'payMana', auto: true });
+    act(game, /^Cast Reverberate/);
+    return { game, me, opp, asked: finish(game, [answer]) };
+  };
+  it('Reverberate asks once and can move the copy', () => {
+    const { game, me, opp, asked } = bolt(at('p1'));
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({ kind: 'chooseTargets', cancellable: true, decline: 'Keep the current target', prompt: `Choose new targets for the copy of Lightning Bolt (now ${opp === 'p1' ? 'P1' : 'P2'})` });
+    expect(life(game, me) + life(game, opp)).toBe(74);
+    expect(life(game, 'p1')).toBe(opp === 'p1' ? 34 : 37);
+  });
+  it('Reverberate can keep the target', () => {
+    const { game, me, opp, asked } = bolt(keep);
+    expect(asked).toHaveLength(1);
+    expect([life(game, me), life(game, opp)]).toEqual([40, 34]);
+  });
+  const storm = (answers: (me: PlayerId, opp: PlayerId) => DecisionResponse[]) => {
+    const { game, me, opp } = setup([], ['Opt', 'Opt', 'Opt', 'Grapeshot']);
+    addMana(game, me, { U: 3, R: 2 });
+    game.refreshPending();
+    for (let i = 0; i < 3; i++) { act(game, /^Cast Opt/); finish(game, []); }
+    act(game, /^Cast Grapeshot/);
+    targets(game, (t) => t.id === opp);
+    const asked = finish(game, answers(me, opp)) as Targets[];
+    return { game, me, opp, asked };
+  };
+  it('Grapeshot copies are counted and can each keep their target', () => {
+    const { game, opp, asked } = storm(() => []);
+    expect(asked.map((d) => d.prompt.match(/\d of \d/)?.[0])).toEqual(['1 of 3', '2 of 3', '3 of 3']);
+    expect(asked.map((d) => d.repeat)).toEqual([{ index: 1, of: 3 }, { index: 2, of: 3 }, undefined]);
+    expect(life(game, opp)).toBe(36);
+  });
+  it('Grapeshot copies can share one new target', () => {
+    const { game, me, opp, asked } = storm((m) => [keep, rest(m)]);
+    expect(asked).toHaveLength(2);
+    expect([life(game, me), life(game, opp)]).toEqual([38, 38]);
+  });
+  it('Strionic Resonator asks once for a copied trigger', () => {
+    const { game, me, opp } = setup(['Strionic Resonator', 'Blood Artist', 'Grizzly Bears'], ['Doom Blade'], ['Hill Giant']);
+    addMana(game, me, { B: 2, C: 2 });
+    game.refreshPending();
+    act(game, /^Cast Doom Blade/);
+    targets(game, (t) => t.kind === 'object' && nameOf(game, t.id as ObjectId) === 'Grizzly Bears');
+    let used = false;
+    const asked: Decision[] = [];
+    drive(game, (p, gm) => {
+      const d = p.decision;
+      if (d.kind === 'payMana') return { kind: 'payMana', auto: true };
+      if (d.kind === 'chooseTargets' && d.decline) { asked.push(d); return { kind: 'targets', targets: { t0: [{ kind: 'player', id: opp }] } }; }
+      if (d.kind === 'chooseTargets') return { kind: 'targets', targets: { t0: [d.specs[0].legal.find((t) => t.id === opp) ?? d.specs[0].legal[0]] } };
+      if (d.kind !== 'priority') return undefined;
+      const a = !used && gm.g.s.stack.some((i) => i.kind === 'triggered') ? d.actions.find((x) => /Strionic/.test(x.label)) : undefined;
+      if (a) { used = true; return { kind: 'action', actionId: a.id }; }
+      return gm.g.s.stack.length ? undefined : 'stop';
+    });
+    expect(asked).toHaveLength(1);
+    expect(asked[0].prompt).toContain("the copy of Blood Artist's ability");
+    expect(life(game, opp)).toBe(38);
+  });
+});

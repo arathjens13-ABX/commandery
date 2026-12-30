@@ -215,6 +215,18 @@ function targetAux(ctx: Ctx, list: TargetNeed[]): TargetAux {
 }
 
 /** CR 601.2c, 603.3d */
+export interface TargetRun { index: number; of: number; same?: Record<string, TargetRef[]> }
+export function reuseTargets(needs: TargetNeed[], same: Record<string, TargetRef[]> | undefined): Record<string, TargetRef[]> | null {
+  if (!same || Object.keys(same).length !== needs.length) return null;
+  const ok = needs.every((n) => {
+    const ts = same[n.key];
+    return !!ts && ts.length >= n.min && ts.length <= n.max && ts.every((t) => n.legal.some((l) => l.kind === t.kind && l.id === t.id));
+  });
+  return ok ? structuredClone(same) : null;
+}
+
+export const targetNames = (g: G, ts: TargetRef[]): string => ts.map((t) => (t.kind === 'player' ? g.pn(t.id) : g.obj(t.id) ? g.nameOf(g.obj(t.id)!) : g.s.stack.find((i) => i.id === t.id)?.sourceName ?? 'something gone')).join(', ');
+
 export interface TargetAsk {
   prompt?: string;
   /** Deflecting Swat */
@@ -282,7 +294,7 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     if (legal.length === n.min && n.min > 0 && (autoPick || n.min === n.max)) { result[n.key] = [...legal]; continue; }
     if (!legal.length) { result[n.key] = []; continue; }
     if (n.ab.params.TargetsAtRandom === 'True') { result[n.key] = atRandom(ctx.g, n, legal); continue; }
-    const resp = yield { kind: 'chooseTargets', player: who, prompt, sourceId: ctx.source?.id, specs: [{ id: 't0', prompt: n.prompt, min: n.min, max: Math.min(n.max, legal.length), legal }], cancellable: cancellable && who === player };
+    const resp = yield { kind: 'chooseTargets', player: who, prompt, sourceId: ctx.source?.id, specs: [{ id: 't0', prompt: n.prompt, min: n.min, max: Math.min(n.max, legal.length), legal }], cancellable: cancellable && who === player, ...(how.decline && who === player ? { decline: how.decline } : {}) };
     if (resp.kind !== 'targets') return null;
     result[n.key] = resp.targets.t0 ?? [];
   }

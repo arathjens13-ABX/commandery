@@ -13,6 +13,7 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 - **Pass** says "Mulldrifter trigger resolves" when it is the trigger, not the creature.
 - **Several triggers of one card** (Blood Artist after a board wipe) show how many there are, and "Same for all" uses one target for the rest.
 - **Deflecting Swat, Redirect and similar cards** go straight to the new target, with a "Keep the current target" button.
+- **Copied spells and abilities** (Reverberate, storm, Strionic Resonator) ask one question instead of two: pick a new target or keep the current one. Several copies are counted, and "Same for all" works for them too.
 - **Phone:** tapping a card with one ability that needs a choice shows its button without opening "More".
 
 ### See why a card can't be played

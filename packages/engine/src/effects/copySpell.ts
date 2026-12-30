@@ -15,14 +15,14 @@ import { resolveDefined } from '../defined.js';
 import { newObject, moveObject } from '../ops.js';
 import { chars } from '../characteristics.js';
 import { getEffect } from '../registry.js';
-import { collectNeeds, chooseTargetsFor, announceTargets } from '../targeting.js';
+import { collectNeeds, chooseTargetsFor, announceTargets, reuseTargets, targetNames, type TargetRun } from '../targeting.js';
 import { ctxFor } from '../resolve.js';
 import { emit } from '../events.js';
 import { num, yesNo, chooseCards } from './util.js';
 import { matchesFilter, filterCtxOf } from '../filters.js';
 import { EngineUnsupported } from '../resolve.js';
 
-export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, opts: { mayChooseTargets?: boolean; ctx?: Ctx; targets?: Record<string, TargetRef[]>; nonLegendary?: boolean; edit?: Record<string, string | undefined> } = {}): Gen<StackItem | null> {
+export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, opts: { mayChooseTargets?: boolean; ctx?: Ctx; targets?: Record<string, TargetRef[]>; nonLegendary?: boolean; edit?: Record<string, string | undefined>; run?: TargetRun } = {}): Gen<StackItem | null> {
   const orig = g.obj(item.id);
   if (!orig || item.kind !== 'spell') return null;
   // Display of Power, See Double
@@ -54,13 +54,7 @@ export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, o
     cx.item = copy;
     cx.modes = copy.modes;
     const needs = collectNeeds(cx, copy.ability, copy.modes);
-    if (needs.length && needs.some((n) => n.legal.length > n.min || (n.legal.length && !sameTargets(copy.targets[n.key], n.legal)))) {
-      const want = yield* yesNo(opts.ctx ?? cx, controller, `Choose new targets for the copy of ${g.nameOf(orig)}?`);
-      if (want) {
-        const r = yield* chooseTargetsFor(cx, needs, false, controller);
-        if (r && r !== 'fail') copy.targets = { ...copy.targets, ...r };
-      }
-    }
+    yield* retargetCopy(g, cx, copy, `the copy of ${g.nameOf(orig)}`, opts.run);
   }
   g.s.stack.push(copy);
   const tg = Object.values(copy.targets).flat();
@@ -69,6 +63,26 @@ export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, o
   emit(g, { type: 'SpellCopied', card: o.id, player: controller });
   announceTargets(g, copy);
   return copy;
+}
+
+// CR 707.10c: Twincast, Grapeshot
+function* retargetCopy(g: G, cx: Ctx, copy: StackItem, what: string, run?: TargetRun): Gen<void> {
+  if (run) run.index++;
+  const needs = collectNeeds(cx, copy.ability, copy.modes);
+  if (!needs.some((n) => n.legal.length > n.min || (n.legal.length && !sameTargets(copy.targets[n.key], n.legal)))) return;
+  const now = Object.values(copy.targets).flat();
+  const many = run && run.of > 1 ? run : undefined;
+  const notes = [many ? `${many.index} of ${many.of}` : '', now.length ? `now ${targetNames(g, now)}` : ''].filter(Boolean);
+  let forRest = false;
+  const r = reuseTargets(needs, run?.same) ?? (yield* chooseTargetsFor(cx, needs, true, copy.controller, {
+    prompt: `Choose new targets for ${what}${notes.length ? ` (${notes.join(', ')})` : ''}`,
+    decline: now.length > 1 ? 'Keep the current targets' : 'Keep the current target',
+    ...(many && many.index < many.of ? { repeat: { index: many.index, of: many.of } } : {}),
+    onRest: () => { forRest = true; },
+  }));
+  if (!r || r === 'fail') return;
+  if (forRest && run) run.same = r;
+  copy.targets = { ...copy.targets, ...r };
 }
 
 function sameTargets(a: TargetRef[] | undefined, b: TargetRef[]): boolean {
@@ -115,7 +129,10 @@ registerEffect('CopySpellAbility', {
       const who2: PlayerId = p.Controller ? resolveDefined(ctx, p.Controller).players[0] ?? ctx.controller : ctx.controller;
       // Mister Fantastic
       const times = p.Amount ? num(ctx, ab, 'Amount', 1) : 1;
-      for (const it of abilityTgts) for (let i = 0; i < times; i++) yield* copyAbilityOnStack(g, it, who2, { ctx, mayChooseTargets: p.MayChooseTarget === 'True' });
+      for (const it of abilityTgts) {
+        const run = { index: 0, of: times };
+        for (let i = 0; i < times; i++) yield* copyAbilityOnStack(g, it, who2, { ctx, mayChooseTargets: p.MayChooseTarget === 'True', run });
+      }
       return;
     }
     if (!items.length) {
@@ -199,8 +216,9 @@ registerEffect('CopySpellAbility', {
       return;
     }
     for (const it of items) {
+      const run = { index: 0, of: n };
       for (let i = 0; i < n; i++) {
-        const c = yield* copySpellOnStack(g, it, who, { mayChooseTargets: p.MayChooseTarget === 'True', ctx, nonLegendary: p.NonLegendary === 'True', edit });
+        const c = yield* copySpellOnStack(g, it, who, { mayChooseTargets: p.MayChooseTarget === 'True', run, ctx, nonLegendary: p.NonLegendary === 'True', edit });
         if (c && (p.RememberCopies === 'True' || p.RememberNewCard === 'True')) ctx.remembered.push(c.id);
       }
     }
@@ -299,7 +317,7 @@ registerEffect('Discover', {
 });
 
 /** CR 707.10 */
-export function* copyAbilityOnStack(g: G, item: StackItem, controller: PlayerId, opts: { ctx?: Ctx; mayChooseTargets?: boolean }): Gen<StackItem | null> {
+export function* copyAbilityOnStack(g: G, item: StackItem, controller: PlayerId, opts: { ctx?: Ctx; mayChooseTargets?: boolean; run?: TargetRun }): Gen<StackItem | null> {
   const copy: StackItem = { ...structuredClone(item), id: g.newMiscId('a'), controller, isCopy: true };
   delete (copy as Partial<StackItem>).sourceLki;
   const src = g.obj(item.sourceId) ?? g.s.lki[item.sourceId]?.obj;
@@ -308,13 +326,7 @@ export function* copyAbilityOnStack(g: G, item: StackItem, controller: PlayerId,
     cx.item = copy;
     cx.modes = copy.modes;
     const needs = collectNeeds(cx, copy.ability, copy.modes);
-    if (needs.length && needs.some((n) => n.legal.length > n.min || (n.legal.length && !sameTargets(copy.targets[n.key], n.legal)))) {
-      const want = yield* yesNo(opts.ctx ?? cx, controller, `Choose new targets for the copy of ${item.sourceName}'s ability?`);
-      if (want) {
-        const r = yield* chooseTargetsFor(cx, needs, false, controller);
-        if (r && r !== 'fail') copy.targets = { ...copy.targets, ...r };
-      }
-    }
+    yield* retargetCopy(g, cx, copy, `the copy of ${item.sourceName}'s ability`, opts.run);
   }
   g.s.stack.push(copy);
   const tg = Object.values(copy.targets).flat();
