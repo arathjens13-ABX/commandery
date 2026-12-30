@@ -225,6 +225,8 @@ function main(): void {
   // ---- raw cards
   const files = listCardFiles();
   const raws: RawCard[] = [];
+  // Arvinox, the Mind Flail
+  const flavorNames = new Map<string, string>();
   for (const f of files) {
     const t = readText(f.path, 'card-file');
     if (t === null) continue;
@@ -235,6 +237,7 @@ function main(): void {
         continue;
       }
       raws.push(rc);
+      for (const m of t.matchAll(/^Variant:[^:]+:FlavorName:(.+)$/gm)) flavorNames.set(normalizeName(m[1].trim()), rc.blocks[0].name ?? '');
     } catch (e) {
       warnCat('card-file', `${f.path}: ${(e as Error).message}`);
     }
@@ -449,7 +452,7 @@ function main(): void {
     }
   }
   const resolveName = (n: string): string | null => {
-    const d = nameIndex.get(normalizeName(n)) ?? nameIndex.get(normalizeName(n.split('//')[0]));
+    const d = nameIndex.get(normalizeName(n)) ?? nameIndex.get(normalizeName(n.split('//')[0])) ?? nameIndex.get(normalizeName(flavorNames.get(normalizeName(n)) ?? ''));
     return d ? d.name : null;
   };
   const precons: PreconDeck[] = [];

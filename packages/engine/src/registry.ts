@@ -15,6 +15,8 @@ export interface Ctx {
   targets: TargetRef[];
   allTargets: Record<string, TargetRef[]>;
   x: number;
+  // Osgir, the Reconstructor
+  xSet?: boolean;
   item?: StackItem;
   event?: GameEvent;
   trigger?: ScriptAbility;

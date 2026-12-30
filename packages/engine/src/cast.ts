@@ -13,7 +13,7 @@ import { chars, hasKeyword, keywordArgs, isCreature, parseInlineScript, type Cha
 import { pickType } from './chosenType.js';
 import { parseManaCost, resolveX, xColor, addGeneric, slotsToText, emptyPool, MANA_SYMBOLS, type CostSlot } from './mana.js';
 import { costWords } from './costWords.js';
-import { cantPayLife, parseCosts, canPayParts, payParts, isSummoningSick, type ParsedCosts } from './costs.js';
+import { cantPayLife, parseCosts, canPayParts, payParts, costCandidates, isSummoningSick, type ParsedCosts } from './costs.js';
 import { solveCost, type Solution, type SolverSource } from './manaSolver.js';
 import { getStatic, getEffect, getKeyword, keywordName, keywordArg } from './registry.js';
 import { castSpecial } from './effects/play.js';
@@ -1692,7 +1692,7 @@ function modesText(svars: Record<string, string>, ab: ScriptAbility, modes?: str
 }
 
 function abilityLabel(g: G, o: GameObject, ab: ScriptAbility): string {
-  const d = ab.params.SpellDescription ?? ab.params.StackDescription ?? modesText(chars(g, o).svars, ab) ?? ab.api;
+  const d = ab.params.SpellDescription ?? ab.params.StackDescription ?? modesText(chars(g, o).svars, ab) ?? (ab.params.Populate === 'True' ? 'Populate.' : ab.api);
   return `${g.nameOf(o)}: ${cleanText(d, { name: g.nameOf(o), base: ab.params.SpellDescription }).slice(0, ab.api === 'Charm' ? 240 : 120).replace(/\{[^}]*$/, '')}`;
 }
 function costTextOf(pc: ParsedCosts, name: string): string {
@@ -2375,6 +2375,15 @@ function maxAffordableX(g: G, player: PlayerId, opt: CastOption): number {
   return lo;
 }
 
+/** Highest X the non-mana costs allow. */
+function mostX(g: G, player: PlayerId, obj: GameObject, pc: ParsedCosts, ctx: Ctx, cap: number): number {
+  const top = pc.parts.filter((p) => /\bcmcEQX\b/.test(p.filter ?? '')).flatMap((p) => costCandidates(g, player, obj, p, ctx));
+  if (pc.parts.some((p) => /\bcmcEQX\b/.test(p.filter ?? ''))) return top.length ? Math.min(cap, Math.max(...top.map((o) => chars(g, o).cmc))) : -1;
+  let most = 0;
+  while (most < cap && canPayParts(g, player, obj, pc, most + 1, ctx)) most++;
+  return most;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Activating an ability (602.2)
 // ---------------------------------------------------------------------------------------------------------------
@@ -2391,7 +2400,9 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
     const mpc0 = parseCosts(ab.params.Cost);
     let mx = 0;
     if (mpc0.hasX || mpc0.parts.some((p) => p.n === 'X')) {
-      const cap = Math.max(0, ...mpc0.parts.filter((p) => p.n === 'X' && p.t === 'subCounter').map((p) => obj.counters[counterKey(p.counter ?? '')] ?? 0), mpc0.parts.some((p) => p.n === 'X' && p.t !== 'subCounter') ? 20 : 0);
+      // Hazel of the Rootbloom
+      const counted = mpc0.parts.some((p) => p.n === 'X' && p.t !== 'subCounter') ? mostX(g, player, obj, mpc0, ctx0, 20) : 0;
+      const cap = Math.max(0, ...mpc0.parts.filter((p) => p.n === 'X' && p.t === 'subCounter').map((p) => obj.counters[counterKey(p.counter ?? '')] ?? 0), counted);
       const xr = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${g.nameOf(obj)}`, sourceId: obj.id, min: 0, max: cap, cancellable: true };
       if (xr.kind === 'cancel') return false;
       mx = xr.kind === 'number' ? Math.max(0, Math.min(cap, xr.value)) : 0;
@@ -2436,7 +2447,8 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   let x = 0;
   if (pc.hasX || ab.params.Announce === 'X') {
     const xMin = Math.max(pc.xMin ?? 0, Number(ab.params.XMin) || 0);
-    const max = capX(g, player, obj, c.svars, ab.params.XMax, Math.max(xMin, 20));
+    const costed = pc.parts.some((p) => p.n === 'X' || /\bcmcEQX\b/.test(p.filter ?? '')) ? mostX(g, player, obj, pc, ctx, 20) : Math.max(xMin, 20);
+    const max = capX(g, player, obj, c.svars, ab.params.XMax, costed);
     if (max < xMin) return fail();
     const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${g.nameOf(obj)}`, sourceId: obj.id, min: xMin, max, cancellable: true };
     if (resp.kind === 'cancel') return fail();
@@ -2452,6 +2464,8 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
     x = resp.kind === 'number' ? Math.min(max, Math.max(xMin, resp.value)) : xMin;
   }
   ctx.x = x;
+  ctx.xSet = pc.hasX;
+  if (pc.parts.some((p) => /\bcmcEQX\b/.test(p.filter ?? '')) && !canPayParts(g, player, obj, pc, x, ctx)) return fail();
   // CR 602.2b, 601.2b
   let modes: string[] = [];
   const mh = getEffect(ab.api);

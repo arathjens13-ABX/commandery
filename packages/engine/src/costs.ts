@@ -175,7 +175,7 @@ function nOf(ctx: Ctx | undefined, g: G, ctrl: PlayerId, n: string, x: number): 
 export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefined, part: CostPart, ctx?: Ctx): GameObject[] {
   const fc = costFc(g, ctrl, source, ctx);
   // Osgir, the Reconstructor
-  const f = (part.filter ?? 'Card').replace(/\bcmcEQX\b/g, !ctx?.x ? 'cmcGE0' : `cmcEQ${ctx.x}`);
+  const f = (part.filter ?? 'Card').replace(/\bcmcEQX\b/g, !ctx?.x && !ctx?.xSet ? 'cmcGE0' : `cmcEQ${ctx.x}`);
   const self = f === 'CARDNAME';
   switch (part.t) {
     case 'sac': case 'return': case 'exile': {
@@ -565,6 +565,8 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
         let chosen: GameObject[];
         if ((p.t === 'discard' || p.t === 'exileFromHand') && p.filter === 'Hand') chosen = cands;
+        // CR 118.3
+        else if (cands.length < n) return false;
         else if (p.filter === 'CARDNAME' || cands.length <= n) chosen = cands.slice(0, n);
         else {
           const verb = { sac: 'sacrifice', return: 'return', exile: 'exile', discard: 'discard', exileFromGrave: 'exile', exileAnyGrave: 'exile', exiledToGrave: 'put into its owner\'s graveyard', exileCtrlOrGrave: 'exile', exileFromHand: 'exile', tapXType: 'tap', untapXType: 'untap', gainControl: 'take control of' }[p.t];
