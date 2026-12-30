@@ -127,8 +127,8 @@ export function useTurnAlerts(view: GameView, mineDecisionId: number | null, rea
     lastDecision.current = mineDecisionId;
     if (readOnly) return;
     const away = typeof document !== 'undefined' && document.hidden;
-    if (startedMyTurn && (chime || (effects && !away))) play('turn');
-    else if (newDecision && chime && away) play('nudge');
+    if (startedMyTurn && (chime || (effects && !away))) play('turn', { keep: true });
+    else if (newDecision && chime && away) play('nudge', { keep: true });
   }, [myTurnKey, mineDecisionId, chime, effects, readOnly]);
 
   useEffect(() => {

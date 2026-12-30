@@ -6,7 +6,7 @@ import { cx } from '../lib/util';
 const DEFAULT_VOLUME = 60;
 export const hearing = (s: Pick<SettingsData, 'soundOn' | 'volume'>): boolean => s.soundOn && s.volume > 0;
 const SAMPLE: SoundName[] = ['castR', 'hit', 'heal'];
-const sample = () => SAMPLE.forEach((name, i) => play(name, { wait: i * 520 }));
+const sample = () => SAMPLE.forEach((name, i) => play(name, { wait: i * 520, keep: true }));
 
 export function SoundButton() {
   const on = useSettings(hearing);
@@ -45,7 +45,7 @@ export function SoundPicker({ small }: { small?: boolean }) {
       {s.soundOn && <span className="muted small action-style-what">{SET_INFO[s.soundSet].what}</span>}
       <label className={row}>
         Volume
-        <input type="range" className="sound-volume" min={0} max={100} step={5} value={s.volume} aria-label="Sound volume" disabled={!s.soundOn && !s.sound} onChange={(e) => s.set({ volume: Number(e.target.value) })} onPointerUp={() => play('place')} onKeyUp={() => play('place')} />
+        <input type="range" className="sound-volume" min={0} max={100} step={5} value={s.volume} aria-label="Sound volume" disabled={!s.soundOn && !s.sound} onChange={(e) => s.set({ volume: Number(e.target.value) })} onPointerUp={() => play('place', { keep: true })} onKeyUp={() => play('place', { keep: true })} />
         <span className="muted">{s.volume}%</span>
       </label>
     </>

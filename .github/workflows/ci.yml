@@ -82,6 +82,14 @@ jobs:
       - name: Install the browser
         run: npx playwright install --with-deps ${{ matrix.browser == 'desktop' && 'chromium' || matrix.browser }}
 
+      # GitHub's machines have no sound card, and Firefox plays nothing without one
+      - name: Add a silent sound device
+        if: matrix.browser == 'firefox'
+        run: |
+          sudo apt-get install -y pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink
+
       - name: Browser tests (real server, engine and client)
         run: npm run e2e
         env:

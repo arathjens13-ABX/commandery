@@ -54,6 +54,12 @@ for (const phone of [false, true]) test(`cards, mana and turns are heard, and th
   if (!phone) {
     await startPracticeGame(page, 'Easy');
     await untilMyMain(page);
+    // CR 103.8a
+    for (let i = 0; i < 2 && !(await names(page)).includes('draw'); i++) {
+      await page.waitForTimeout(1500);
+      await decision(page).getByRole('button', { name: /^Pass priority/ }).click();
+      await untilMyMain(page);
+    }
     await expect.poll(async () => (await names(page)).length, { timeout: 30_000 }).toBeGreaterThan(1);
     expect(await names(page)).toContain('draw');
   } else {

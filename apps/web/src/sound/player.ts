@@ -9,6 +9,8 @@ export interface Play {
   x?: number;
   /** In milliseconds. */
   wait?: number;
+  /** Worth hearing late */
+  keep?: boolean;
   set?: SoundSet;
 }
 
@@ -18,6 +20,7 @@ const MOST_VOICES = 14;
 const GAP_MS = 60;
 const GAPS: Partial<Record<SoundName, number>> = { die: 170, exile: 170, bounce: 150, heal: 200, lose: 200, burn: 120, plus: 150, minus: 150, slam: 90, wipe: 600 };
 const LATE_MS = 400;
+const SLOW_WAKE_MS = 5000;
 
 let ctx: AudioContext | null = null;
 let out: GainNode | null = null;
@@ -144,7 +147,7 @@ export function play(name: SoundName, p: Play = {}): void {
   window.dispatchEvent(new CustomEvent(HEARD, { detail: { name, set, wait: p.wait ?? 0 } }));
   const go = (b: AudioBuffer | null) => {
     const late = performance.now() - now;
-    if (b && c.state === 'running' && late < LATE_MS + (p.wait ?? 0)) start(c, b, name, p, Math.max(0, (p.wait ?? 0) - late));
+    if (b && c.state === 'running' && late < (p.keep ? SLOW_WAKE_MS : LATE_MS) + (p.wait ?? 0)) start(c, b, name, p, p.keep ? p.wait ?? 0 : Math.max(0, (p.wait ?? 0) - late));
   };
   const ready = bank.get(`${set}/${name}/${take}`);
   const awake = c.state === 'running' ? null : c.resume().catch(() => undefined);
