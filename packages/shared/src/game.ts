@@ -400,7 +400,15 @@ export type Decision = { id: number; player: PlayerId; prompt: string; sourceId?
       blockers: { id: ObjectId; canBlock: ObjectId[]; maxBlocks: number }[];
       minBlockers?: Record<ObjectId, number>;
     }
-  | { kind: 'chooseTargets'; specs: TargetSpec[]; cancellable: boolean }
+  | {
+      kind: 'chooseTargets';
+      specs: TargetSpec[];
+      cancellable: boolean;
+      /** Deflecting Swat: what the cancel button says */
+      decline?: string;
+      /** Blood Artist: several triggers of one card at once */
+      repeat?: { index: number; of: number };
+    }
   | {
       kind: 'chooseCards';
       purpose?: ChoicePurpose;
@@ -459,7 +467,7 @@ export type DecisionResponse =
   | { kind: 'action'; actionId: string }
   | { kind: 'attackers'; attacks: { attacker: ObjectId; target: TargetRef }[] }
   | { kind: 'blockers'; blocks: { blocker: ObjectId; attacker: ObjectId }[] }
-  | { kind: 'targets'; targets: Record<string, TargetRef[]> }
+  | { kind: 'targets'; targets: Record<string, TargetRef[]>; /** same targets for the rest of the triggers */ forRest?: boolean }
   | { kind: 'cards'; cards: ObjectId[] }
   | { kind: 'arrange'; piles: Record<string, ObjectId[]> }
   | { kind: 'options'; ids: string[] }

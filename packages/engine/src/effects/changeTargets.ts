@@ -5,7 +5,7 @@ import { ctxFor } from '../resolve.js';
 import { collectNeeds, chooseTargetsFor, announceTargets, targetingOk } from '../targeting.js';
 import { filterCtxFor, matchesFilter } from '../filters.js';
 import { resolveDefined } from '../defined.js';
-import { yesNo, chooserOf } from './util.js';
+import { chooserOf } from './util.js';
 
 registerEffect('ChangeTargets', {
   handledParams: ['TargetType', 'ValidTgts', 'TgtPrompt', 'Defined', 'Optional', 'TgtZone', 'DefinedMagnet', 'ChangeSingleTarget', 'RandomTarget', 'RandomTargetRestriction', 'Chooser'],
@@ -74,8 +74,12 @@ registerEffect('ChangeTargets', {
         announceTargets(g, item, false, ctx.source ? g.nameOf(ctx.source) : ctx.item?.sourceName);
         continue;
       }
-      if (ab.params.Optional === 'True' && !(yield* yesNo(ctx, chooserOf(ctx, ab), `Choose new targets for ${item.sourceName}?`))) continue;
-      const r = yield* chooseTargetsFor(cx, needs, false, chooserOf(ctx, ab));
+      const optional = ab.params.Optional === 'True';
+      const now = cur.map((t) => (t.kind === 'player' ? g.pn(t.id) : g.obj(t.id) ? g.nameOf(g.obj(t.id)!) : g.s.stack.find((i) => i.id === t.id)?.sourceName ?? 'something gone'));
+      const r = yield* chooseTargetsFor(cx, needs, optional, chooserOf(ctx, ab), {
+        prompt: `Choose new targets for ${item.sourceName} (now ${now.join(', ')})`,
+        ...(optional ? { decline: cur.length > 1 ? 'Keep the current targets' : 'Keep the current target' } : {}),
+      });
       if (!r || r === 'fail') continue;
       item.targets = { ...item.targets, ...r };
       g.log(`${g.pn(ctx.controller)} changes the target${cur.length > 1 ? 's' : ''} of ${item.sourceName}.`);

@@ -908,6 +908,31 @@ export function withMayPlay(view: GameView, state: string): GameView {
   return { ...view, objects, zones: { ...view.zones, [me]: { ...z, exile: [...z.exile, 'mp-ex'], graveyard: [...z.graveyard, 'mp-gy2', 'mp-gy'], libraryTopKnown: 'mp-top' } }, pending: { ...pd, decision: { ...pd.decision, actions } } };
 }
 
+/** Ashnod's Altar, Mulldrifter, Blood Artist, Deflecting Swat */
+export function withTableNote(view: GameView, note: string): GameView {
+  const me = view.you;
+  const pd = view.pending;
+  if (!me || !pd?.mine) return view;
+  const objects = { ...view.objects };
+  const z = view.zones[me]!;
+  const base = Object.values(objects).find((o) => o.controller === me && o.zone === 'battlefield') ?? Object.values(objects)[0]!;
+  const add = (id: string, name: string, type: string) => {
+    objects[id] = { ...base, id, cardId: `demo-${id}`, name, typeLine: type, types: [type.toLowerCase()], owner: me, controller: me, zone: 'battlefield', tapped: false, summoningSick: false, counters: {}, attachments: [], ...(type === 'Creature' ? { power: 2, toughness: 2 } : { power: undefined, toughness: undefined }) } as CardView;
+  };
+  if (pd.decision.kind === 'chooseTargets') {
+    const more = note === 'repeat' ? { prompt: 'Choose targets for Blood Artist (1 of 5)', cancellable: false, repeat: { index: 1, of: 5 } } : { prompt: 'Choose new targets for Lightning Bolt (now AGR)', cancellable: true, decline: 'Keep the current target' };
+    return { ...view, pending: { ...pd, decision: { ...pd.decision, ...more } } };
+  }
+  if (pd.decision.kind !== 'priority') return view;
+  add('note-forest', 'Forest', 'Land');
+  add('note-altar', "Ashnod's Altar", 'Artifact');
+  add('note-drifter', 'Mulldrifter', 'Creature');
+  const mana = (card: string, label: string, costText: string) => ({ id: `act-${card}`, type: 'activate' as const, card, ability: 0, label, costText, isManaAbility: true });
+  const actions = [...pd.decision.actions, mana('note-forest', 'Forest: Add {G}.', '{T}'), mana('note-altar', "Ashnod's Altar: Add {C}{C}.", 'Sacrifice a creature')];
+  const stack = note === 'trigger' ? [{ id: 'note-t', kind: 'triggered', name: 'Mulldrifter', sourceId: 'note-drifter', controller: me, text: 'When Mulldrifter enters, draw two cards.', targets: [] } as unknown as GameView['stack'][number]] : view.stack;
+  return { ...view, objects, stack, zones: { ...view.zones, [me]: { ...z, battlefield: [...z.battlefield, 'note-forest', 'note-altar', 'note-drifter'] } }, pending: { ...pd, decision: { ...pd.decision, actions } } };
+}
+
 export function DevFixturesPage() {
   const fixtures = useMemo(loadFixtures, []);
   const want = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('f') : null;
@@ -964,6 +989,7 @@ export function DevFixturesPage() {
     fx4 = { ...fx4, view: { ...v, status: 'finished', pending: null, players: v.players.map((p, i) => (i === 2 ? { ...p, status: 'lost', lossReason: 'life', life: 0 } : p)), result: { winner: ids[0]!, placements: ids.map((id) => [id]), reason: 'last player standing', turns: v.turn } as never } };
   }
   if (fx4 && params.get('board') === '1') fx4 = { ...fx4, view: withDemoBoard(fx4.view) };
+  if (fx4 && params.get('note')) fx4 = { ...fx4, view: withTableNote(fx4.view, params.get('note')!) };
   if (fx4 && params.get('mayplay')) fx4 = { ...fx4, view: withMayPlay(fx4.view, params.get('mayplay')!) };
   if (fx4 && params.get('variant')) fx4 = { ...fx4, view: withDemoVariant(fx4.view, params.get('variant')!) };
   if (fx4 && params.get('cmdr')) fx4 = { ...fx4, view: withCommander(fx4.view, params.get('cmdr')!, Number(params.get('tax') ?? 0), params.get('partner') === '1') };

@@ -9,6 +9,9 @@ const view = (o: Partial<GameView> = {}): GameView =>
 describe('passOutcome', () => {
   it('names the top of the stack', () => {
     expect(passOutcome(view({ stack: [{ name: 'Sol Ring' }, { name: 'Counterspell' }] as never }))).toBe('Counterspell resolves');
+    expect(passOutcome(view({ stack: [{ name: 'Mulldrifter', kind: 'spell' }] as never }))).toBe('Mulldrifter resolves');
+    expect(passOutcome(view({ stack: [{ name: 'Mulldrifter', kind: 'triggered' }] as never }))).toBe('Mulldrifter trigger resolves');
+    expect(passOutcome(view({ stack: [{ name: 'Walking Ballista', kind: 'activated' }] as never }))).toBe('Walking Ballista ability resolves');
   });
   it('names the next step', () => {
     expect(passOutcome(view({ step: 'main1' }))).toBe('go to combat');

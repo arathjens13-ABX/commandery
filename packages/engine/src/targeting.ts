@@ -215,8 +215,17 @@ function targetAux(ctx: Ctx, list: TargetNeed[]): TargetAux {
 }
 
 /** CR 601.2c, 603.3d */
-export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: boolean, player: PlayerId = ctx.controller): Gen<Record<string, TargetRef[]> | null | 'fail'> {
+export interface TargetAsk {
+  prompt?: string;
+  /** Deflecting Swat */
+  decline?: string;
+  /** Blood Artist */
+  repeat?: { index: number; of: number };
+  onRest?: () => void;
+}
+export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: boolean, player: PlayerId = ctx.controller, how: TargetAsk = {}): Gen<Record<string, TargetRef[]> | null | 'fail'> {
   const result: Record<string, TargetRef[]> = {};
+  const prompt = how.prompt ?? `Choose targets for ${ctx.sourceName}`;
   const ask: TargetNeed[] = [];
   const autoPick = g0(ctx, player).stops.autoPick !== false;
   const later: TargetNeed[] = [];
@@ -236,7 +245,7 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     // Echo Chamber
     if (n.ab.params.TargetingPlayerControls === 'True') { ask.push(n); continue; }
     if (n.ab.params.TargetsAtRandom === 'True') { result[n.key] = atRandom(ctx.g, n, n.legal); continue; }
-    if (n.legal.length === n.min && n.min > 0 && (autoPick || n.min === n.max)) result[n.key] = [...n.legal];
+    if (!how.decline && n.legal.length === n.min && n.min > 0 && (autoPick || n.min === n.max)) result[n.key] = [...n.legal];
     else if (n.legal.length === 0) result[n.key] = [];
     else ask.push(n);
   }
@@ -251,11 +260,13 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     if (!groups.has(who)) groups.set(who, []);
     groups.get(who)!.push(n);
   }
+  const repeat = how.repeat && how.repeat.of > 1 && groups.size === 1 && !later.length && groups.has(player) ? how.repeat : undefined;
   for (const [who, list] of groups) {
     const specs: TargetSpec[] = list.map((n, i) => ({ id: `t${i}`, prompt: n.prompt, min: n.min, max: Math.min(n.max, n.legal.length), legal: n.legal }));
-    const resp = yield { kind: 'chooseTargets', player: who, prompt: `Choose targets for ${ctx.sourceName}`, sourceId: ctx.source?.id, specs, cancellable: cancellable && who === player, aux: targetAux(ctx, list) };
+    const resp = yield { kind: 'chooseTargets', player: who, prompt, sourceId: ctx.source?.id, specs, cancellable: cancellable && who === player, ...(how.decline && who === player ? { decline: how.decline } : {}), ...(repeat ? { repeat } : {}), aux: targetAux(ctx, list) };
     if (resp.kind === 'cancel') return null;
     if (resp.kind !== 'targets') return null;
+    if (repeat && resp.forRest) how.onRest?.();
     list.forEach((n, i) => { result[n.key] = resp.targets[`t${i}`] ?? []; });
   }
   for (let n of later) {
@@ -271,7 +282,7 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     if (legal.length === n.min && n.min > 0 && (autoPick || n.min === n.max)) { result[n.key] = [...legal]; continue; }
     if (!legal.length) { result[n.key] = []; continue; }
     if (n.ab.params.TargetsAtRandom === 'True') { result[n.key] = atRandom(ctx.g, n, legal); continue; }
-    const resp = yield { kind: 'chooseTargets', player: who, prompt: `Choose targets for ${ctx.sourceName}`, sourceId: ctx.source?.id, specs: [{ id: 't0', prompt: n.prompt, min: n.min, max: Math.min(n.max, legal.length), legal }], cancellable: cancellable && who === player };
+    const resp = yield { kind: 'chooseTargets', player: who, prompt, sourceId: ctx.source?.id, specs: [{ id: 't0', prompt: n.prompt, min: n.min, max: Math.min(n.max, legal.length), legal }], cancellable: cancellable && who === player };
     if (resp.kind !== 'targets') return null;
     result[n.key] = resp.targets.t0 ?? [];
   }

@@ -12,8 +12,9 @@ import type { Gen } from './util.js';
 import { chars, hasKeyword, keywordArgs, isCreature, parseInlineScript, type Chars } from './characteristics.js';
 import { pickType } from './chosenType.js';
 import { parseManaCost, resolveX, xColor, addGeneric, slotsToText, emptyPool, MANA_SYMBOLS, type CostSlot } from './mana.js';
+import { costWords } from './costWords.js';
 import { cantPayLife, parseCosts, canPayParts, payParts, isSummoningSick, type ParsedCosts } from './costs.js';
-import { solveCost, type SolverSource } from './manaSolver.js';
+import { solveCost, type Solution, type SolverSource } from './manaSolver.js';
 import { getStatic, getEffect, getKeyword, keywordName, keywordArg } from './registry.js';
 import { castSpecial } from './effects/play.js';
 import { preparedCard } from './prepared.js';
@@ -125,7 +126,7 @@ export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>, spe
       const slotText = isFilter ? slotsToText(pc.slots) : '';
       out.push({
         obj: o, abIdx: i, ab, options, rank, inputs: isFilter ? pc.slots : undefined, ...(pick && !pick.oneColor && pick.amount > 1 ? { pick } : {}),
-        costText: [slotText, pc.tap ? '{T}' : '', ...pc.parts.map((p) => p.raw)].filter(Boolean).join(', '),
+        costText: [slotText, pc.tap ? '{T}' : '', ...pc.parts.map((p) => costWords(p.raw, g.nameOf(o)))].filter(Boolean).join(', '),
       });
     }
   }
@@ -442,33 +443,85 @@ export function paymentIsUnambiguous(g: G, player: PlayerId, slots: CostSlot[], 
   return true;
 }
 
+// Mana Vault, Basalt Monolith
+const untapsAlone = (c: Chars): boolean => !c.replacements.some((r) => r.api === 'Untap');
+
+/** Sol Ring: the plan that makes the least spare mana, then the one using the plainest sources */
+function planPayment(g: G, player: PlayerId, slots: CostSlot[], srcs: ManaSource[]): Solution | null {
+  const p = g.player(player);
+  const opts = { life: p.life, allowLife: !cantPayLife(g, player) };
+  const plain = solverSources(srcs);
+  const base = solveCost(slots, p.mana, plain, opts);
+  if (!base) return null;
+  const big = srcs.flatMap((s, i) => (!s.inputs && !s.unit && s.options.every((o) => o.length > 1) && !s.ab.params.SubAbility && !s.ab.params.RestrictValid
+    && tapOnly(s.ab) && untapsAlone(chars(g, s.obj)) ? [i] : []));
+  if (!big.length) return base;
+  const moved = (ids: number[], by: number) => solveCost(slots, p.mana, plain.map((s, i) => (ids.includes(i) ? { ...s, rank: s.rank + by } : s)), opts);
+  const tries = [moved(big, -1000), moved(big, 1000), ...(big.length > 1 && big.length <= 6 ? big.map((i) => moved([i], -1000)) : [])];
+  const score = (x: Solution) => [x.phyLife, x.taps.reduce((n, t) => n + srcs[t.src].options[t.option].length, 0), x.taps.reduce((n, t) => n + srcs[t.src].rank, 0)];
+  const better = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n !== b[k]); return i >= 0 && a[i] < b[i]; };
+  return tries.reduce<Solution>((best, x) => (x && better(score(x), score(best)) ? x : best), base);
+}
+
+function tapOnly(ab: ScriptAbility): boolean {
+  const pc = parseCosts(ab.params.Cost);
+  return pc.tap && !pc.untap && !pc.parts.length && !pc.slots.length;
+}
+
+const PLAIN_MANA = new Set(['Cost', 'Produced', 'Amount', 'SpellDescription', 'AILogic', 'Intrinsic']);
+/** Chromatic Lantern: each source to show in place of another ability of the same card */
+function shownInstead(g: G, srcs: ManaSource[]): Map<ManaSource, ManaSource> {
+  const out = new Map<ManaSource, ManaSource>();
+  // Adarkar Wastes
+  const hurts = (s: ManaSource) => /^DB\$ DealDamage \| (?=.*Defined\$ You\b)(?!.*SubAbility)/.test(chars(g, s.obj).svars[s.ab.params.SubAbility ?? ''] ?? '');
+  const simple = (s: ManaSource, orHurts = false) => !s.unit && !s.inputs && !s.pick && tapOnly(s.ab)
+    && Object.keys(s.ab.params).every((k) => PLAIN_MANA.has(k) || (orHurts && k === 'SubAbility' && hurts(s)));
+  const makes = (s: ManaSource) => new Set(s.options.map((o) => o.join('')));
+  for (const [i, a] of srcs.entries()) {
+    if (!simple(a, true)) continue;
+    const mine = makes(a);
+    const by = srcs.find((b, j) => {
+      if (i === j || b.obj !== a.obj || !simple(b)) return false;
+      const theirs = makes(b);
+      return [...mine].every((m) => theirs.has(m)) && (theirs.size > mine.size || j < i || !simple(a));
+    });
+    if (by) out.set(a, by);
+  }
+  return out;
+}
+
 export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source: GameObject | undefined, cancellable: boolean, label = '', excludeSources?: Set<ObjectId>, spell?: GameObject): Gen<Spent | null> {
   if (slots.length === 0) return { total: 0, colors: [] };
   const exclude = excludeSources ?? new Set<ObjectId>();
   const srcs = manaSources(g, player, exclude, spell);
   const p = g.player(player);
   const phyCount = slots.filter((s) => s.t === 'phyrexian').length;
-  const plan = solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: !cantPayLife(g, player) });
+  const plan = planPayment(g, player, slots, srcs);
   const canAuto = plan !== null;
   const aux: PaymentAux = { slots, sources: srcs, phyCount };
   const policy = p.stops.autoPay ?? 'whenUnambiguous';
   const autoNow = canAuto && policy !== 'never' && (policy === 'always' || paymentIsUnambiguous(g, player, slots, srcs));
+  const instead = autoNow ? new Map<ManaSource, ManaSource>() : shownInstead(g, srcs);
+  const shown = (t: { src: number; option: number }) => {
+    const src = srcs[t.src]!;
+    const by = instead.get(src);
+    return by ? { id: by.obj.id, ability: by.abIdx, option: by.options.findIndex((o) => o.join('') === src.options[t.option].join('')) } : { id: src.obj.id, ability: src.abIdx, option: t.option };
+  };
   const resp: DecisionResponse = autoNow ? { kind: 'payMana', auto: true } : yield {
     kind: 'payMana', player, sourceId: source?.id, prompt: `Pay ${slotsToText(slots)}${label ? ' for ' + label : ''}`,
     cost: slotsToText(slots), pool: { ...p.mana },
-    sources: srcs.filter((s, i) => !s.unit || srcs.findIndex((s2) => s2.unit?.key === s.unit!.key) === i)
+    sources: srcs.filter((s, i) => !instead.has(s) && (!s.unit || srcs.findIndex((s2) => s2.unit?.key === s.unit!.key) === i))
       .map((s) => ({ id: s.obj.id, ability: s.abIdx, options: s.options, activationCostText: s.costText, ...(s.unit ? { units: s.unit.max } : {}), ...(s.pick ? { pick: s.pick } : {}) })),
     phyrexian: phyCount, canAutoPay: canAuto, cancellable, aux,
-    ...(plan ? { autoPlan: plan.taps.map((t) => ({ id: srcs[t.src]!.obj.id, ability: srcs[t.src]!.abIdx, option: t.option })) } : {}),
+    ...(plan ? { autoPlan: plan.taps.map(shown) } : {}),
   } as never;
   if (resp.kind === 'cancel') return null;
   if (resp.kind !== 'payMana') return null;
-  const lifeAllowed = !cantPayLife(g, player);
   let useTaps: { src: ManaSource; option: number; feed?: ManaSymbol[]; exact?: ManaSymbol[] }[] = [];
   let poolAvail: ManaPool = { ...p.mana };
   let forcedLife = -1;
   if (resp.auto) {
-    const sol = solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: lifeAllowed });
+    const sol = planPayment(g, player, slots, srcs);
     if (!sol) return null;
     useTaps = sol.taps.map((t) => ({ src: srcs[t.src], option: t.option, feed: t.feed }));
   } else {
@@ -822,6 +875,12 @@ export const forcedPlay: { objId: ObjectId | null; free: boolean; cost?: string;
 
 const TWO_SPELLS = new Set<string>(['modal_dfc', 'split', 'adventure', 'omen']);
 
+// Deflecting Swat
+function shortReason(text: string): string {
+  const t = text.replace(/\s*\(.*\)\s*$/, '').replace(/^If [^,]*, you may cast this spell (without paying its mana cost).*$/, '$1');
+  return t.length <= 60 ? t : `${t.slice(0, 57).replace(/\{[^}]*$/, '').replace(/\s+\S*$/, '')}...`;
+}
+
 export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOption[] {
   if (obj.variant) return [];
   if (forcedPlay.objId === obj.id && g.def(obj) && !obj.isToken) {
@@ -906,7 +965,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       if (pcs.unsupported.length || pcs.tap || pcs.untap) continue;
       const f = d.faces[0];
       if (f.types.cardTypes.includes('Land')) continue;
-      out.push({ obj, faceIndex: 0, alt: 'altcost', label: `${f.name} (${alt.label.replace(/\s*\(.*\)\s*$/, '').slice(0, 60).replace(/\{[^}]*$/, '')})`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: inCommandZone(obj), ...(alt.limitKey ? { limitKey: alt.limitKey } : {}), ...(alt.flash ? { timing: 'instant' as const } : {}) });
+      out.push({ obj, faceIndex: 0, alt: 'altcost', label: `${f.name} (${shortReason(alt.label)})`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs.parts.length ? pcs : null, castFrom: zone, commander: inCommandZone(obj), ...(alt.limitKey ? { limitKey: alt.limitKey } : {}), ...(alt.flash ? { timing: 'instant' as const } : {}) });
     }
   }
   // CR 702.37, 702.168
@@ -1435,7 +1494,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       const label = abilityLabel(g, o, ab);
       out.push({
         kind: 'activate', objId: o.id, abIdx: i,
-        action: { id: id(), type: 'activate', card: o.id, ability: i, label, costText: costTextOf(ab, pc), isManaAbility: isManaAbility(ab) },
+        action: { id: id(), type: 'activate', card: o.id, ability: i, label, costText: costTextOf(pc, g.nameOf(o)), isManaAbility: isManaAbility(ab) },
       });
     }
   }
@@ -1636,12 +1695,8 @@ function abilityLabel(g: G, o: GameObject, ab: ScriptAbility): string {
   const d = ab.params.SpellDescription ?? ab.params.StackDescription ?? modesText(chars(g, o).svars, ab) ?? ab.api;
   return `${g.nameOf(o)}: ${cleanText(d, { name: g.nameOf(o), base: ab.params.SpellDescription }).slice(0, ab.api === 'Charm' ? 240 : 120).replace(/\{[^}]*$/, '')}`;
 }
-function costTextOf(ab: ScriptAbility, pc: ParsedCosts): string {
-  const bits: string[] = [];
-  if (pc.manaText) bits.push(pc.manaText);
-  if (pc.tap) bits.push('{T}');
-  for (const p of pc.parts) bits.push(p.t === 'life' ? `Pay ${p.n} life` : p.t === 'sac' ? 'Sacrifice' : p.t === 'discard' ? 'Discard' : p.raw);
-  return bits.join(', ') || '0';
+function costTextOf(pc: ParsedCosts, name: string): string {
+  return [pc.manaText, pc.tap ? '{T}' : '', pc.untap ? '{Q}' : '', ...pc.parts.map((p) => costWords(p.raw, name))].filter(Boolean).join(', ') || '0';
 }
 
 function hasLegalTargetsToCast(g: G, player: PlayerId, o: GameObject, opt: CastOption, fc: Chars): boolean {
@@ -2033,7 +2088,7 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     if (!ok.length) return fail();
     let pick = ok[0];
     if (ok.length > 1) {
-      const resp = yield { kind: 'chooseOption', purpose: 'additionalCost', player, prompt: `${face.name}: choose the additional cost`, sourceId: moved.id, options: ok.map((a, i) => ({ id: String(i), label: a.pc.manaText && !a.pc.parts.length ? `Pay ${a.pc.manaText}` : costLabel(a.raw) })), min: 1, max: 1, cancellable: true };
+      const resp = yield { kind: 'chooseOption', purpose: 'additionalCost', player, prompt: `${face.name}: choose the additional cost`, sourceId: moved.id, options: ok.map((a, i) => ({ id: String(i), label: a.pc.manaText && !a.pc.parts.length ? `Pay ${a.pc.manaText}` : costWords(a.raw, face.name) })), min: 1, max: 1, cancellable: true };
       if (resp.kind === 'cancel') return fail();
       if (resp.kind === 'options') pick = ok[parseInt(resp.ids[0], 10) || 0] ?? ok[0];
     }
@@ -2555,20 +2610,4 @@ export function powerUpSlots(g: G, o: GameObject, ab: ScriptAbility, slots: Cost
   }
   out = addGeneric(out, -extra);
   return out;
-}
-
-export function costLabel(raw: string): string {
-  const m = /^([A-Za-z]+)<([^>]*)>$/.exec(raw.trim());
-  if (!m) return raw;
-  const [n, f, desc] = m[2].split('/');
-  const what = desc ?? (f ? f.split('.')[0].toLowerCase() : '');
-  const cnt = n === '1' ? (/^[aeiou]/.test(what) ? 'an' : 'a') : n;
-  switch (m[1]) {
-    case 'Sac': return `Sacrifice ${cnt} ${what}`;
-    case 'Discard': return `Discard ${cnt} ${what || 'card'}`;
-    case 'PayLife': return `Pay ${n} life`;
-    case 'Blight': return `Blight ${n}`;
-    case 'CollectEvidence': return `Collect evidence ${n}`;
-    default: return `${m[1]} ${m[2]}`;
-  }
 }
