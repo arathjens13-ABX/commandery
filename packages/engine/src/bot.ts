@@ -207,6 +207,11 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
         const bad = (id: ObjectId) => Object.entries(g.obj(id)?.counters ?? {}).some(([k, n]) => n > 0 && /^(M\dM\d|STUN|DECAYED|FINALITY|BOUNTY|AGE|SLUMBER)$/.test(k));
         return { kind: 'cards', cards: d.from.filter((id) => (g.obj(id)?.controller === me) !== bad(id)) };
       }
+      // Titan's Presence
+      if (d.purpose === 'additionalCost' && / to reveal$/.test(d.prompt)) {
+        const pow = (id: ObjectId) => { const o = g.obj(id); return o ? (chars(g, o).power ?? 0) : 0; };
+        return { kind: 'cards', cards: [...d.from].sort((x, y) => pow(y) - pow(x)).slice(0, d.min) };
+      }
       // Boros Garrison
       const own = d.from.length > 0 && d.from.every((id) => { const o = g.obj(id); return !!o && o.zone === 'battlefield' && o.controller === me; });
       const bad = /discard|sacrifice|exile|legend|bottom|lose|destroy|counter|opponent/i.test(d.prompt) || d.purpose === 'additionalCost' || (own && /return|hand|bounce/i.test(d.prompt));

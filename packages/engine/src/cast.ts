@@ -659,6 +659,7 @@ function mayPlayFor(g: G, src: GameObject, who: string | undefined, player: Play
     case 'Player': return true;
     case 'Player.Active': case 'ActivePlayer': return g.s.activePlayer === player;
     case 'CardOwner': return card.owner === player;
+    case 'Exiler': return card.special?.exiledBy === player;
     default: return false;
   }
 }
