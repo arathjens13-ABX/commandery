@@ -3,6 +3,7 @@ import type { Fight, FightResult, Strike } from '../scenes';
 import { bare, who } from '../stackGroups';
 import { land } from './claims';
 import { elementOf, PALETTE, type Element as Kind } from './fx';
+import { heardFalling, heardLeaving } from './heard';
 import { nameOf, names, type Look, type Stage } from './set';
 import { doing } from './words';
 import { EASE, type Pt } from './show';
@@ -216,6 +217,7 @@ async function answer(p: Pitch, a: Player, bs: Player[], n: number, kind: Kind, 
 async function sentOff(p: Pitch, x: Player): Promise<void> {
   const { s } = p;
   const at = s.at(x.el, 0.5, 0);
+  if (!s.show.over) heardFalling(at.x);
   const red = s.d.show.add('live-red', { x: at.x, y: at.y - 8 });
   void s.show.flash(red, [{ opacity: 0, transform: 'translateY(26px) rotate(-30deg)' }, { opacity: 1, transform: 'translateY(-14px) rotate(8deg)', offset: 0.22 }, { opacity: 1, transform: 'translateY(-14px) rotate(4deg)', offset: 0.8 }, { opacity: 0, transform: 'translateY(-26px)' }], 1000);
   await s.show.wait(330);
@@ -385,6 +387,7 @@ export const broadcast: Look = {
       if (!g) return [];
       return [{ o: f.attacker, el: g.a }, ...g.bs].filter((x) => f.dead.includes(x.o.id)).map(async ({ el }) => {
         const red = s.put('live-red live-red-mini', {}, '', el);
+        if (!s.show.over) heardFalling(s.at(el).x);
         await s.show.play(red, [{ opacity: 0, transform: 'translateY(20px) rotate(-30deg)' }, { opacity: 1, transform: 'rotate(8deg)' }], 220);
         await s.show.wait(300);
         await s.move(el, { opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(30%) rotate(12deg)' }, 380, EASE.in);
@@ -413,6 +416,7 @@ export const broadcast: Look = {
     void s.show.play(stamp, [{ transform: 'translate(-50%, -50%) rotate(-8deg) scale(2.4)', opacity: 0 }, { transform: 'translate(-50%, -50%) rotate(-8deg) scale(1)', opacity: 1 }], 200, { easing: EASE.in });
     await s.show.wait(190);
     lower(s, 'The decision', `${names(b.victims)}: ${word.toLowerCase()}`);
+    if (!s.show.over) void s.show.wait(300).then(() => { if (!s.show.over) heardLeaving(b); });
     s.shake(6);
     const light = word === 'Exiled' || word === 'Returned';
     if (!s.show.over) for (const c of cards) s.d.fx.streaks(s.at(c), PALETTE[light ? 'W' : elementOf(b.card)], 14, 1);

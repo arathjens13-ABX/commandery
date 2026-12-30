@@ -5,6 +5,13 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Game sounds
+- **The game can be heard:** drawing, lands, spells (each colour has its own), attacks, blocks, hits, deaths, board wipes, life, counters, dice, your turn, and winning or losing. Hits and deaths sound when they land on screen, in every action style.
+- **Three sets to pick from:** Tabletop (cards, wood and dice), Spellbook (drums, harp and bells) and Arcade (an old game console).
+- A speaker button beside the Menu turns it all off or on. The set and the volume are in the Menu and in Settings, and are kept per device.
+- Your clock ticks through your last ten seconds.
+- The sounds are drawn by the game itself, so nothing extra is downloaded and no network can block them.
+
 ### See why a card can't be played
 - **Cards you may play from exile, the graveyard or the top of the library** (Outpost Siege, flashback, Future Sight) are marked on the pile: "Play 1" when you can, "Needs {B}" when you're short of mana. Opening the pile lists them with their cost and the reason, and a Play button.
 - **Clicking a card in your hand that can't be played** now says why: which mana is missing, the wrong time, a land already played, no legal target, or another card that stops it.

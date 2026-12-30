@@ -1,5 +1,6 @@
 // Table menu
 import { ActionStylePicker } from '../components/ActionStylePicker';
+import { SoundPicker } from '../components/SoundPicker';
 import { ThemePicker } from './WarTable';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -94,8 +95,9 @@ export function TableMenu({ onConcede, onLeave, canPlay, coach }: { coach?: { hi
               <option value="off">off</option>
             </select>
           </label>
+          <SoundPicker small />
           <label className="row gap small">
-            <input type="checkbox" checked={sound} onChange={(e) => set({ sound: e.target.checked })} /> Chime when it's my turn
+            <input type="checkbox" checked={sound} onChange={(e) => set({ sound: e.target.checked })} /> Chime when it's my turn, also in another tab
           </label>
           <label className="row gap small">
             <input type="checkbox" checked={castSpotlight} onChange={(e) => set({ castSpotlight: e.target.checked })} /> Keep opponents' spells in view for a moment

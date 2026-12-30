@@ -1,3 +1,4 @@
+import { thud } from './heard';
 import type { CardView } from '@commandery/shared';
 import type { Box, Pt } from './show';
 
@@ -270,6 +271,7 @@ export class Fx {
   }
 
   hit(at: Pt, dir: number, el: Element, power: number): void {
+    thud(power, at.x);
     const c = PALETTE[el];
     const p = Math.min(1.6, power);
     this.flash(at, 90 * p);

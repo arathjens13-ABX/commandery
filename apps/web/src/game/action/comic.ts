@@ -4,6 +4,7 @@ import type { Fight, FightResult, Strike } from '../scenes';
 import { bare, who } from '../stackGroups';
 import { land } from './claims';
 import { elementOf, PALETTE, type Element as Kind } from './fx';
+import { heardFalling, heardLeaving, thudFor } from './heard';
 import { NOISE, wayOf } from './kin';
 import { kinBlow } from './kinFx';
 import { nameOf, names, type Look, type Stage } from './set';
@@ -117,6 +118,7 @@ const row = (n: number, i: number, y: number, h: number, x = 1.5, w = 97): Rect 
 async function rip(s: Stage, el: HTMLElement): Promise<void> {
   const host = el.parentElement;
   if (!host || s.show.over) { el.style.visibility = 'hidden'; return; }
+  heardFalling(s.at(el).x);
   const jag = Array.from({ length: 9 }, (_, i) => ({ x: 50 + (i % 2 ? 5 : -5) + (4 - i) * 3, y: i * 12.5 }));
   const edge = jag.map((p) => `${p.x}% ${p.y}%`);
   const halves = [1, -1].map((dir) => {
@@ -203,6 +205,7 @@ async function smack(s: Stage, page: Page, r: Rect, ends: { first: boolean; last
   void s.show.play(hurt, [{ transform: 'scale(2.4)', opacity: 0 }, { transform: 'none', opacity: 1 }], 160, { easing: EASE.in });
   s.d.fx.chips(s.at(p.el, 0.5, 0.45), ['#111111', '#ffe45c', '#ffffff'], x.big ? 20 : 10, 0.7);
   s.shake(x.big ? 6 : 3);
+  if (!s.show.over) thudFor(x.n);
   caption(s, p, x.text, 'com-low');
   await s.show.freeze(x.big ? 90 : 40);
   await s.show.wait(620);
@@ -336,6 +339,7 @@ async function splash(s: Stage, x: Strike): Promise<void> {
     void s.show.play(p.in, [{ translate: '0 0' }, { translate: '5% 0' }, { translate: '-2% 0' }, { translate: '0 0' }], 300);
     s.d.fx.chips(s.at(p.el, 0.2, 0.5), ['#111111', '#ffe45c', '#ffffff'], 18, 0.8, { dir: 0, fan: 1.2 });
     s.shake(last ? 7 : 3);
+    if (!s.show.over) thudFor(n);
     if (last) await s.show.freeze(110);
     await s.show.wait(last ? 260 : 200);
   }
@@ -375,6 +379,7 @@ export const comic: Look = {
     s.shake(5);
     ending(s, `${names(b.victims)}. ${removed(b)}.`);
     await s.show.wait(420);
+    if ((gone || home) && !s.show.over) heardLeaving(b);
     s.el.querySelectorAll('.com-pow').forEach((e) => void s.show.play(e, [{ opacity: 1 }, { opacity: 0 }], 200, { fill: 'forwards' }));
     await Promise.all(shown.map(async (p, i) => {
       await s.show.wait(i * 110);

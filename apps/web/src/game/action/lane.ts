@@ -6,6 +6,7 @@ import { claims, land } from './claims';
 import type { Director, StyleScenes } from './director';
 import { FLIGHT, isBigStrike, lift } from './fight';
 import { elementOf, PALETTE, type Element as Kind } from './fx';
+import { heardFalling, heardLeaving } from './heard';
 import type { LaneRow, LaneTile } from './LaneStrip';
 import { joined, kinBlow } from './kinFx';
 import { EASE, mid, type Box, type Pt } from './show';
@@ -96,6 +97,7 @@ function wound(d: Director, l: Lanes, t: LaneTile, el: Element | null, n: number
 function crumble(d: Director, el: HTMLElement | null, colors: readonly string[]): void {
   if (!el || d.show.over) return;
   const r = boxOf(el);
+  heardFalling(r.x + r.w / 2);
   const look = getComputedStyle(el);
   const n = r.w > 120 ? 6 : 3;
   // jagged cuts from top to bottom
@@ -301,6 +303,7 @@ export const lane: StyleScenes = {
     const r = l.rows[0]!;
     const light = b.verb === 'Exiled' || b.verb === 'Returned';
     await Promise.all(r.right.slice(0, 5).map((_, i) => bolt(d, l.el(0, 'left', 0), l.el(0, 'right', i), light ? 'W' : kind, '', 0.6)));
+    if (light && !d.show.over) heardLeaving(b);
     for (const [i, t] of r.right.entries()) {
       const el = l.el(0, 'right', i);
       if (light) {

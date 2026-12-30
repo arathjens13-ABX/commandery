@@ -2,6 +2,7 @@ import type { CardView } from '@commandery/shared';
 import { isBigFight, type FightResult, type Fight, type Strike } from '../scenes';
 import { bare } from '../stackGroups';
 import type { Beat, Director, StyleScenes } from './director';
+import { thud } from './heard';
 import { cards, isBigStrike, staged, standDown } from './fight';
 import { EASE, type Pt } from './show';
 
@@ -56,6 +57,7 @@ export class Stage {
     return { x: r.left + r.width * fx, y: r.top + r.height * fy };
   }
   shake(px: number): void {
+    if (!this.show.over) thud(px / 10);
     void this.show.play(this.el, [{ translate: '0 0' }, { translate: `${-px}px ${px / 2}px` }, { translate: `${px * 0.7}px ${-px / 2}px` }, { translate: `${-px * 0.3}px 0` }, { translate: '0 0' }], 320);
   }
   clear(): void {

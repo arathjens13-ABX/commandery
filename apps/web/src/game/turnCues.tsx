@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useDiceBusy } from './DiceFx';
 import type { Decision, GameView, PlayerId } from '@commandery/shared';
 import { useSettings } from '../lib/settings';
+import { play } from '../sound/player';
 import { STEP_ORDER } from './helpers';
 
 const PRIORITY_STEPS = STEP_ORDER.filter((s) => s !== 'untap' && s !== 'cleanup');
@@ -110,37 +111,11 @@ export function TurnHerald({ view, readOnly }: { view: GameView; readOnly: boole
 }
 
 // ------------------------------------------------------------- tab + chime ----
-let audio: AudioContext | null = null;
-
-export function chime(): void {
-  try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return;
-    audio = audio ?? new Ctx();
-    const a = audio;
-    if (a.state === 'suspended') void a.resume();
-    const t0 = a.currentTime;
-    [659.25, 987.77].forEach((f, i) => {
-      const o = a.createOscillator();
-      const g = a.createGain();
-      o.type = 'sine';
-      o.frequency.value = f;
-      const s = t0 + i * 0.12;
-      g.gain.setValueAtTime(0, s);
-      g.gain.linearRampToValueAtTime(0.12, s + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, s + 0.6);
-      o.connect(g).connect(a.destination);
-      o.start(s);
-      o.stop(s + 0.65);
-    });
-  } catch {
-  }
-}
-
 const TITLE_MARK = '● ';
 
 export function useTurnAlerts(view: GameView, mineDecisionId: number | null, readOnly: boolean): void {
-  const sound = useSettings((s) => s.sound);
+  const chime = useSettings((s) => s.sound);
+  const effects = useSettings((s) => s.soundOn);
   const myTurnKey = !readOnly && view.status === 'playing' && view.turn > 0 && view.activePlayer === view.you ? `${view.turn}` : null;
   const lastTurn = useRef(myTurnKey);
   const lastDecision = useRef(mineDecisionId);
@@ -150,9 +125,11 @@ export function useTurnAlerts(view: GameView, mineDecisionId: number | null, rea
     lastTurn.current = myTurnKey;
     const newDecision = mineDecisionId !== null && lastDecision.current === null;
     lastDecision.current = mineDecisionId;
-    if (!sound || readOnly) return;
-    if (startedMyTurn || (newDecision && typeof document !== 'undefined' && document.hidden)) chime();
-  }, [myTurnKey, mineDecisionId, sound, readOnly]);
+    if (readOnly) return;
+    const away = typeof document !== 'undefined' && document.hidden;
+    if (startedMyTurn && (chime || (effects && !away))) play('turn');
+    else if (newDecision && chime && away) play('nudge');
+  }, [myTurnKey, mineDecisionId, chime, effects, readOnly]);
 
   useEffect(() => {
     if (typeof document === 'undefined' || readOnly) return;

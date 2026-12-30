@@ -1,6 +1,8 @@
 import { quake, SHAKE } from './BoardMotion';
 import { awaitLanding, claims } from './action/claims';
 import { lookColor } from './spellLook';
+import { effectSound, hitSound } from './soundCues';
+import { sfx } from '../sound/player';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { create } from 'zustand';
 import type { GameView, ObjectId, PlayerId, PlayerView } from '@commandery/shared';
@@ -374,6 +376,7 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
     };
     const to = resolve(b.to);
     if (!L || !S || !to) {
+      sfx(hitSound(hit));
       if (pid && hit.life) drain.current.step(pid, hit.life);
       return finish();
     }
@@ -386,6 +389,7 @@ export function HitFx({ view, on }: { view: GameView; on: boolean }) {
     }
     // impact
     const big = hit.to.kind === 'player';
+    sfx(hitSound(hit), { x: mid(to).x });
     if (hit.kind !== 'gain' || hit.src) burst(L, to, color, big);
     if (hit.combat) {
       const tgt = b.to.sel ? findEl(b.to.sel) : null;
@@ -490,6 +494,8 @@ const matSel = (pid: PlayerId) => `[data-player="${esc(pid)}"]`;
 const faceSel = (pid: PlayerId) => `[data-player="${esc(pid)}"] .wt-portrait, [data-player="${esc(pid)}"] .seat-nm, [data-player="${esc(pid)}"] .opp-name, [data-player="${esc(pid)}"]`;
 
 async function playEffect(layer: HTMLElement, svg: SVGSVGElement, fx: EffectBeat): Promise<void> {
+  const heard = effectSound(fx);
+  if (heard) sfx(heard);
   if (fx.kind === 'table') {
     const root = findEl('.table-root') ?? document.body;
     const r = rectOf(root);
