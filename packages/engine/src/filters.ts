@@ -437,10 +437,10 @@ export function registerCoreFilterProps(): void {
 
   registerFilterPropPrefix('counters_', (fc, c, arg) => {
     // counters_GE1_P1P1
-    const m = /^(GE|LE|EQ|NE|GT|LT)(\w+?)_(\w+)$/.exec(arg);
+    const m = /^(GE|LE|EQ|NE|GT|LT)(\w*?)_(\w+)$/.exec(arg);
     const o = obj(c);
     if (!m || !o) return false;
-    return cmp(m[1], o.counters[m[3]] ?? 0, numArg(fc, m[2]));
+    return cmp(m[1], o.counters[m[3]] ?? 0, numArg(fc, m[2] || '1'));
   });
   registerFilterPropPrefix('with', (fc, c, arg) => {
     const o = obj(c);

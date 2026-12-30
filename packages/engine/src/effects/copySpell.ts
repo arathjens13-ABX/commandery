@@ -94,6 +94,17 @@ registerEffect('CopySpellAbility', {
     let objs: GameObject[];
     if (p.ValidTgts !== undefined) objs = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o);
     else objs = resolveDefined(ctx, p.Defined ?? 'Targeted').objects.map((o) => g.obj(o.id)).filter((o): o is GameObject => !!o);
+    // Ertai's Meddling
+    if (p.UseOriginalHost === 'True') {
+      const held = ctx.imprinted.map((id) => g.obj(id)).find((o): o is GameObject => !!o && o.zone === 'exile' && !!o.heldSpell);
+      if (held) {
+        const item = { ...held.heldSpell!, id: held.id };
+        delete held.heldSpell;
+        g.s.delayed = g.s.delayed.filter((d) => !d.imprinted?.includes(held.id));
+        yield* copySpellOnStack(g, item, p.Controller ? resolveDefined(ctx, p.Controller).players[0] ?? ctx.controller : ctx.controller, { ctx });
+        return;
+      }
+    }
     const items = objs.map((o) => g.s.stack.find((i) => i.id === o.id && i.kind === 'spell') ?? (ctx.item?.id === o.id && ctx.item.kind === 'spell' ? ctx.item : undefined)).filter((i): i is StackItem => !!i); // Chain of Acid
     // Strionic Resonator
     const abilityTgts = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.s.stack.find((i) => i.id === t.id && i.kind !== 'spell')).filter((i): i is StackItem => !!i);

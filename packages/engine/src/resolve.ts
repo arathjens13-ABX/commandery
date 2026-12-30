@@ -20,7 +20,7 @@ export function ctxFromItem(g: G, item: StackItem): Ctx {
   return {
     g, controller: item.controller, source: src, sourceLki: item.sourceLki ?? lki, sourceName: item.sourceName, svars: item.svars,
     targets: item.targets[''] ?? [], allTargets: structuredClone(item.targets), x: item.x, item, event: item.event, trigger: item.trigger,
-    remembered: [...(item.remembered ?? [])], imprinted: src?.imprinted ?? [], abKey: '', scratch: { ...(item.scratch ?? {}) }, depth: 0, modes: item.modes, strict: true,
+    remembered: [...(item.remembered ?? [])], imprinted: (item.scratch?.imprinted as string[] | undefined) ?? src?.imprinted ?? [], abKey: '', scratch: { ...(item.scratch ?? {}) }, depth: 0, modes: item.modes, strict: true,
   };
 }
 

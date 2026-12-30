@@ -309,9 +309,14 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         if (!trig) throw new EngineUnsupported(`Effect trigger ${nm}`);
         const exec = svarAbility(ctx.svars, trig.params.Execute) as ScriptAbility | undefined;
         if (!exec) throw new EngineUnsupported('Effect trigger without Execute');
+        // Ertai's Meddling
+        const owner = p.EffectOwner ? resolveDefined(ctx, p.EffectOwner).players[0] ?? ctx.controller : ctx.controller;
+        const imprinted = (p.ImprintCards ?? '').split(',').map((x) => x.trim()).filter(Boolean).flatMap((n) => resolveDefined(ctx, n).objects.map((o) => o.id));
+        const chain = [exec.raw, ...[...exec.raw.matchAll(/SubAbility\$ (\w+)/g)].map((m) => ctx.svars[m[1]] ?? '')].join('\n');
         const dt: DelayedTrigger = {
-          id: ++g.s.nextMisc, controller: ctx.controller, source: ctx.source?.id, sourceName: ctx.sourceName, mode: trig.api, params: trig.params, execute: exec, svars: ctx.svars,
-          remembered: [...ctx.remembered, ...rememberedObjects(ctx, p)], oneShot: trig.params.OneOff === 'True' || /Origin\$ Command\b/.test(Object.values(ctx.svars).join('\n')), turn: g.s.turn, expireEndOfTurn: dur === 'eot',
+          ...(imprinted.length ? { imprinted } : {}),
+          id: ++g.s.nextMisc, controller: owner, source: ctx.source?.id, sourceName: ctx.sourceName, mode: trig.api, params: trig.params, execute: exec, svars: ctx.svars,
+          remembered: [...ctx.remembered, ...rememberedObjects(ctx, p)], oneShot: trig.params.OneOff === 'True' || /Origin\$ Command\b/.test(chain), turn: g.s.turn, expireEndOfTurn: dur === 'eot',
         };
         g.s.delayed.push(dt);
         g.touch();

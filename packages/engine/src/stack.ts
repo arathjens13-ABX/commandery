@@ -127,7 +127,7 @@ function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
   return {
     id: g.newMiscId('a'), kind: 'triggered', sourceId: t.source, sourceName: ctx.sourceName, controller: t.controller, ability: t.ability, svars: t.svars, targets,
     x: 0, modes, kicked: 0, isCopy: false, text, event: t.event, trigger: t.trigger, remembered, sourceLki: g.s.lki[t.source],
-    by: setOffBy(g, t.event), extraFrom: t.extraFrom,
+    by: setOffBy(g, t.event), extraFrom: t.extraFrom, ...(t.imprinted ? { scratch: { imprinted: t.imprinted } } : {}),
   };
 }
 

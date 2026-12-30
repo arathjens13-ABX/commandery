@@ -343,6 +343,8 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
 
 function recordMove(g: G, old: GameObject, lki: LKI, from: ZoneName, to: ZoneName, newId: ObjectId, cause?: string): void {
   const ti = g.s.turnInfo;
+  // Tawnos's Coffin: CR 400.7
+  if (to === 'exile') for (const d of g.s.delayed) if (d.imprinted) { const follow = (x: string) => (x === old.id ? newId : x); d.imprinted = d.imprinted.map(follow); d.remembered = d.remembered.map(follow); }
   ti.entered.push({ id: newId, oldId: old.id, owner: old.owner, controller: old.controller, types: lki.chars.types, from, to, cardId: old.cardId, ...(cause === 'discard' || cause === 'surveil' ? { cause } : {}) });
   if (from === 'battlefield' && to === 'graveyard' && lki.chars.types.includes('creature')) ti.diedCreatures.push({ id: newId, owner: old.owner, controller: old.controller, cardId: old.cardId });
 }
