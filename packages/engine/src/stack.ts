@@ -9,7 +9,7 @@ import { keywordName, keywordArg } from './registry.js';
 import { chooseCards } from './effects/util.js';
 import { putCountersOn } from './effects/putCounter.js';
 import { ctxFor, ctxFromItem, runChain, describe, resolveDefinedPlayers } from './resolve.js';
-import { auraTargetAbility, collectNeeds, chooseTargetsFor, recheckTargets, announceTargets } from './targeting.js';
+import { auraTargetAbility, collectNeeds, chooseTargetsFor, recheckTargets, announceTargets, type TargetNeed } from './targeting.js';
 import { resolveDefined } from './defined.js';
 import { chainOf, svarAbility } from './abilities.js';
 import { moveObject, attachTo, shuffleLibrary } from './ops.js';
@@ -37,8 +37,13 @@ export function* putPendingTriggers(g: G): Gen<boolean> {
     for (const t of mine.filter(isHousekeeping)) yield* keepHouse(g, t);
     mine = mine.filter((t) => !isHousekeeping(t));
     if (mine.length > 1) mine = yield* orderTriggers(g, pid, mine);
+    const runs = new Map<string, TargetRun>();
     for (const t of mine) {
-      const item = yield* triggerToItem(g, t);
+      const key = triggerSig(g, t);
+      const run = runs.get(key) ?? { index: 0, of: mine.filter((x) => triggerSig(g, x) === key).length };
+      runs.set(key, run);
+      run.index++;
+      const item = yield* triggerToItem(g, t, run);
       if (item) {
         s.stack.push(item);
         announceTargets(g, item);
@@ -69,9 +74,21 @@ function* keepHouse(g: G, t: PendingTrigger): Gen<void> {
   if (source && t.ability.api === 'Bookkeeping' && t.ability.params.RememberObjects) { source.remembered = t.ability.params.RememberObjects.includes('TappedCards') ? [...new Set([...source.remembered, ...ctx.remembered])] : [...ctx.remembered]; g.touch(); }
 }
 
+/** The same ability triggering several times at once */
+interface TargetRun { index: number; of: number; same?: Record<string, TargetRef[]> }
+const triggerSig = (g: G, t: PendingTrigger): string => t.ability.raw + '|' + (g.obj(t.source)?.cardId ?? t.source);
+
+function reuseTargets(needs: TargetNeed[], same: Record<string, TargetRef[]> | undefined): Record<string, TargetRef[]> | null {
+  if (!same || Object.keys(same).length !== needs.length) return null;
+  const ok = needs.every((n) => {
+    const ts = same[n.key];
+    return !!ts && ts.length >= n.min && ts.length <= n.max && ts.every((t) => n.legal.some((l) => l.kind === t.kind && l.id === t.id));
+  });
+  return ok ? structuredClone(same) : null;
+}
+
 function* orderTriggers(g: G, pid: string, ts: PendingTrigger[]): Gen<PendingTrigger[]> {
-  const sig = (t: PendingTrigger) => t.ability.raw + '|' + (g.obj(t.source)?.cardId ?? t.source);
-  if (ts.every((t) => sig(t) === sig(ts[0]))) return ts;
+  if (ts.every((t) => triggerSig(g, t) === triggerSig(g, ts[0]))) return ts;
   // Hero of Bladehold
   const makes = (t: PendingTrigger) => t.ability.api === 'Token' || t.ability.api === 'CopyPermanent';
   const pumps = (t: PendingTrigger) => t.ability.api === 'PumpAll';
@@ -87,7 +104,7 @@ function* orderTriggers(g: G, pid: string, ts: PendingTrigger[]): Gen<PendingTri
   return [...wanted].reverse().flatMap((id) => ts.filter((t) => t.source === id));
 }
 
-function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
+function* triggerToItem(g: G, t: PendingTrigger, run: TargetRun): Gen<StackItem | null> {
   // Wall of Stolen Identity
   if (t.trigger.api === 'Immediate' && !g.obj(t.source)) {
     const became = g.s.turnInfo.entered.find((x) => x.oldId === t.source && x.from === 'stack' && x.to === 'battlefield');
@@ -114,7 +131,12 @@ function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
   const needs = collectNeeds(ctx, t.ability, modes);
   let targets: Record<string, TargetRef[]> = {};
   if (needs.length) {
-    const r = yield* chooseTargetsFor(ctx, needs, false);
+    let forRest = false;
+    const r = reuseTargets(needs, run.same) ?? (yield* chooseTargetsFor(ctx, needs, false, undefined, {
+      ...(run.of > 1 ? { prompt: `Choose targets for ${ctx.sourceName} (${run.index} of ${run.of})`, ...(run.index < run.of ? { repeat: { index: run.index, of: run.of } } : {}) } : {}),
+      onRest: () => { forRest = true; },
+    }));
+    if (forRest && r && r !== 'fail') run.same = r;
     // Bloodline Necromancer
     if (r === 'fail') g.log(`${srcObj ? safeName(g, srcObj) : ctx.sourceName}'s ability has no legal target.`);
     if (r === 'fail' || r === null) return null;
@@ -159,7 +181,7 @@ function* runLogged(g: G, ctx: ReturnType<typeof ctxFromItem>, root: ScriptAbili
     const asked = step.value;
     const resp = yield asked;
     mark = g.s.ver;
-    if (asked.kind === 'chooseOption' && asked.purpose === 'optional' && resp.kind === 'options' && resp.ids[0] === 'no') declined ??= asked.player;
+    if ((asked.kind === 'chooseOption' && asked.purpose === 'optional' && resp.kind === 'options' && resp.ids[0] === 'no') || (asked.kind === 'chooseTargets' && asked.decline && resp.kind === 'cancel')) declined ??= asked.player;
     step = chain.next(resp);
   }
   changed ||= g.s.ver !== mark;

@@ -10,7 +10,8 @@ import { subAbility } from './abilities.js';
 import { conditionOk, evalNum, UnsupportedValue } from './values.js';
 import { resolveDefined, UnsupportedDefined } from './defined.js';
 import { parseCosts, payParts, canPayParts } from './costs.js';
-import { payManaCostFor, canAffordSlots, costLabel } from './cast.js';
+import { payManaCostFor, canAffordSlots } from './cast.js';
+import { costWords } from './costWords.js';
 import { resolveX, xColor } from './mana.js';
 import { cleanText } from './sanitize.js';
 
@@ -139,7 +140,9 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     const aimed = p.OptionalDecider === 'Opponent' && /^(Player|Opponent)\b/.test(p.ValidTgts ?? '');
     const deciders = aimed ? ctx.targets.flatMap((t) => (t.kind === 'player' ? [t.id as PlayerId] : [])) : p.OptionalDecider ? resolveDefinedPlayers(ctx, p.OptionalDecider) : [ctx.controller];
     const said = ctx.item?.kind === 'triggered' && ctx.item.ability === ab ? ctx.item.text.replace(/[.\s]+$/, '') : '';
-    for (const d of deciders) {
+    // Deflecting Swat
+    const asksItself = ab.api === 'ChangeTargets' && !p.OptionalDecider && !p.DefinedMagnet && !p.RandomTarget;
+    if (!asksItself) for (const d of deciders) {
       const prompt = describe(ctx, ab) || `${ctx.sourceName}: ${said || 'do you want to do this'}?`;
       const resp = yield { kind: 'chooseOption', purpose: 'optional', player: d, sourceId: ctx.source?.id, prompt, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
       if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return;
@@ -246,7 +249,7 @@ function plainCost(cost: string, willing: boolean, name: string): string {
   const parts = cost.match(/[A-Za-z]+<[^>]*>|[^\s<]+/g) ?? [];
   if (!parts.some((t) => /^(Sac|Discard)</.test(t)) || !parts.every((t) => !t.includes('<') || /^(Sac|Discard|PayLife)</.test(t))) return `${willing ? 'you may pay' : 'pay'} ${cost.replace(/ /g, '')}`;
   const mana = parts.filter((t) => !t.includes('<')).join('');
-  const acts = [...(mana ? [`pay ${mana}`] : []), ...parts.filter((t) => t.includes('<')).map((t) => costLabel(t).replace(/^./, (c) => c.toLowerCase()).replace(/CARDNAME/g, name))];
+  const acts = [...(mana ? [`pay ${mana}`] : []), ...parts.filter((t) => t.includes('<')).map((t) => costWords(t, name).replace(/^./, (c) => c.toLowerCase()))];
   return `${willing ? 'you may ' : ''}${acts.join(' and ')}`;
 }
 

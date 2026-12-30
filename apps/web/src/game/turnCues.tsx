@@ -27,9 +27,12 @@ function nameOf(view: GameView, pid: PlayerId): string {
   return `${view.players.find((p) => p.id === pid)?.name ?? pid}'s`;
 }
 
+// Mulldrifter
+const STACK_WORD: Record<string, string> = { triggered: ' trigger', activated: ' ability' };
+
 export function passOutcome(view: GameView): string {
   const top = view.stack[view.stack.length - 1];
-  if (top) return `${top.name} resolves`;
+  if (top) return `${top.name}${STACK_WORD[top.kind] ?? ''} resolves`;
   const step = view.step;
   if (step === 'end' || step === 'cleanup') {
     const n = nextPlayer(view, view.activePlayer);
