@@ -314,6 +314,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           remembered: [...ctx.remembered, ...rememberedObjects(ctx, p)], oneShot: trig.params.OneOff === 'True' || /Origin\$ Command\b/.test(Object.values(ctx.svars).join('\n')), turn: g.s.turn, expireEndOfTurn: dur === 'eot',
         };
         g.s.delayed.push(dt);
+        g.touch();
       }
     }
   }

@@ -115,6 +115,8 @@ function* triggerToItem(g: G, t: PendingTrigger): Gen<StackItem | null> {
   let targets: Record<string, TargetRef[]> = {};
   if (needs.length) {
     const r = yield* chooseTargetsFor(ctx, needs, false);
+    // Bloodline Necromancer
+    if (r === 'fail') g.log(`${srcObj ? safeName(g, srcObj) : ctx.sourceName}'s ability has no legal target.`);
     if (r === 'fail' || r === null) return null;
     targets = r;
   }

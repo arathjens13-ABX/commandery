@@ -90,7 +90,7 @@ registerEffect('MyriadCopies', {
     if (!made.length) return;
     g.touch();
     const exec: ScriptAbility = { kind: 'DB', api: 'ChangeZone', params: { Defined: 'DelayTriggerRememberedLKI', Origin: 'Battlefield', Destination: 'Exile' }, raw: '' };
-    const dt: DelayedTrigger = { id: ++g.s.nextMisc, controller: ctx.controller, source: src.id, sourceName: ctx.sourceName, mode: 'Phase', params: { Phase: 'EndCombat' }, execute: exec, svars: {}, remembered: made, oneShot: true, turn: g.s.turn };
+    const dt: DelayedTrigger = { id: ++g.s.nextMisc, controller: ctx.controller, source: src.id, sourceName: ctx.sourceName, mode: 'Phase', params: { Phase: 'EndCombat', TriggerDescription: 'Myriad: exile the token copies at end of combat.' }, execute: exec, svars: {}, remembered: made, oneShot: true, turn: g.s.turn };
     g.s.delayed.push(dt);
   },
 });
