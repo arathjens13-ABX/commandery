@@ -327,7 +327,7 @@ registerKeyword('Craft', {
   abilities(_g, _o, arg) {
     const cost = arg.split(':')[0];
     if (/XMin/.test(cost)) return [];
-    return [ab(`AB$ ChangeZone | Cost$ ${cost} Exile<1/CARDNAME> | Defined$ Self | Origin$ Exile | Destination$ Battlefield | Transformed$ True | SorcerySpeed$ True | SpellDescription$ Craft`)];
+    return [ab(`AB$ ChangeZone | Cost$ ${cost} Exile<1/CARDNAME> | Defined$ Self | Origin$ Exile | Destination$ Battlefield | Transformed$ True | Craft$ True | SorcerySpeed$ True | SpellDescription$ Craft`)];
   },
 });
 

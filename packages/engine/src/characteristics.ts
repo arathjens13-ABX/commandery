@@ -324,6 +324,8 @@ function affects(g: G, e: EffInst, o: GameObject): boolean {
   }
   const spec = p.Affected ?? 'Card.Self';
   if (p.ExcludeZone && p.ExcludeZone.split(',').map((z) => z.trim().toLowerCase()).includes(o.zone)) return false;
+  // CR 604.3
+  if (e.cda && spec === 'Card.Self') return o.id === src.id;
   const zone = p.AffectedZone ?? (p.ExcludeZone ? 'All' : 'Battlefield');
   if (zone !== 'All' && !zone.split(',').map((z) => z.trim().toLowerCase()).includes(o.zone)) return false;
   return matchesFilter(fc, spec, o);

@@ -165,7 +165,12 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
     const holdHost = ab.params.Duration === 'UntilHostLeavesPlay' && to === 'exile' && ctx.source ? g.s.objects[ctx.source.id] : undefined;
     if (ab.params.Duration === 'UntilHostLeavesPlay' && to === 'exile' && (!holdHost || holdHost.zone !== 'battlefield')) continue;
     const fromZone = cur.zone;
+    // Ertai's Meddling
+    const spell = fromZone === 'stack' && ab.params.Imprint === 'True' && ab.params.WithCountersType ? structuredClone(g.s.stack.find((i) => i.id === cur.id && i.kind === 'spell')) : undefined;
     const moved = yield* moveObject(g, cur.id, to, opts);
+    if (moved && spell) moved.heldSpell = spell;
+    // Jadeheart Attendant: CR 702.167c
+    if (moved && ab.params.Craft === 'True') moved.linked = ((ctx.scratch.exiled ?? []) as GameObject[]).map((x) => g.s.turnInfo.entered.find((e) => e.oldId === x.id)?.id).filter((id): id is string => !!id && id !== cur.id && g.obj(id)?.zone === 'exile');
     // Parallax Wave
     if (moved && to === 'exile' && moved.zone === 'exile' && ctx.source && ctx.source.zone === 'battlefield') { const L = (ctx.source.linked ??= []); if (!L.includes(moved.id)) { L.push(moved.id); g.touch(); } }
     if (moved && holdHost && moved.zone === 'exile') { const sp = (holdHost.special ??= {}); sp.holds = (sp.holds ? `${sp.holds},` : '') + `${moved.id}:${fromZone}`; g.touch(); }
@@ -233,7 +238,7 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
 const LAND_TYPES = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Cave', 'Sphere', 'Town', 'Urza\'s', 'Mine', 'Power-Plant', 'Tower', 'Planet']);
 
 const PARAMS = ['RandomOrder', 
-  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'AnyNumber', 'WithTotalCMC', 'WithTotalPower', 'Exactly', 'SameNameAsEach', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed',
+  'Origin', 'Destination', 'Defined', 'ValidTgts', 'ThisDefinedAndTgts', 'DifferentNames', 'ChangeType', 'ChangeTypeDesc', 'ChangeNum', 'AnyNumber', 'WithTotalCMC', 'WithTotalPower', 'Exactly', 'SameNameAsEach', 'RememberChanged', 'Reveal', 'Shuffle', 'ShuffleNonMandatory', 'Tapped', 'Attacking', 'Unearth', 'Transformed', 'Craft',
   'Mandatory', 'Optional', 'GainControl', 'LibraryPosition', 'Hidden', 'NoLooking', 'SelectPrompt', 'DefinedPlayer', 'Chooser', 'NoReveal', 'FaceDown', 'WithCountersType', 'LeaveBattlefield', 'NumCards', 'WithMayLook',
   'WithCountersAmount', 'Imprint', 'Unimprint', 'ImprintLast', 'ForgetChanged', 'ForgetOtherRemembered', 'TgtZone', 'AtEOT', 'Reorder', 'RememberLKI', 'Fizzle', 'Optional', 'Exiler', 'ExileFaceDown', 'AlreadyRevealed', 'ShareLandType', 'AttachAfter', 'ShuffleChangedPile', 'NoShuffle', 'AtRandom', 'OriginAlternative', 'AlternativeDecider', 'AlternativeMessage', 'StaticEffect', 'DestinationAlternative', 'LibraryPositionAlternative', 'DestAltSVar', 'DestAltSVarCompare', 'WithTotalCardTypes', 'AttachedTo', 'AttachedToPlayer', 'Amount', 'FaceDownSetType', 'FaceDownPower', 'FaceDownToughness', 'Foretold', 'ForetoldCost', 'ExiledWithEffectSource', 'Duration', 'RememberSearcher', 'StaticEffectCheckSVar', 'StaticEffectSVarCompare',
   'DifferentPower', 'DifferentCMC',
@@ -325,7 +330,9 @@ registerEffect('ChangeZone', {
       const locked = origins.includes('library') && !/IsRemembered|IsImprinted/.test(p.ChangeType ?? '') && p.NoLooking !== 'True' && !(yield* maySearch(g, searcher));
       for (const z of locked ? origins.filter((x) => x !== 'library') : origins) {
         // Cloudstone Curio
-        const list = z === 'battlefield' ? g.inZone('battlefield').filter((o) => !p.DefinedPlayer || o.controller === owner) : g.inZone(z, owner);
+        // Sisters of Stone Death
+        const anyOwner = z === 'exile' && !p.DefinedPlayer && /ExiledWithSource/.test(p.ChangeType ?? '');
+        const list = z === 'battlefield' ? g.inZone('battlefield').filter((o) => !p.DefinedPlayer || o.controller === owner) : anyOwner ? g.inZone(z) : g.inZone(z, owner);
         for (const o of list) if (kinds.length ? kinds.some((k) => matchesFilter(fc, k, o)) : matchesFilter(fc, p.ChangeType ?? 'Card', o)) cands.push(o);
       }
       // Technomancer, Moorland Rescuer

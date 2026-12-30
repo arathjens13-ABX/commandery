@@ -58,6 +58,8 @@ export interface GameObject {
   drawnTurn?: number;
   /** Foretold, plotted, suspended, etc. */
   special?: Record<string, number | string | boolean>;
+  /** Ertai's Meddling */
+  heldSpell?: StackItem;
   /** Exiled-with / linked reference. */
   linked?: ObjectId[];
   /** CR 701.40 */
@@ -231,6 +233,7 @@ export interface DelayedTrigger {
   turn: number;
   expireEndOfTurn?: boolean;
   lki?: LKI;
+  imprinted?: ObjectId[];
 }
 
 export interface PendingTrigger {
@@ -245,6 +248,7 @@ export interface PendingTrigger {
   isDelayed?: boolean;
   remembered?: string[];
   desc?: string;
+  imprinted?: ObjectId[];
   extraFrom?: string;
 }
 

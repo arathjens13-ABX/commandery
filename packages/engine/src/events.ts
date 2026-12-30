@@ -148,7 +148,7 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
       if (!matchesEvent(handler, tc, ev)) continue;
       s.pending.push({
         id: ++s.nextMisc, source: d.source ?? fake.id, lki: d.lki, controller: d.controller, ability: d.execute, trigger: trig, svars: d.svars, event: ev,
-        isDelayed: true, remembered: [...d.remembered], desc: d.params.TriggerDescription ?? d.params.SpellDescription,
+        isDelayed: true, remembered: [...d.remembered], desc: d.params.TriggerDescription ?? d.params.SpellDescription, ...(d.imprinted ? { imprinted: [...d.imprinted] } : {}),
       });
       if (d.oneShot) s.delayed = s.delayed.filter((x) => x.id !== d.id);
     }
