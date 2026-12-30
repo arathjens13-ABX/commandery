@@ -577,7 +577,7 @@ export function registerCoreValues(): void {
   rv('Count$LifeYouLostThisTurn', (ctx) => ctx.g.player(ctx.controller).lifeLost);
   rv('Count$LifeGained', (ctx) => ctx.g.player(ctx.controller).lifeGained);
   rv('Count$YouDrewThisTurn', (ctx) => ctx.g.player(ctx.controller).cardsDrawn);
-  rv('Count$LifeOppsLostThisTurn', (ctx) => Math.max(0, ...ctx.g.opponents(ctx.controller).map((p) => ctx.g.player(p).lifeLost)));
+  rv('Count$LifeOppsLostThisTurn', (ctx) => Math.max(0, ...ctx.g.opponentsThisTurn(ctx.controller).map((p) => ctx.g.player(p).lifeLost)));
   registerBoolValue('Count$Monarch', (ctx) => (ctx.g.s.monarch === ctx.controller));
   registerBoolValue('Count$Morbid', (ctx) => (ctx.g.s.turnInfo.diedCreatures.length > 0));
   rv('Count$AttackersDeclared', (ctx) => Math.max(ctx.g.s.combat?.attackers.length ?? 0, ctx.g.s.activePlayer === ctx.controller ? ctx.g.s.turnInfo.attacked.length : 0));
