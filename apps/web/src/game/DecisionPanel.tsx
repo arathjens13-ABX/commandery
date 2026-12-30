@@ -292,7 +292,7 @@ function ActionButton({ a, onGo, keyHint, hero, leadsTo }: { a: LegalAction; onG
     >
       <GameText text={a.label} />
       {keyHint && <kbd className="kbd">{keyHint}</kbd>}
-      {'costText' in a && a.costText ? <span className="cost"> <ManaCost cost={a.costText.replace(/\s*\(.*?\)\s*/g, '')} size="sm" />{/\(.*\)/.test(a.costText) ? <span className="muted small"> <GameText text={a.costText.match(/\(.*\)/)![0]} /></span> : null}</span> : null}
+      {a.type === 'activate' ? a.costText && a.costText !== '0' && <span className="cost"> <GameText text={/[a-z]{3}/.test(a.costText) ? `Cost: ${a.costText} ` : a.costText} size="sm" /></span> : 'costText' in a && a.costText ? <span className="cost"> <ManaCost cost={a.costText.replace(/\s*\(.*?\)\s*/g, '')} size="sm" />{/\(.*\)/.test(a.costText) ? <span className="muted small"> <GameText text={a.costText.match(/\(.*\)/)![0]} /></span> : null}</span> : null}
       {tag && <span className="badge">{tag}</span>}
       {leadsTo && <span className="leads-to"><GameText text={leadsTo.charAt(0).toUpperCase() + leadsTo.slice(1)} /></span>}
     </button>
@@ -362,7 +362,7 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
       </div>
       {sel && (
         <div className="action-box">
-          <strong>{objName(g.view, sel)}</strong>
+          <strong data-peek="">{objName(g.view, sel)}</strong>
           {cardActions.length ? (
             <div className="row gap wrap">
               {cardActions.map((a) => (
@@ -535,7 +535,10 @@ function TargetsPanel({ d, title, ix, respond, view }: { d: DecisionOf<'chooseTa
   const sel = ix.st.targets;
   const autoConfirm = useSettings((s) => s.autoConfirm);
   const ok = specsSatisfied(d.specs, sel);
-  const confirm = () => ok && respond({ kind: 'targets', targets: Object.fromEntries(d.specs.map((s) => [s.id, sel[s.id] ?? []])) });
+  const [restFor, setRestFor] = useState<number | null>(null);
+  const forRest = !!d.repeat && restFor === d.id;
+  const left = d.repeat ? d.repeat.of - d.repeat.index + 1 : 0;
+  const confirm = () => ok && respond({ kind: 'targets', targets: Object.fromEntries(d.specs.map((s) => [s.id, sel[s.id] ?? []])), ...(forRest ? { forRest: true } : {}) });
   const cancel = d.cancellable ? () => respond({ kind: 'cancel' }) : null;
   const cur = activeSpec(d.specs, sel);
   const allRefs = d.specs.flatMap((s) => s.legal).filter((r) => r.kind === 'object');
@@ -561,6 +564,13 @@ function TargetsPanel({ d, title, ix, respond, view }: { d: DecisionOf<'chooseTa
   return (
     <Shell kind="targets" title={title || 'Choose targets'} hint={auto && ok ? 'Confirming... click the target again to undo.' : 'Click highlighted cards or players on the table, or pick below. Space = confirm.'}>
       <Keys onPrimary={confirm} onCancel={cancel} />
+      {d.repeat && (
+        <div className="row gap">
+          <button type="button" data-peek="" className={cx('btn btn-sm', forRest && 'btn-on')} aria-pressed={forRest} onClick={() => setRestFor(forRest ? null : d.id)} title="Your next pick is used for every one of these triggers that can still have it">
+            {forRest ? '✓ ' : ''}Same for all {left}
+          </button>
+        </div>
+      )}
       {many && <input className="input" placeholder="Filter targets..." value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter targets" />}
       {d.specs.map((s) => {
         const chosen = sel[s.id] ?? [];
@@ -596,7 +606,7 @@ function TargetsPanel({ d, title, ix, respond, view }: { d: DecisionOf<'chooseTa
         </button>
         {cancel && (
           <button className="btn" onClick={cancel}>
-            Cancel
+            {d.decline ?? 'Cancel'}
           </button>
         )}
       </div>

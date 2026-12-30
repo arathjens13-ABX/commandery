@@ -23,7 +23,7 @@ export function checkResponseShape(r: unknown): string | null {
     case 'action': return isStr(r.actionId) ? null : BAD;
     case 'attackers': return isArr(r.attacks) && r.attacks.every((a) => isObj(a) && isStr(a.attacker) && isRef(a.target)) ? null : BAD;
     case 'blockers': return isArr(r.blocks) && r.blocks.every((b) => isObj(b) && isStr(b.blocker) && isStr(b.attacker)) ? null : BAD;
-    case 'targets': return isObj(r.targets) && Object.values(r.targets).every((t) => isArr(t) && t.every(isRef)) ? null : BAD;
+    case 'targets': return isObj(r.targets) && Object.values(r.targets).every((t) => isArr(t) && t.every(isRef)) && (r.forRest === undefined || typeof r.forRest === 'boolean') ? null : BAD;
     case 'cards': return strArr(r.cards) ? null : BAD;
     case 'arrange': return isObj(r.piles) && Object.values(r.piles).every(strArr) ? null : BAD;
     case 'options': return strArr(r.ids) ? null : BAD;

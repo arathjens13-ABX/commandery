@@ -200,7 +200,8 @@ export function soleAction(actions: LegalAction[], card: ObjectId): LegalAction 
   const mine = actions.filter((a) => 'card' in a && a.card === card);
   if (mine.length !== 1) return null;
   const a = mine[0]!;
-  if (a.type === 'activate' && a.isManaAbility) return null;
+  // Ashnod's Altar, Mana Confluence
+  if (a.type === 'activate' && a.isManaAbility && a.costText !== '{T}') return null;
   if ('affordable' in a && a.affordable === false) return null;
   return a;
 }

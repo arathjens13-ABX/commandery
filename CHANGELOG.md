@@ -12,6 +12,16 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 - Your clock ticks through your last ten seconds.
 - The sounds are drawn by the game itself, so nothing extra is downloaded and no network can block them.
 
+### Small table annoyances
+- **Buttons for abilities say what they cost:** "Cost: Sacrifice a creature" on Ashnod's Altar, life, counters, cards to discard, and +1 or -3 on planeswalkers. The pay window uses the same words.
+- **One click on a land** (or anything that only has to tap) makes its mana. Anything with another cost still asks first.
+- **Auto pay** uses Sol Ring and similar cards when nothing goes to waste, and keeps them when a land would do. It never picks Mana Vault over lands.
+- **Chromatic Lantern:** each land is listed once when paying.
+- **Pass** says "Mulldrifter trigger resolves" when it is the trigger, not the creature.
+- **Several triggers of one card** (Blood Artist after a board wipe) show how many there are, and "Same for all" uses one target for the rest.
+- **Deflecting Swat, Redirect and similar cards** go straight to the new target, with a "Keep the current target" button.
+- **Phone:** tapping a card with one ability that needs a choice shows its button without opening "More".
+
 ### See why a card can't be played
 - **Cards you may play from exile, the graveyard or the top of the library** (Outpost Siege, flashback, Future Sight) are marked on the pile: "Play 1" when you can, "Needs {B}" when you're short of mana. Opening the pile lists them with their cost and the reason, and a Play button.
 - **Clicking a card in your hand that can't be played** now says why: which mana is missing, the wrong time, a land already played, no legal target, or another card that stops it.

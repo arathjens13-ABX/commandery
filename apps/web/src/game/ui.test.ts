@@ -148,6 +148,11 @@ describe('one-click actions', () => {
     expect(soleAction(acts, 'c4')).toBeNull(); // mana ability
     expect(soleAction(acts, 'nope')).toBeNull();
   });
+  it('taps for mana at once only when tapping is the whole cost', () => {
+    expect(soleAction([{ ...mana, costText: '{T}' } as LegalAction], 'c4')?.id).toBe('a5');
+    expect(soleAction([{ ...mana, costText: 'Sacrifice a creature' } as LegalAction], 'c4')).toBeNull();
+    expect(soleAction([{ ...mana, costText: '{T}, Pay 1 life' } as LegalAction], 'c4')).toBeNull();
+  });
   it('finds the quick-pass actions', () => {
     const p = passActions([pass, passEnd, land]);
     expect(p.plain?.id).toBe('p1');
