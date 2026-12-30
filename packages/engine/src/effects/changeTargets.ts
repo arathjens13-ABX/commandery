@@ -2,7 +2,7 @@
 import type { StackItem } from '../state.js';
 import { registerEffect } from '../registry.js';
 import { ctxFor } from '../resolve.js';
-import { collectNeeds, chooseTargetsFor, announceTargets, targetingOk } from '../targeting.js';
+import { collectNeeds, chooseTargetsFor, announceTargets, targetingOk, targetNames } from '../targeting.js';
 import { filterCtxFor, matchesFilter } from '../filters.js';
 import { resolveDefined } from '../defined.js';
 import { chooserOf } from './util.js';
@@ -75,9 +75,8 @@ registerEffect('ChangeTargets', {
         continue;
       }
       const optional = ab.params.Optional === 'True';
-      const now = cur.map((t) => (t.kind === 'player' ? g.pn(t.id) : g.obj(t.id) ? g.nameOf(g.obj(t.id)!) : g.s.stack.find((i) => i.id === t.id)?.sourceName ?? 'something gone'));
       const r = yield* chooseTargetsFor(cx, needs, optional, chooserOf(ctx, ab), {
-        prompt: `Choose new targets for ${item.sourceName} (now ${now.join(', ')})`,
+        prompt: `Choose new targets for ${item.sourceName} (now ${targetNames(g, cur)})`,
         ...(optional ? { decline: cur.length > 1 ? 'Keep the current targets' : 'Keep the current target' } : {}),
       });
       if (!r || r === 'fail') continue;

@@ -2340,9 +2340,10 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   announceTargets(g, item);
   // CR 702.56, 702.153
   const copies = Number(paid.replicate ?? 0) + (paid.casualty ? 1 : 0) + (paid.conspire ? 1 : 0);
+  const run = { index: 0, of: copies };
   for (let i = 0; i < copies; i++) {
     if (!g.s.stack.includes(item)) break;
-    yield* copySpellOnStack(g, item, player, { mayChooseTargets: true });
+    yield* copySpellOnStack(g, item, player, { mayChooseTargets: true, run });
   }
   // CR 702.144
   if (!faceDownCast && mc.keywords.includes('Demonstrate') && g.s.stack.includes(item)) {

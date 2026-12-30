@@ -39,8 +39,8 @@ describe('copying spells', () => {
     castName(game, 'Lightning Bolt', targetPlayer(opp), true);
     expect(game.g.s.stack.length).toBe(1);
     castName(game, 'Reverberate', (d) => {
+      if (d.kind === 'chooseTargets' && d.decline) return { kind: 'cancel' };
       if (d.kind === 'chooseTargets') { const sp = d.specs[0]; return { kind: 'targets', targets: { [sp.id]: [sp.legal[0]] } }; }
-      if (d.kind === 'chooseOption' && d.options.some((o) => o.id === 'no')) return { kind: 'options', ids: ['no'] };
       return undefined;
     });
     expect(game.g.manualReasons.length).toBe(0);

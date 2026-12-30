@@ -56,6 +56,15 @@ for (const size of [{ width: 1366, height: 768 }, { width: 820, height: 1180 }, 
       await expect.poll(() => out.join()).toContain('"forRest":true');
     });
 
+    test('a copied spell offers both answers in one window', async ({ page }) => {
+      const out = sent(page);
+      await open(page, 'f=chooseTargets&note=copy');
+      await expect(decision(page)).toContainText('the copy of Grapeshot (1 of 3');
+      await expect(inside(page, /Same for all 3/)).toBeVisible();
+      await inside(page, 'Keep the current target').click();
+      await expect.poll(() => out.join()).toContain('"kind":"cancel"');
+    });
+
     test('Deflecting Swat can keep the current target', async ({ page }) => {
       const out = sent(page);
       await open(page, 'f=chooseTargets&note=swat');
