@@ -207,6 +207,8 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
         const bad = (id: ObjectId) => Object.entries(g.obj(id)?.counters ?? {}).some(([k, n]) => n > 0 && /^(M\dM\d|STUN|DECAYED|FINALITY|BOUNTY|AGE|SLUMBER)$/.test(k));
         return { kind: 'cards', cards: d.from.filter((id) => (g.obj(id)?.controller === me) !== bad(id)) };
       }
+      // Space Beleren
+      if (/^Choose your creatures for the (alpha|beta) sector/.test(d.prompt)) return { kind: 'cards', cards: d.from.slice(0, Math.ceil(d.from.length / (d.prompt.includes('alpha sector') ? 3 : 2))) };
       // Titan's Presence
       if (d.purpose === 'additionalCost' && / to reveal$/.test(d.prompt)) {
         const pow = (id: ObjectId) => { const o = g.obj(id); return o ? (chars(g, o).power ?? 0) : 0; };
@@ -270,6 +272,13 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
       if (d.purpose === 'commanderZone') return { kind: 'options', ids: ok.some((o) => o.id === 'yes') ? ['yes'] : [ok[0].id] };
       if (ok.some((o) => o.id === 'foe') && ok.some((o) => o.id === 'friend')) return { kind: 'options', ids: [d.prompt.includes(`is ${g.pn(me)} a friend`) ? 'friend' : 'foe'] };
       if (d.purpose === 'manualRequest') return { kind: 'options', ids: [ok.find((o) => o.id === 'deny' || o.id === 'no')?.id ?? ok[0].id] };
+      // Space Beleren
+      if (/^Choose a sector for |: choose a sector/.test(d.prompt)) {
+        const net = (id: string) => g.battlefieldOf(me).filter((o) => o.sector === id).length;
+        const theirs = (id: string) => g.inZone('battlefield').filter((o) => o.sector === id && o.controller !== me).length;
+        const score = d.prompt.startsWith('Choose') ? (id: string) => -net(id) : d.prompt.endsWith('destroy') ? (id: string) => theirs(id) - net(id) : (id: string) => net(id) - theirs(id);
+        return { kind: 'options', ids: [[...ok].sort((a, b) => score(b.id) - score(a.id))[0].id] };
+      }
       const picked = pickOption(g, m.pol, me, d, aux);
       if (picked) return { kind: 'options', ids: picked };
       if (d.purpose === 'optional' || d.purpose === 'optionalTrigger') {

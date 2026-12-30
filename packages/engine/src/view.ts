@@ -110,6 +110,7 @@ function cardView(g: G, viewer: PlayerId | null, o: GameObject, known: boolean):
   if (spell) base.prepared = { name: spell.name, manaCost: spell.manaCost ?? '', typeLine: [spell.types.supertypes, spell.types.cardTypes].flat().join(' ') + (spell.types.subtypes.length ? ` — ${spell.types.subtypes.join(' ')}` : ''), text: spell.oracle };
   const sup = supportOf(g, o);
   if (sup) base.support = sup;
+  if (o.sector && o.zone === 'battlefield') base.sector = o.sector;
   const picked = chosenTypes(g, o, viewer);
   if (picked.length) base.chosenTypes = picked;
   if (viewer !== null && o.zone === 'hand' && o.owner !== viewer) base.revealed = true;

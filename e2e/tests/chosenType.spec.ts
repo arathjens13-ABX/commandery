@@ -30,6 +30,14 @@ for (const size of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 },
   });
 }
 
+test('Space Beleren sectors show in full on creatures', async ({ page }) => {
+  const errs = watchErrors(page);
+  await open(page, 'f=priority&board=1&sector=1');
+  await expect(page.getByRole('button', { name: /, sector Gamma$/ }).first()).toBeVisible();
+  expect(await badLabels(page)).toEqual([]);
+  expect(errs).toEqual([]);
+});
+
 test('a pick for a spell is said to the table for a few seconds, for every player who picked', async ({ page }) => {
   await open(page, 'f=priority&board=1&chosen=2');
   const now = page.locator('.nx-now');

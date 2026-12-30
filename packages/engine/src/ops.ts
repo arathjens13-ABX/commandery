@@ -307,6 +307,8 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
     } catch { /* ignore */ }
   }
   if (dest === 'battlefield' && opts.attachTo) noo.attachedTo = opts.attachTo;
+  // Illusionary Mask
+  if (from === 'stack' && dest === 'battlefield' && old.special?.illusion) (noo.special ??= {}).illusion = true;
   // CR 728.3
   if (scattered.length) (noo.special ??= {}).scattered = scattered.join(',');
   s.objects[noo.id] = noo;
@@ -396,9 +398,22 @@ export function* createToken(g: G, face: CardFace, script: string, controller: P
   return o;
 }
 
+/** Illusionary Mask */
+export function unmask(g: G, o: GameObject): boolean {
+  if (!o.faceDown || !o.special?.illusion || o.zone !== 'battlefield') return false;
+  o.faceDown = false;
+  delete o.special.illusion;
+  (g.s.turnInfo.tally ??= {})[`faceup:${o.id}`] = 1;
+  g.touch();
+  g.log(`${g.r(o)} is turned face up.`);
+  emit(g, { type: 'TurnFaceUp', card: o.id, player: o.controller });
+  return true;
+}
+
 // ------------------------------------------------------------------------------------------------ tap / counters
 export function tapObject(g: G, o: GameObject, tapped = true, opts: { attacker?: boolean; teamwork?: boolean } = {}): boolean {
   if (o.tapped === tapped) return false;
+  if (tapped) unmask(g, o);
   o.tapped = tapped;
   g.touch();
   emit(g, { type: tapped ? 'Taps' : 'Untaps', card: o.id, player: o.controller, extra: opts.attacker ? { attacker: true } : opts.teamwork ? { teamwork: true } : undefined });
@@ -572,6 +587,9 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     if (opts.combat && tk.some((k) => k === 'Prevent all combat damage that would be dealt to CARDNAME.' || k === 'Prevent all combat damage that would be dealt to and dealt by CARDNAME.')) return 0;
     if (opts.combat && kws(srcChars).includes('Prevent all combat damage that would be dealt to and dealt by CARDNAME.')) return 0;
   }
+  // Illusionary Mask
+  if (source) unmask(g, source);
+  if (target.kind === 'object') { const t = g.obj(target.id); if (t) unmask(g, t); }
   // Prevention / replacement of damage
   const ev: GameEvent = { type: 'DamageDone', source: srcObj?.id, target, amount: amt, isCombat: !!opts.combat, extra: opts.noPrevention ? { noPrevention: true } : {} };
   const r = yield* applyReplacements(g, ev);

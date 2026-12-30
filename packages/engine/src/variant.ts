@@ -5,9 +5,12 @@ import type { GameObject } from './state.js';
 import type { Gen } from './util.js';
 import { newObject } from './ops.js';
 import { emit } from './events.js';
-import { registerTrigger, registerEffect } from './registry.js';
+import { registerTrigger, registerEffect, registerReplacement } from './registry.js';
+import { scryPlanar } from './effects/dig.js';
+import { ctxFor } from './resolve.js';
 import { validCard, validPlayer } from './triggers/common.js';
 import { cardSupport } from './support.js';
+import { applyReplacements } from './replace.js';
 
 export type VariantKind = 'planechase' | 'archenemy';
 export interface VariantConfig {
@@ -124,6 +127,8 @@ export function* planeswalk(g: G, player: PlayerId): Gen<void> {
   const s = g.s;
   const v = s.variant;
   if (!v || v.kind !== 'planechase') { g.log(`${g.pn(player)} would planeswalk, but this game has no planar deck.`); return; }
+  // Susan Foreman
+  yield* applyReplacements(g, { type: 'Planeswalk', player } as never);
   const old = v.plane ? s.objects[v.plane] : undefined;
   if (old) {
     emit(g, { type: 'PlaneswalkedFrom', card: old.id, player });
@@ -285,4 +290,14 @@ registerEffect('Abandon', {
 registerEffect('RollPlanarDice', {
   handledParams: ['Defined'],
   *resolve(ctx) { if (ctx.g.s.variant?.kind === 'planechase') yield* rollPlanarDie(ctx.g, ctx.controller); },
+});
+
+// Susan Foreman
+registerReplacement('Planeswalk', {
+  handledParams: ['ActiveZones', 'ValidPlayer', 'ReplaceWith', 'Description'],
+  applies(rc, ev) { return ev.player === rc.controller; },
+  *apply(rc, ev) {
+    yield* scryPlanar(ctxFor(rc.g, { controller: rc.controller, source: rc.source, svars: rc.svars, event: ev }));
+    return { ev };
+  },
 });
