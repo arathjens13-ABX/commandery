@@ -115,6 +115,10 @@ export class G {
   opponents(p: PlayerId): PlayerId[] {
     return this.alivePlayers().filter((x) => x.id !== p).map((x) => x.id);
   }
+  /** 800.4h */
+  opponentsThisTurn(p: PlayerId): PlayerId[] {
+    return this.s.players.filter((x) => x.id !== p).map((x) => x.id);
+  }
   nextPlayer(p: PlayerId): PlayerId {
     const order = this.s.seatOrder;
     const i = order.indexOf(p);

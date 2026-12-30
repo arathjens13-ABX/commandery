@@ -93,7 +93,7 @@ function definedNs(ns: string, def: string): void {
   };
   registerValue(`${ns}$*`, (ctx, arg, full) => read(ctx, arg, full));
 }
-const damageToOpponents = (ctx: Ctx, p: PlayerId): number => ctx.g.opponents(p).reduce((a, o) => a + (ctx.g.s.turnInfo.damageDealtToPlayers[o] ?? 0), 0);
+const damageToOpponents = (ctx: Ctx, p: PlayerId): number => ctx.g.opponentsThisTurn(p).reduce((a, o) => a + (ctx.g.s.turnInfo.damageDealtToPlayers[o] ?? 0), 0);
 const DEFS: Record<string, string> = {
   ParentTargeted: 'ParentTarget', TriggeredCard: 'TriggeredCard', Triggered: 'TriggeredCard', RememberedLKI: 'Remembered', TriggerRemembered: 'Remembered',
   TriggeredAttacker: 'TriggeredAttacker', TriggeredBlocker: 'TriggeredBlocker', Enchanted: 'Enchanted', Equipped: 'Equipped', Imprinted: 'Imprinted', Exiled: 'Exiled', Sacrificed: 'Sacrificed', Discarded: 'Discarded',
@@ -158,6 +158,8 @@ for (const [who, def] of Object.entries(WHO)) {
     } catch (e) { if (e instanceof UnsupportedDefined) throw new UnsupportedValue(full); throw e; }
     if (who === 'RegisteredOpponents') players = g.s.players.filter((p) => p.id !== ctx.controller).map((p) => p.id);
     else players = [...new Set(players)].filter((p) => g.s.players.some((x) => x.id === p && x.status === 'playing'));
+    // Bloodchief Ascension
+    if (/ThisTurn/.test(key) && (def === 'Opponent' || def === 'Player')) players = def === 'Opponent' ? g.opponentsThisTurn(ctx.controller) : g.s.players.map((p) => p.id);
     const m = /^(Highest|Lowest)?(.*)$/.exec(key)!;
     const agg = (vals: number[]) => (m[1] === 'Highest' ? Math.max(0, ...vals) : m[1] === 'Lowest' ? (vals.length ? Math.min(...vals) : 0) : vals.reduce((a, b) => a + b, 0));
     const per = (f: (p: PlayerId) => number) => agg(players.map(f));
@@ -373,7 +375,7 @@ registerValue('Count$CrewSize', (ctx) => { const o = sourceObj(ctx); return o ? 
 registerValue('Count$FinishedEndOfTurnsThisTurn', (ctx) => tallyOf(ctx, 'endsteps'));
 registerValue('Count$YouDescendedThisTurn', (ctx) => ctx.g.s.turnInfo.entered.filter((e) => e.to === 'graveyard' && e.owner === ctx.controller && e.cardId && e.types.some((t) => ['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'battle'].includes(t))).length);
 // Bloodthirst X
-registerValue('Count$BloodthirstAmount', (ctx) => ctx.g.opponents(ctx.controller).reduce((a, p) => a + (ctx.g.s.turnInfo.damageDealtToPlayers[p] ?? 0), 0));
+registerValue('Count$BloodthirstAmount', (ctx) => ctx.g.opponentsThisTurn(ctx.controller).reduce((a, p) => a + (ctx.g.s.turnInfo.damageDealtToPlayers[p] ?? 0), 0));
 registerValue('Count$YouCastThisGame', (ctx) => ctx.g.player(ctx.controller).spellsCastGame ?? 0);
 registerBoolValue('Count$Presence_Dragon', (ctx) => [...ctx.g.battlefieldOf(ctx.controller), ...ctx.g.inZone('hand', ctx.controller)].some((o) => chars(ctx.g, o).subtypes.includes('Dragon')));
 registerValue('Count$CreaturesAttackedThisTurn', (ctx, arg) => {

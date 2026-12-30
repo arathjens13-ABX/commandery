@@ -186,7 +186,7 @@ registerKeyword('Bloodthirst', {
 });
 registerValue('Count$KWOppDamagedThisTurn', (ctx) => {
   const dealt = ctx.g.s.turnInfo.damageDealtToPlayers ?? {};
-  return ctx.g.opponents(ctx.controller).some((p) => (dealt[p] ?? 0) > 0) ? 1 : 0;
+  return ctx.g.opponentsThisTurn(ctx.controller).some((p) => (dealt[p] ?? 0) > 0) ? 1 : 0;
 });
 
 // CR 702.44

@@ -976,7 +976,7 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
       else if (kn === 'Impending') { alt = 'impending'; costStr = keywordArg(k).split(':')[1] ?? ''; }
       else if (kn === 'Emerge') alt = 'emerge';
       // CR 702.137
-      else if (kn === 'Spectacle') { alt = 'spectacle'; ok = g.opponents(player).some((p) => g.player(p).lifeLost > 0); }
+      else if (kn === 'Spectacle') { alt = 'spectacle'; ok = g.opponentsThisTurn(player).some((p) => g.player(p).lifeLost > 0); }
       // CR 702.117
       else if (kn === 'Surge') { alt = 'surge'; ok = (ti.cast[player] ?? []).length > 0; }
       // CR 702.76
