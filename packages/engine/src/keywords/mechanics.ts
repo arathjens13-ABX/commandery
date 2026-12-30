@@ -54,18 +54,23 @@ registerKeyword('Fabricate', {
 // CR 702.82
 registerKeyword('Devour', {
   replacements(_g, _o, arg) {
-    const n = n0(arg);
+    // Thromok the Insatiable, Devour artifact / land / Food
+    const [num, kind] = arg.split(':');
+    const type = kind || 'Creature';
+    const squared = num === 'X';
+    const n = squared ? 'X' : `${n0(num)}${kind ?? ''}`;
     return [{
       repl: { kind: 'R', api: 'Moved', params: { ValidCard: 'Card.Self', Destination: 'Battlefield', ReplaceWith: `KWDevour${n}`, Description: `Devour ${n}` }, raw: '' },
       svars: {
-        [`KWDevour${n}`]: `DB$ Sacrifice | Defined$ You | SacValid$ Creature.Other | Amount$ 99 | AnyNumber$ True | RememberSacrificed$ True | SubAbility$ KWDevourPut${n}`,
+        [`KWDevour${n}`]: `DB$ Sacrifice | Defined$ You | SacValid$ ${type}.Other | Amount$ 99 | AnyNumber$ True | RememberSacrificed$ True | SubAbility$ KWDevourPut${n}`,
         [`KWDevourPut${n}`]: `DB$ PutCounter | ETB$ True | Defined$ Self | CounterType$ P1P1 | CounterNum$ KWDevourX${n} | SubAbility$ KWDevourNote`,
-        [`KWDevourX${n}`]: `Count$RememberedSize/Times.${n}`,
+        [`KWDevourX${n}`]: squared ? 'Count$KWDevourSquared' : `Count$RememberedSize/Times.${n0(num)}`,
         KWDevourNote: 'DB$ DevourNote',
       },
     }];
   },
 });
+registerValue('Count$KWDevourSquared', (ctx) => ctx.remembered.length ** 2);
 registerEffect('DevourNote', {
   handledParams: [],
   *resolve(ctx) {

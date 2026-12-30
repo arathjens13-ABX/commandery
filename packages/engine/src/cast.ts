@@ -1329,6 +1329,8 @@ export function spellRoot(face: CardFace | Chars): ScriptAbility {
   const sp = face.abilities.find((a) => a.kind === 'SP');
   if (sp && /^Permanent(Creature|Noncreature)$/.test(sp.api)) return { kind: 'SP', api: '__Permanent', params: {}, raw: '' };
   if (sp) return sp;
+  // Orzhov Euthanist
+  if (!face.types || (Array.isArray(face.types) ? face.types.includes('creature') : face.types.cardTypes.includes('Creature'))) return { kind: 'SP', api: '__Permanent', params: {}, raw: '' };
   const hk = (face.keywords ?? []).map((k) => /^Haunt:(\w+)$/.exec(k)?.[1]).find(Boolean);
   const hs = hk ? face.svars?.[hk] : undefined;
   if (hs) { const h = parseInlineScript(hs.replace(/^DB\$/, 'SP$'), 'SP'); if (h) return h; }
