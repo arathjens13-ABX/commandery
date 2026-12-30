@@ -31,6 +31,7 @@ registerEffect('SacrificeAll', {
         if (queryStatic(g, 'CantSacrifice', o, { causeController: ctx.controller, triggered: !!ctx.trigger })) continue;
         const who = o.controller;
         const moved = yield* moveObject(g, o.id, 'graveyard', { cause: 'sacrifice' });
+        g.log(`${g.pn(who)} sacrifices ${g.r(moved ?? o.id)}.`);
         emitSacrificed(g, o.id, moved?.id, who);
         if (ab.params.RememberSacrificed === 'True') ctx.remembered.push(moved?.id ?? o.id);
         // Knowledge Vault

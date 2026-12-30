@@ -128,6 +128,8 @@ registerEffect('Dig', {
           addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: 'forever', objs: [m.id], mods });
         }
         if (m && p.WithMayLook === 'True' && m.faceDown) (m.special ??= {}).lookBy = ctx.controller;
+        // Shared Fate
+        if (m && p.DefinedExiler && m.zone === 'exile') { const by = resolveDefined(ctx, p.DefinedExiler).players[0]; if (by) Object.assign((m.special ??= {}), { exiledBy: by, lookBy: by }); }
         if (m && p.RememberChanged === 'True') ctx.remembered.push(m.id);
         // Evelyn, the Covetous, Karn
         if (m && p.ExileWithCounters && m.zone === 'exile') { m.counters[counterKey(p.ExileWithCounters)] = (m.counters[counterKey(p.ExileWithCounters)] ?? 0) + 1; g.touch(); }
