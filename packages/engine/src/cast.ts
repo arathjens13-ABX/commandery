@@ -4,7 +4,7 @@ import { effectAbilityActions, performEffectAbility } from './effectAbilities.js
 import { turnedFaceUp } from './replacements/turnFaceUp.js';
 // CR 601.2, 602.2
 import { extraLandPlays } from './statics/continuous.js';
-import { FORMATS, validManaPick, type CommanderState, type ManaPick, type PlayerId, type ObjectId, type ScriptAbility, type LegalAction, type ManaSymbol, type ManaPool, type TargetRef, type Color, type CardFace, type DecisionResponse } from '@commandery/shared';
+import { FORMATS, validManaPick, type CommanderState, type PlayState, type PlayWait, type ManaPick, type PlayerId, type ObjectId, type ScriptAbility, type LegalAction, type ManaSymbol, type ManaPool, type TargetRef, type Color, type CardFace, type DecisionResponse } from '@commandery/shared';
 import { restoreSnapshot, type G } from './core.js';
 import type { GameObject, StackItem } from './state.js';
 import type { Ctx } from './registry.js';
@@ -652,7 +652,7 @@ function faceFor(g: G, obj: GameObject, idx: number): CardFace | undefined {
 }
 
 export interface MayPlayGrant { free: boolean; /** MayPlayWithFlash$ */ flash?: boolean; /** MayPlayLimit$ */ limitKey?: string; /** the object granting it */ source?: ObjectId; /** MayPlayAltManaCost$: Bolas's Citadel */ altCost?: string; /** RaiseCost$: Into the Pit, Dragon Man, Reformed Robot */ raiseCost?: string; /** MayPlayIgnoreColor / IgnoreType */ anyMana?: 'color' | 'type'; /** Sabin, Master Monk, Brokkos, Apex of Forever */ onlyAlt?: string; /** Kess, Dissident Mage */ exileAfter?: boolean }
-const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost', 'ValidAfterStack', 'RaiseCost', 'MayPlayText', 'MayPlayIgnoreColor', 'MayPlayIgnoreType', 'MayPlayWithFlash', 'ValidSA', 'MayPlayPlayer', 'ReplaceGraveyard']);
+const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost', 'ValidAfterStack', 'RaiseCost', 'MayPlayText', 'MayPlayIgnoreColor', 'MayPlayIgnoreType', 'MayPlayWithFlash', 'ValidSA', 'MayPlayPlayer', 'ReplaceGraveyard', 'MayLookAt', 'Secondary']);
 function mayPlayFor(g: G, src: GameObject, who: string | undefined, player: PlayerId, card: GameObject): boolean {
   switch (who) {
     case undefined: return src.controller === player;
@@ -1394,8 +1394,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       }
     }
   }
-  const grants = mayPlayGrants(g, player);
-  const granted = [...grants.keys()].map((id) => g.obj(id)).filter((o): o is GameObject => !!o && (o.zone !== 'hand' || o.owner !== player) && o.zone !== 'command');
+  const granted = grantedCards(g, player);
   if (landOk) {
     for (const o of granted) {
       if (queryStatic(g, 'CantPlayLand', player, { card: o })) continue;
@@ -1403,36 +1402,14 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       if (f?.types.cardTypes.includes('Land') && !o.isToken) out.push({ kind: 'playLand', objId: o.id, faceIndex: 0, action: { id: id(), type: 'playLand', card: o.id, faceIndex: 0, label: `Play ${f.name} (from ${o.zone})` } });
     }
   }
-  const castable = [...new Set([...g.inZone('hand', player), ...g.inZone('command', player), ...g.inZone('graveyard', player), ...g.inZone('exile', player).filter((o) => o.onAdventure || o.foretoldTurn !== undefined || o.special?.plotted !== undefined || o.special?.warpedTurn !== undefined), ...granted])];
+  const castable = castableCards(g, player, granted);
   const splitSecond = splitSecondActive(g);
   const offerCasts = (o: GameObject, from?: GameObject): void => {
     const opts = signatureWaits(g, player, o) ? [] : castOptionsFor(g, player, o);
     for (let oi = 0; oi < opts.length; oi++) {
       const opt = opts[oi];
-      const fc = faceChars(g, o, opt.faceIndex);
-      const instant = opt.timing === 'instant' || (opt.timing !== 'sorcery' && isInstantSpeed(fc, g, o, player));
-      if (!instant && !sorceryTiming(g, player) && (opt.timing === 'sorcery' || !flashCondition(g, o, player))) continue;
-      { const sp = fc.abilities.find((a) => a.kind === 'SP'); if (sp && !phaseRestrictionOk(g, sp.params)) continue; }
-      if (g.player(player).epic?.length || queryStatic(g, 'CantBeCast', o, { player })) continue;
-      let slots0 = totalCastSlots(g, player, opt, 0);
-      if (opt.alt !== 'facedown') slots0 = reduceForAffordability(g, player, o, slots0);
-      if (opt.alt === 'harmonize') slots0 = addGeneric(slots0, -Math.max(0, ...g.battlefieldOf(player).filter((c) => !c.tapped && chars(g, c).types.includes('creature')).map((c) => chars(g, c).power ?? 0)));
-      // X spells
-      if (!canAffordSlots(g, player, slots0, undefined, o) && hasKeyword(chars(g, o), 'Bargain') && g.battlefieldOf(player).some((x) => matchesFilter(filterCtxFor(g, player, o), 'Artifact,Enchantment,Card.token', x))) {
-        const had = o.special;
-        o.special = { ...had, bargaining: true };
-        slots0 = totalCastSlots(g, player, opt, 0);
-        if (had) o.special = had; else delete o.special;
-      }
-      if (!canAffordSlots(g, player, slots0, undefined, o)) {
-        const reduced = opt.alt === 'facedown' ? slots0 : defilers(g, player, o).filter((sc) => canPayParts(g, player, o, parseCosts(sc.st.params.Cost))).reduce((s, sc) => strikeOne(s, sc.st.params.ReduceColor!), slots0);
-        if (reduced.length === slots0.length || !canAffordSlots(g, player, reduced, undefined, o)) continue;
-      }
-      // extra costs
-      if (opt.extra && !canPayParts(g, player, o, opt.extra)) continue;
-      const addl = opt.alt === 'facedown' ? null : addedCostParts(g, player, o, fc, undefined, opt.alt);
-      if (addl && (addl.unsupported.length || !canPayParts(g, player, o, addl))) continue;
-      if (!hasLegalTargetsToCast(g, player, o, opt, fc)) continue;
+      const { wait, slots: slots0 } = castCheck(g, player, o, opt);
+      if (wait) continue;
       const tax = commanderTax(g, player, o);
       const label = opt.commander ? `Cast ${opt.label} from command zone` : `Cast ${opt.label}`;
       const cost = slotsToText(slots0) + (opt.hasX ? ' + X' : '');
@@ -1501,6 +1478,91 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
   const group = topStackGroup(s.stack).length;
   if (group > 1) out.push({ kind: 'pass', until: 'groupResolves', action: { id: id(), type: 'pass', label: `Let all ${group} resolve`, until: 'groupResolves', count: group } });
   return out;
+}
+
+const castableCards = (g: G, player: PlayerId, granted: GameObject[]): GameObject[] => [...new Set([...g.inZone('hand', player), ...g.inZone('command', player), ...g.inZone('graveyard', player), ...g.inZone('exile', player).filter((o) => o.onAdventure || o.foretoldTurn !== undefined || o.special?.plotted !== undefined || o.special?.warpedTurn !== undefined), ...granted])];
+
+const grantedCards = (g: G, player: PlayerId): GameObject[] => [...mayPlayGrants(g, player).keys()].map((id) => g.obj(id)).filter((o): o is GameObject => !!o && (o.zone !== 'hand' || o.owner !== player) && o.zone !== 'command');
+
+function castCheck(g: G, player: PlayerId, o: GameObject, opt: CastOption): { wait?: PlayWait; slots: CostSlot[] } {
+  const fc = faceChars(g, o, opt.faceIndex);
+  const instant = opt.timing === 'instant' || (opt.timing !== 'sorcery' && isInstantSpeed(fc, g, o, player));
+  if (!instant && !sorceryTiming(g, player) && (opt.timing === 'sorcery' || !flashCondition(g, o, player))) return { wait: 'timing', slots: [] };
+  const sp = fc.abilities.find((a) => a.kind === 'SP');
+  if (sp && !phaseRestrictionOk(g, sp.params)) return { wait: 'step', slots: [] };
+  if (g.player(player).epic?.length || queryStatic(g, 'CantBeCast', o, { player })) return { wait: 'stopped', slots: [] };
+  let slots = totalCastSlots(g, player, opt, 0);
+  if (opt.alt !== 'facedown') slots = reduceForAffordability(g, player, o, slots);
+  if (opt.alt === 'harmonize') slots = addGeneric(slots, -Math.max(0, ...g.battlefieldOf(player).filter((c) => !c.tapped && chars(g, c).types.includes('creature')).map((c) => chars(g, c).power ?? 0)));
+  // X spells
+  if (!canAffordSlots(g, player, slots, undefined, o) && hasKeyword(chars(g, o), 'Bargain') && g.battlefieldOf(player).some((x) => matchesFilter(filterCtxFor(g, player, o), 'Artifact,Enchantment,Card.token', x))) {
+    const had = o.special;
+    o.special = { ...had, bargaining: true };
+    slots = totalCastSlots(g, player, opt, 0);
+    if (had) o.special = had; else delete o.special;
+  }
+  if (!canAffordSlots(g, player, slots, undefined, o)) {
+    const reduced = opt.alt === 'facedown' ? slots : defilers(g, player, o).filter((sc) => canPayParts(g, player, o, parseCosts(sc.st.params.Cost))).reduce((s, sc) => strikeOne(s, sc.st.params.ReduceColor!), slots);
+    if (reduced.length === slots.length || !canAffordSlots(g, player, reduced, undefined, o)) return { wait: 'mana', slots: reduced };
+  }
+  // extra costs
+  if (opt.extra && !canPayParts(g, player, o, opt.extra)) return { wait: 'cost', slots };
+  const addl = opt.alt === 'facedown' ? null : addedCostParts(g, player, o, fc, undefined, opt.alt);
+  if (addl && (addl.unsupported.length || !canPayParts(g, player, o, addl))) return { wait: 'cost', slots };
+  if (!hasLegalTargetsToCast(g, player, o, opt, fc)) return { wait: 'targets', slots };
+  return { slots };
+}
+
+function manaShort(g: G, player: PlayerId, o: GameObject, slots: CostSlot[]): string {
+  const have: CostSlot[] = [], short: CostSlot[] = [];
+  const p = g.player(player), srcs = solverSources(manaSources(g, player, undefined, o)), life = { life: p.life, allowLife: !cantPayLife(g, player) };
+  const ok = (more: CostSlot) => solveCost([...have, more], p.mana, srcs, life) !== null;
+  for (const s of slots) {
+    if (s.t === 'generic' || s.t === 'x') continue;
+    if (ok(s)) have.push(s); else short.push(s);
+  }
+  const total = slots.reduce((n, s) => n + (s.t === 'generic' ? s.n : 0), 0);
+  let n = total;
+  while (n > 0 && !ok({ t: 'generic', n })) n--;
+  return slotsToText([...(total > n ? [{ t: 'generic' as const, n: total - n }] : []), ...short]);
+}
+
+const WAIT_ORDER: PlayWait[] = ['timing', 'step', 'splitSecond', 'stopped', 'landUsed', 'mana', 'cost', 'targets'];
+
+/** What a player may play, and what each card still waits for */
+export function playStates(g: G, player: PlayerId, asked: boolean): Map<ObjectId, PlayState> {
+  const out = new Map<ObjectId, PlayState>();
+  if (g.s.status !== 'playing' || g.player(player).status !== 'playing') return out;
+  const granted = grantedCards(g, player);
+  const split = splitSecondActive(g);
+  for (const o of castableCards(g, player, granted)) {
+    if (o.zone === 'command') continue;
+    const inHand = o.zone === 'hand' && o.owner === player;
+    if (inHand && !asked) continue;
+    const found: PlayState[] = [];
+    const d = g.def(o);
+    const land = !o.isToken && (inHand || granted.includes(o)) && (inHand && d?.layout === 'modal_dfc' ? d.faces : d?.faces.slice(0, 1) ?? []).some((f) => f.types.cardTypes.includes('Land'));
+    if (land) {
+      const wait: PlayWait | undefined = queryStatic(g, 'CantPlayLand', player, { card: o }) ? 'stopped' : !sorceryTiming(g, player) ? 'timing' : !canPlayLandNow(g, player) ? 'landUsed' : undefined;
+      found.push(wait ? { wait } : {});
+    }
+    for (const opt of castOptionsFor(g, player, o)) {
+      if (!asked) { found.push({ cost: castCostText(g, player, opt) }); break; }
+      const { wait: stop, slots } = castCheck(g, player, o, opt);
+      const wait = stop !== 'timing' && split ? 'splitSecond' : stop;
+      found.push({ cost: castCostText(g, player, opt), ...(wait ? { wait } : {}), ...(wait === 'mana' ? { short: manaShort(g, player, o, slots) } : {}) });
+    }
+    if (!found.length) continue;
+    const rank = (x: PlayState) => (x.wait ? WAIT_ORDER.indexOf(x.wait) : WAIT_ORDER.length);
+    const best = found.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+    if (!inHand || best.wait) out.set(o.id, best);
+  }
+  return out;
+}
+
+function castCostText(g: G, player: PlayerId, opt: CastOption): string {
+  const text = slotsToText(totalCastSlots(g, player, opt, 0));
+  return opt.hasX ? `{X}${text === '{0}' ? '' : text}` : text || '{0}';
 }
 
 interface FaceUpOption { pc: ParsedCosts; text: string; megamorph: boolean }

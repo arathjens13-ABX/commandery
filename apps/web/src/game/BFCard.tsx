@@ -3,6 +3,7 @@ import type { CardView, GameView, ObjectId } from '@commandery/shared';
 import { useSettings } from '../lib/settings';
 import { CardFrame, type CardSize } from '../components/CardFrame';
 import { contextTrigger } from '../components/Dialogs';
+import { GameText } from '../components/ManaCost';
 import { hoverProps } from '../components/Preview';
 import { cx } from '../lib/util';
 import { symbolWords } from '../lib/mana';
@@ -210,7 +211,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
             <div className="chip-line chip-sub">
               {o.attacking && <span className="chip-atk" title={`Attacking ${atkTarget}`}>ATK → {atkTarget}</span>}
               {role && <span className={role.free ? 'chip-atk' : 'chip-blk'} title={role.full}>{role.say}</span>}
-              {tag && <span className="chip-tag">{tag}</span>}
+              {tag && <span className="chip-tag"><GameText text={tag} /></span>}
               {o.damage > 0 && <span className="chip-dmg">-{o.damage}</span>}
               {sortedCounters(o.counters).map(([k, n]) => (
                 <span key={k} className={`chip-ctr ctr-${counterInfo(k, n).kind}`} {...explains(counterTerm(k), { note: `${counterInfo(k, n).full}.` })}>
@@ -269,7 +270,7 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
               {o.faceDown && o.name && <span className="fd-mark" title="Face down">FD</span>}
               {o.attacking && <span className="atk-badge" title={`Attacking ${atkTarget}`}>ATK→{atkTarget}</span>}
               {role && <span className={cx('blk-badge', role.free && 'blk-free')} title={role.full}>{role.say}</span>}
-              {tag && <span className="tag-badge">{tag}</span>}
+              {tag && <span className="tag-badge"><GameText text={tag} /></span>}
               {o.support && o.support !== 'full' && o.zone === 'battlefield' && <span className={`sup-dot sup-${o.support}`} title={`Automation: ${o.support}`} />}
             </>
           )}

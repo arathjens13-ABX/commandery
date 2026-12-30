@@ -259,7 +259,7 @@ export function GameTable(props: GameTableProps) {
     drawPending,
     drawNow: () => drawPending && respond({ kind: 'options', ids: ['draw'] }),
     dropCard: (id, to) => {
-      const plan = planDrop({ obj: view.objects[id], to, decision, readOnly, menuOpen: ix.hl[id] === 'selected' });
+      const plan = planDrop({ view, obj: view.objects[id], to, decision, readOnly, menuOpen: ix.hl[id] === 'selected' });
       switch (plan.kind) {
         case 'action':
           return respond({ kind: 'action', actionId: plan.actionId });

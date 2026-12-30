@@ -1,4 +1,6 @@
-import type { CardView, Decision, ManualOp, ZoneName } from '@commandery/shared';
+import type { CardView, Decision, GameView, ManualOp, ZoneName } from '@commandery/shared';
+
+import { fullWhy } from './playWhy';
 
 export type DropPlan =
   | { kind: 'none' }
@@ -16,6 +18,7 @@ const ZONE_WORD: Partial<Record<ZoneName, string>> = {
 };
 
 export interface DropInput {
+  view?: GameView;
   obj: CardView | undefined;
   to: ZoneName;
   decision: Decision | null | undefined;
@@ -25,7 +28,7 @@ export interface DropInput {
 
 export const castFromCommand = (o: CardView): boolean => o.zone === 'command' && (o.isCommander || !!o.types?.some((t) => t === 'instant' || t === 'sorcery'));
 
-export function planDrop({ obj: o, to, decision: d, readOnly, menuOpen }: DropInput): DropPlan {
+export function planDrop({ view, obj: o, to, decision: d, readOnly, menuOpen }: DropInput): DropPlan {
   if (!o || readOnly || o.zone === to) return { kind: 'none' };
   const name = o.name ?? 'This card';
   const resolving = d?.kind === 'manualResolve';
@@ -35,6 +38,8 @@ export function planDrop({ obj: o, to, decision: d, readOnly, menuOpen }: DropIn
     const plays = mine.filter((a) => (a.type === 'playLand' || a.type === 'cast') && !('affordable' in a && a.affordable === false));
     if (plays.length === 1) return { kind: 'action', actionId: plays[0]!.id };
     if (mine.length) return menuOpen ? { kind: 'none' } : { kind: 'click' };
+    const why = view && fullWhy(view, o);
+    if (why) return { kind: 'refuse', why };
     const land = !!o.types?.includes('land');
     return {
       kind: 'refuse',

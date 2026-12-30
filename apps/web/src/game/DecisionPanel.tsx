@@ -11,6 +11,7 @@ import { cx } from '../lib/util';
 import { useSettings } from '../lib/settings';
 import { parseManaCost, parseSymbol, symbolWords } from '../lib/mana';
 import { CardTile } from './BFCard';
+import { fullWhy } from './playWhy';
 import { AttackerRead, BlockerTraits } from './BlockRead';
 import { arrangeResponse, initArrange, mustPlaceAll, moveCard, shiftCard, validateArrange, type ArrangeDecision, type ArrangeState } from './arrange';
 import { blocksAreIn } from './combatBeat';
@@ -328,6 +329,7 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
   const free = d.actions.filter(loose);
   const sel = ix.st.actionCard;
   const cardActions = sel ? d.actions.filter((a) => 'card' in a && a.card === sel) : [];
+  const whyNot = sel && g.view.objects[sel] ? fullWhy(g.view, g.view.objects[sel]!) : null;
   const pa = passActions(d.actions);
   const withCard = d.actions.filter((a) => 'card' in a && !loose(a));
   // Fist of Suns
@@ -370,6 +372,7 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
           ) : (
             <span className="muted"> no actions</span>
           )}
+          {whyNot && <span className="may-why"><GameText text={whyNot} /></span>}
         </div>
       )}
       {withCard.length > 0 && (

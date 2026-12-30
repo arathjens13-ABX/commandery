@@ -4,6 +4,7 @@ import { hasCombatTriggers, previewBlock } from './combatRead';
 import { pickProblem, type CombatCost, type Decision, type DecisionResponse, type GameView, type ManaPool, type ObjectId, type PlayerId, type TargetRef } from '@commandery/shared';
 import { useToasts } from '../net/stores';
 import { activeSpec, hasRef, nextDefender, producedMana, sameRef, soleAction, tapKey, toggleBlock, toggleRef, type TapChoice } from './helpers';
+import { canPlayNow, fullWhy, shortWhy } from './playWhy';
 import { allOf, costDemand, suggestFromHand, toMana } from './manaPick';
 
 export interface IxState {
@@ -122,6 +123,12 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
           const can = !('affordable' in a) || a.affordable !== false;
           if (can) hl[a.card] = 'playable';
           else if (!hl[a.card]) hl[a.card] = 'unaffordable';
+        }
+        for (const o of Object.values(view.objects)) {
+          if (!o.play || o.zone === 'hand') continue;
+          const why = shortWhy(view, o);
+          if (why) tags[o.id] = why;
+          else if (canPlayNow(view, o.id)) tags[o.id] = 'You may play this';
         }
         if (st.actionCard) hl[st.actionCard] = 'selected';
         break;
@@ -252,6 +259,8 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
           const cost = 'costText' in a && a.costText ? a.costText.replace(/\s*\(.*?\)\s*/g, '') : '';
           useToasts.getState().push(`${objectName(view, id)}: you can't pay for this right now${cost ? ` (needs ${cost}${/tax/.test('costText' in a ? a.costText : '') ? ', including commander tax' : ''})` : ''}.`);
         }
+        const why = !has && view.objects[id] ? fullWhy(view, view.objects[id]!) : null;
+        if (why) useToasts.getState().push(why);
         patch((s) => ({ actionCard: has ? (s.actionCard === id ? null : id) : null }));
         break;
       }

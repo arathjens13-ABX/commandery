@@ -10,6 +10,7 @@ import { hoverProps, usePreview } from '../components/Preview';
 import { useTokens } from '../lib/data';
 import { CardTile } from './BFCard';
 import { useGame } from './ctx';
+import { MayPlayList } from './MayPlay';
 import { CardPicker } from './DecisionPanel';
 import { MANUAL_WHY, RATED_WHY } from './manualRules';
 
@@ -314,6 +315,7 @@ export function ZoneViewer({ pid, zone, onClose }: { pid: PlayerId; zone: 'grave
     <Modal title={`${p?.name ?? pid}: ${zone === 'command' ? 'command zone' : zone} (${zone === 'library' ? p?.libraryCount : ids.length})`} onClose={onClose} wide>
       {zone === 'library' && <div className="muted small">Library order is hidden. {z?.libraryTopKnown ? 'The top card is known:' : ''}</div>}
       {!shown.length && <div className="muted">Nothing here.</div>}
+      {zone !== 'command' && <MayPlayList pid={pid} zone={zone} onPlay={pick} />}
       <CardPicker ids={shown} onPick={pick} />
     </Modal>
   );

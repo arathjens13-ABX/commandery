@@ -223,3 +223,16 @@ body:has(.table-root) .toasts { top: 112px; right: auto; bottom: auto; left: cal
 .oc-cost { display: none; } .oc-beside .oc-cost { display: block; } .oc-cost .mana-cost { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
 .oc-row { --sw: 80px; --sh: 112px; flex-wrap: wrap; gap: 8px; width: 100%; } .oc-row .oc-one { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; justify-items: start; gap: 5px 12px; flex: 1 1 100%; width: auto; } .oc-row .oc-card { grid-row: 1 / span 4; }
 .oc-row .oc-name { align-self: end; font-size: 16px; line-height: 1.2; overflow-wrap: anywhere; } .oc-row .oc-cost { display: block; } .oc-row .cz-tax { font-size: 13px; font-weight: 600; } .oc-row .oc-tax { display: none; }
+
+.may-play { display: inline-flex; align-items: center; gap: 2px; margin-left: 5px; padding: 0 6px; border: 1px solid #f3c66b; border-radius: 9px; background: #14110a; color: #fff; font: 700 11px/17px var(--font); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.may-play .pip { width: 13px; height: 13px; font-size: 9px; }
+.may-play-now { background: #f3c66b; color: #1c1403; }
+.zpile > .may-play { position: absolute; top: -9px; left: 50%; margin: 0; transform: translateX(-50%); z-index: 2; }
+@media (max-height: 820px) { .nx-seat-me .zpile:has(> .may-play) { padding-top: 10px; } }
+.may-list { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.may-list h3 { margin: 0 0 6px; font-size: 15px; }
+.may-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.may-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 30px; }
+.may-list .btn { margin-left: auto; }
+.may-why { font-weight: 600; }
+.modal .tag-badge { white-space: normal; line-height: 1.3; font-size: 12px; font-weight: 700; }

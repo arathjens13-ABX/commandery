@@ -5,6 +5,12 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### See why a card can't be played
+- **Cards you may play from exile, the graveyard or the top of the library** (Outpost Siege, flashback, Future Sight) are marked on the pile: "Play 1" when you can, "Needs {B}" when you're short of mana. Opening the pile lists them with their cost and the reason, and a Play button.
+- **Clicking a card in your hand that can't be played** now says why: which mana is missing, the wrong time, a land already played, no legal target, or another card that stops it.
+- The top card of your library can be played from the library's own menu.
+- **Fixed:** Future Sight, Magus of the Future, One with the Multiverse, Radha, Heart of Keld, Colfenor's Plans and similar cards never let you play the cards they allow.
+
 ### A guided first game
 - **Learn while you play:** a real game against one bot, with a coach beside the buttons that says what to do and why, and lights up what to click.
 - The draws are prepared, so the first turns bring up every basic: opening hand, lands, spells, your commander, attacking, ending the turn and blocking. After that you can keep playing or stop.

@@ -12,6 +12,7 @@ import type { ChatLine } from '../net/stores';
 import { Battlefield } from './BFCard';
 import { attackedByText } from './combat';
 import { useGame } from './ctx';
+import { MayPlayMark, markWords } from './MayPlay';
 import { playerName } from './helpers';
 import { linkify, plainLog } from './log';
 import { symbolWords } from '../lib/mana';
@@ -476,7 +477,7 @@ export function Seat({ p, me = false }: { p: PlayerView; me?: boolean }) {
   const stat = (k: 'hand' | 'library' | 'graveyard' | 'exile', n: number) => {
     const label = `${k === 'hand' ? 'Cards in hand' : k.charAt(0).toUpperCase() + k.slice(1)}: ${n}`;
     return k === 'graveyard' || k === 'exile'
-      ? <button key={k} type="button" className="nx-stat nx-pile" title={`${label}. Click to look through it.`} aria-label={label} onClick={(e) => { e.stopPropagation(); g.openZone(p.id, k); }}><Ico k={k} /><span className="nx-pile-name">{k === 'graveyard' ? 'Graveyard' : 'Exile'}</span> {n}</button>
+      ? <button key={k} type="button" className="nx-stat nx-pile" title={`${label}. Click to look through it.`} aria-label={label + markWords(g, p.id, k)} onClick={(e) => { e.stopPropagation(); g.openZone(p.id, k); }}><Ico k={k} /><span className="nx-pile-name">{k === 'graveyard' ? 'Graveyard' : 'Exile'}</span> {n}<MayPlayMark pid={p.id} zone={k} /></button>
       : <span key={k} className="nx-stat" title={label} aria-label={label}><Ico k={k} />{n}</span>;
   };
   const dep = `${v.version}:${g.changed.size}`;

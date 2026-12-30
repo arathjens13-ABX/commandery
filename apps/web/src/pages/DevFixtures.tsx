@@ -885,6 +885,29 @@ export function withPrison(view: GameView, which: string, mana = 10): GameView {
   return { ...view, objects, zones, pending: { ...pd, decision } };
 }
 
+/** Outpost Siege, Future Sight */
+export function withMayPlay(view: GameView, state: string): GameView {
+  const me = view.you;
+  const pd = view.pending;
+  const like = Object.values(view.objects).find((o) => o.zone === 'hand' && o.cardId);
+  if (!me || !like || !pd?.mine || pd.decision.kind !== 'priority') return view;
+  const objects = { ...view.objects };
+  const z = view.zones[me]!;
+  const add = (id: string, zone: ZoneName, name: string, cost: string, play: CardView['play']) => {
+    objects[id] = { ...like, id, zone, name, cardId: name.toLowerCase().replace(/\W+/g, '-'), manaCost: cost, types: ['creature'], typeLine: 'Creature', owner: me, controller: me, play };
+  };
+  const ready = state === 'ready';
+  add('mp-ex', 'exile', 'Pawn of Ulamog', '{1}{B}{B}', { cost: '{1}{B}{B}', ...(ready ? {} : { wait: 'mana', short: '{B}' }) });
+  add('mp-gy', 'graveyard', 'Gravecrawler', '{B}', { cost: '{B}', wait: 'stopped' });
+  add('mp-gy2', 'graveyard', 'Bloodghast', '{B}{B}', undefined);
+  add('mp-top', 'library', 'Grizzly Bears', '{1}{G}', { cost: '{1}{G}', ...(ready ? {} : { wait: 'timing' }) });
+  const first = z.hand.find((id) => objects[id]?.types?.includes('creature')) ?? z.hand[0]!;
+  objects[first] = { ...objects[first]!, play: { cost: '{4}{R}{R}', wait: 'mana', short: '{2}{R}' } };
+  const cast = (card: string) => ({ id: `cast-${card}`, type: 'cast' as const, card, alt: 'mayplay', label: `Cast ${objects[card]!.name}`, costText: objects[card]!.manaCost! });
+  const actions = [...pd.decision.actions.filter((a) => !('card' in a && a.card === first)), ...(ready ? [cast('mp-ex'), cast('mp-top')] : [])];
+  return { ...view, objects, zones: { ...view.zones, [me]: { ...z, exile: [...z.exile, 'mp-ex'], graveyard: [...z.graveyard, 'mp-gy2', 'mp-gy'], libraryTopKnown: 'mp-top' } }, pending: { ...pd, decision: { ...pd.decision, actions } } };
+}
+
 export function DevFixturesPage() {
   const fixtures = useMemo(loadFixtures, []);
   const want = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('f') : null;
@@ -941,6 +964,7 @@ export function DevFixturesPage() {
     fx4 = { ...fx4, view: { ...v, status: 'finished', pending: null, players: v.players.map((p, i) => (i === 2 ? { ...p, status: 'lost', lossReason: 'life', life: 0 } : p)), result: { winner: ids[0]!, placements: ids.map((id) => [id]), reason: 'last player standing', turns: v.turn } as never } };
   }
   if (fx4 && params.get('board') === '1') fx4 = { ...fx4, view: withDemoBoard(fx4.view) };
+  if (fx4 && params.get('mayplay')) fx4 = { ...fx4, view: withMayPlay(fx4.view, params.get('mayplay')!) };
   if (fx4 && params.get('variant')) fx4 = { ...fx4, view: withDemoVariant(fx4.view, params.get('variant')!) };
   if (fx4 && params.get('cmdr')) fx4 = { ...fx4, view: withCommander(fx4.view, params.get('cmdr')!, Number(params.get('tax') ?? 0), params.get('partner') === '1') };
   if (fx4 && Number(params.get('foes')) > 0) fx4 = { ...fx4, view: withFoes(fx4.view, Number(params.get('foes')), (params.get('at') ?? 'battlefield') as ZoneName, params.get('pair') === '1') };
