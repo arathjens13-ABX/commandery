@@ -140,7 +140,7 @@ for (const [look, phone] of STAGES.flatMap((l) => [[l, false], [l, true]] as con
     await send(blocker, { type: 'respond', decisionId: ask.id, response: { kind: 'blockers', blocks: bodies(blocker.view()!, blocker.view()!.you!).map((b) => ({ blocker: b, attacker: ask.attackers[0]! })) } });
     expect(await (await crowd).jsonValue()).toBe(look.most[phone ? 1 : 0]);
     await page.getByRole('button', { name: 'Confirm', exact: true }).click();
-    await page.waitForSelector(look.dead, { state: 'attached' });
+    await page.waitForSelector(look.dead, { state: 'attached', timeout: 20_000 });
     await clean(page);
     expect(errors).toEqual([]);
     attacker.close(); blocker.close();

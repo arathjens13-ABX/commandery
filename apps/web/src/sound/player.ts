@@ -105,9 +105,15 @@ function load(a: Ask): Promise<AudioBuffer | null> {
   }
   return p;
 }
-export async function prepare(set: SoundSet, names: readonly SoundName[] = SOUND_NAMES): Promise<void> {
+export async function prepare(set: SoundSet, names: readonly SoundName[] = SOUND_NAMES, gently = false): Promise<void> {
   if (!audio()) return;
-  for (const name of names) for (let take = 0; take < takes(name); take++) if (!bank.has(`${set}/${name}/${take}`)) await load({ set, name, take });
+  for (const name of names) for (let take = 0; take < takes(name); take++) {
+    if (bank.has(`${set}/${name}/${take}`)) continue;
+    if (gently && useSettings.getState().soundSet !== set) return;
+    const t = performance.now();
+    await load({ set, name, take });
+    if (gently) await new Promise((r) => setTimeout(r, Math.min(600, 40 + 4 * (performance.now() - t))));
+  }
 }
 
 // ------------------------------------------------------------------ playing them ----
@@ -167,7 +173,7 @@ function warm(): void {
   if (ctx!.state !== 'running') void ctx!.resume().catch(() => undefined);
   if (warmed === s.soundSet) return;
   warmed = s.soundSet;
-  void prepare(s.soundSet, s.soundOn ? SOUND_NAMES : ['turn', 'nudge']);
+  void prepare(s.soundSet, s.soundOn ? SOUND_NAMES : ['turn', 'nudge'], true);
 }
 
 if (typeof window !== 'undefined') {
