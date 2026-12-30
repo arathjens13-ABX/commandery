@@ -98,6 +98,8 @@ export function baseChars(g: G, o: GameObject): Chars {
     faceDown: false,
   };
   if (proto) { res.power = intOrZero(proto.p); res.toughness = intOrZero(proto.t); }
+  // CR 202.3e
+  if (o.zone === 'stack' && o.cast?.x) res.cmc += o.cast.x * pc.slots.filter((s) => s.t === 'x').length;
   return res;
 }
 

@@ -9,7 +9,7 @@ import { keywordName, keywordArg } from './registry.js';
 import { chooseCards } from './effects/util.js';
 import { putCountersOn } from './effects/putCounter.js';
 import { ctxFor, ctxFromItem, runChain, describe, resolveDefinedPlayers } from './resolve.js';
-import { auraTargetAbility, collectNeeds, chooseTargetsFor, recheckTargets, announceTargets, type TargetNeed } from './targeting.js';
+import { auraTargetAbility, collectNeeds, chooseTargetsFor, recheckTargets, announceTargets, type TargetNeed, reuseTargets, type TargetRun } from './targeting.js';
 import { resolveDefined } from './defined.js';
 import { chainOf, svarAbility } from './abilities.js';
 import { moveObject, attachTo, shuffleLibrary } from './ops.js';
@@ -75,17 +75,7 @@ function* keepHouse(g: G, t: PendingTrigger): Gen<void> {
 }
 
 /** The same ability triggering several times at once */
-interface TargetRun { index: number; of: number; same?: Record<string, TargetRef[]> }
 const triggerSig = (g: G, t: PendingTrigger): string => t.ability.raw + '|' + (g.obj(t.source)?.cardId ?? t.source);
-
-function reuseTargets(needs: TargetNeed[], same: Record<string, TargetRef[]> | undefined): Record<string, TargetRef[]> | null {
-  if (!same || Object.keys(same).length !== needs.length) return null;
-  const ok = needs.every((n) => {
-    const ts = same[n.key];
-    return !!ts && ts.length >= n.min && ts.length <= n.max && ts.every((t) => n.legal.some((l) => l.kind === t.kind && l.id === t.id));
-  });
-  return ok ? structuredClone(same) : null;
-}
 
 function* orderTriggers(g: G, pid: string, ts: PendingTrigger[]): Gen<PendingTrigger[]> {
   if (ts.every((t) => triggerSig(g, t) === triggerSig(g, ts[0]))) return ts;

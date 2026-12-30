@@ -920,7 +920,7 @@ export function withTableNote(view: GameView, note: string): GameView {
     objects[id] = { ...base, id, cardId: `demo-${id}`, name, typeLine: type, types: [type.toLowerCase()], owner: me, controller: me, zone: 'battlefield', tapped: false, summoningSick: false, counters: {}, attachments: [], ...(type === 'Creature' ? { power: 2, toughness: 2 } : { power: undefined, toughness: undefined }) } as CardView;
   };
   if (pd.decision.kind === 'chooseTargets') {
-    const more = note === 'repeat' ? { prompt: 'Choose targets for Blood Artist (1 of 5)', cancellable: false, repeat: { index: 1, of: 5 } } : { prompt: 'Choose new targets for Lightning Bolt (now AGR)', cancellable: true, decline: 'Keep the current target' };
+    const more = note === 'repeat' ? { prompt: 'Choose targets for Blood Artist (1 of 5)', cancellable: false, repeat: { index: 1, of: 5 } } : note === 'copy' ? { prompt: 'Choose new targets for the copy of Grapeshot (1 of 3, now AGR)', cancellable: true, decline: 'Keep the current target', repeat: { index: 1, of: 3 } } : { prompt: 'Choose new targets for Lightning Bolt (now AGR)', cancellable: true, decline: 'Keep the current target' };
     return { ...view, pending: { ...pd, decision: { ...pd.decision, ...more } } };
   }
   if (pd.decision.kind !== 'priority') return view;
