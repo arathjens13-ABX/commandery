@@ -38,7 +38,7 @@ function ReturnToGame() {
   if (!active || loc.pathname === `/game/${active.gameId}`) return null;
   const left = active.myDecision && clock?.deadlineTs ? Math.max(0, clock.deadlineTs - now) : null;
   return (
-    <NavLink to={`/game/${active.gameId}`} className={`return-game${active.myDecision ? ' return-game-act' : ''}`} title="Your game is still running. Your clock keeps ticking while you are away.">
+    <NavLink to={`/game/${active.gameId}`} className={`return-game${active.myDecision ? ' return-game-act' : ''}`} title={active.guided ? 'The guided game waits for you.' : 'Your game is still running. Your clock keeps ticking while you are away.'}>
       Return to game
       {active.myDecision && <span className="return-sub"> - your move{left != null ? ` (${fmtClock(left)})` : ''}</span>}
     </NavLink>
@@ -58,7 +58,7 @@ function ConnBanner() {
     return (
       <div className="conn-banner conn-banner-tab" role="alert">
         <span>
-          {active ? 'This game is open in another tab or on another device.' : 'Commandery is open in another tab or on another device.'} Only one can be live at a time{active ? '; your clock keeps running' : ''}.
+          {active ? 'This game is open in another tab or on another device.' : 'Commandery is open in another tab or on another device.'} Only one can be live at a time{active && !active.guided ? '; your clock keeps running' : ''}.
         </span>
         <button className="btn btn-sm btn-primary" onClick={() => socket.takeOver()}>
           Use here
@@ -81,7 +81,7 @@ function ConnBanner() {
         {limit ? limit.message : restarting ? 'The server is restarting' : 'Offline'}
         {conn !== 'open' && ` - ${retry}`}
         {conn === 'open' && limit?.retryAfterMs != null && secs != null && ` - try again in ${secs}s`}
-        {active && conn !== 'open' && (restarting ? '. Your game is saved and goes on in a minute or two.' : ' Your game keeps running and your clock keeps ticking.')}
+        {active && conn !== 'open' && (restarting ? '. Your game is saved and goes on in a minute or two.' : active.guided ? ' Your game waits for you.' : ' Your game keeps running and your clock keeps ticking.')}
       </span>
       {conn !== 'open' && (
         <button className="btn btn-sm" onClick={() => socket.retryNow()}>

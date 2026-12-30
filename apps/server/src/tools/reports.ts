@@ -37,7 +37,7 @@ export interface Replayed {
 export function replayReport(adapter: EngineAdapter, r: CardReport, end = false): Replayed {
   const make = () => adapter.createGame({
     gameId: r.game.id, format: r.game.format as never, seed: r.game.seed, rated: r.game.rated, randomizeFirst: r.game.config.randomizeFirst,
-    ...(r.game.config.variant ? { variant: r.game.config.variant } : {}), cards: adapter.cards,
+    ...(r.game.config.variant ? { variant: r.game.config.variant } : {}), ...(r.game.config.opening ? { opening: r.game.config.opening } : {}), cards: adapter.cards,
     seats: r.seats.map((s) => ({ id: s.id, name: s.name, bot: s.bot, ...adapter.resolveDeck({ name: 'Reported deck', format: r.game.format as never, commanders: s.commanders, cards: s.cards }) })),
   });
   const total = r.inputs.length;

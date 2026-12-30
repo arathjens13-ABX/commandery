@@ -33,6 +33,8 @@ export interface GameConfig {
   randomizeFirst?: boolean;
   /** Casual variants */
   variant?: { kind: 'planechase' | 'archenemy'; archenemy?: PlayerId; deck?: string[] };
+  /** Guided first game: card names on top of each library, first draw first */
+  opening?: Record<PlayerId, string[]>;
   cards: CardDatabase;
 }
 

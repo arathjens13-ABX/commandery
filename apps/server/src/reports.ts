@@ -29,7 +29,7 @@ export interface CardReport {
   game: {
     id: string; format: string; seed: string; rated: boolean; startedAt: number; ended: boolean;
     engine: string; engineVersion: string; cardDbVersion: string;
-    config: { randomizeFirst?: boolean; variant?: { kind: GameVariant; archenemy?: string } };
+    config: { randomizeFirst?: boolean; opening?: Record<string, string[]>; variant?: { kind: GameVariant; archenemy?: string } };
   };
   seats: { id: string; name: string; bot: boolean; level?: BotLevel; commanders: string[]; cards: { name: string; count: number }[] }[];
   inputs: RecordedInput[];

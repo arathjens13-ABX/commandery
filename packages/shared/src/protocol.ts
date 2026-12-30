@@ -165,6 +165,7 @@ export interface FinishedGame {
   abandoned: boolean;
   players: { id: PlayerId; name: string; commanders: string[]; you: boolean; deck?: string; bot?: boolean; level?: BotLevel; preconId?: string }[];
   variant?: GameVariant;
+  guided?: boolean;
 }
 export interface PlayedDeck {
   player: PlayerId;
@@ -208,6 +209,7 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'ready'; tableId: string; ready: boolean }
   | { t: 'leaveTable'; tableId: string; gameId?: string }
   | { t: 'kick'; tableId: string; userId: string }
+  | { t: 'guidedGame' }
   | { t: 'addBot'; tableId: string; preconId?: string; level?: BotLevel }
   | { t: 'setBotLevel'; tableId: string; botId: string; level: BotLevel }
   | { t: 'startTable'; tableId: string }

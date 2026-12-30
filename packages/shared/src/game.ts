@@ -221,6 +221,8 @@ export interface GameView {
   version: number;
   result?: GameResult;
   dealt?: Record<PlayerId, string>;
+  /** Guided first game: the coach is on and there is no clock */
+  guided?: boolean;
 }
 
 export type PendingView =

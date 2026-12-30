@@ -74,6 +74,7 @@ export function AttackerRead({ view, id, label, labels, blockers, pick, can, min
         if (e.key === 'Enter') onClick();
       }}
       data-testid="atk-read"
+      data-coach-card={id}
     >
       <div className="atk-read-head">
         <span className="atk-read-name">{label}</span>

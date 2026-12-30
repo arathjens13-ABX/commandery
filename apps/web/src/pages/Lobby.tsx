@@ -17,7 +17,7 @@ export function LobbyPage() {
   const nav = useNavigate();
   const { games } = useMyGames(active?.gameId);
   const busy = useLobby((s) => s.games.length > 0 || s.tables.some((t) => t.status === 'open'));
-  const newcomer = useDecks((s) => s.decks.length === 0) && !games?.length;
+  const newcomer = useDecks((s) => s.decks.length === 0) && !games?.some((g) => !g.guided);
   const invite = useParams<{ tableId?: string; code?: string }>();
   useEffect(() => syncDeckChoice(), []);
   const seated = table && table.status === 'open' && !(active && table.gameId === active.gameId) ? table : null;
@@ -29,7 +29,7 @@ export function LobbyPage() {
           <span>
             <strong>You have a game in progress</strong>
             {active.turn ? ` (turn ${active.turn})` : ''}
-            {active.myDecision ? ', and it is waiting for your move. Your clock is running.' : '. Your clock keeps ticking while you are away.'}
+            {active.guided ? '. The guided game waits for you.' : active.myDecision ? ', and it is waiting for your move. Your clock is running.' : '. Your clock keeps ticking while you are away.'}
           </span>
           <button className="btn btn-primary" onClick={() => nav(`/game/${active.gameId}`)}>
             Return to game

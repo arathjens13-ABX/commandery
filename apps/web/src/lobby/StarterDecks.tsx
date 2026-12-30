@@ -3,6 +3,7 @@ import { ColorPips } from '../components/ManaCost';
 import { artFocus, artPosition } from '../cards/artFocus';
 import { artCropUrl, useImageHealth, useImageSet } from '../cards/images';
 import { FORMATS, type ClientCard, type FormatId, type PreconDeck } from '@commandery/shared';
+import { GuidedStart } from './GuidedStart';
 import { choosePrecon, useLobbyDeck } from './deckChoice';
 import { identityOf, useCommanderCards } from './visuals';
 
@@ -73,6 +74,8 @@ export function StarterDecks() {
     document.querySelector('.lobby-hero')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
   return (
+    <>
+    <GuidedStart />
     <section aria-labelledby="starters-title">
       <div className="section-head">
         <h2 id="starters-title">Good decks to start with</h2>
@@ -81,5 +84,6 @@ export function StarterDecks() {
       <p className="picks-intro muted">{FORMATS[format].name} in your browser, free, with the rules enforced for you. Pick a deck and play the bots.</p>
       <StarterPicks format={format} picked={deck?.kind === 'precon' ? deck.id : null} onPick={pick} />
     </section>
+    </>
   );
 }

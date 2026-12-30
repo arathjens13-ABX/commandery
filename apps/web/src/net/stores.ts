@@ -272,6 +272,7 @@ export interface ActiveGameInfo {
   gameId: string;
   myDecision: boolean;
   turn: number;
+  guided?: boolean;
 }
 
 export function pickActiveGame(games: GamesState['games'], resume: SessionState['resumeGames']): ActiveGameInfo | null {
@@ -280,7 +281,7 @@ export function pickActiveGame(games: GamesState['games'], resume: SessionState[
     if (!v || v.you === null || e.spectating) continue;
     if (v.status === 'finished' || v.result || e.result || e.gone || e.left) continue;
     if (v.players?.some((p) => p.id === v.you && p.status !== 'playing')) continue;
-    return { gameId: e.gameId, myDecision: !!v.pending?.mine, turn: v.turn };
+    return { gameId: e.gameId, myDecision: !!v.pending?.mine, turn: v.turn, ...(v.guided ? { guided: true } : {}) };
   }
   for (const r of resume) {
     if (r.spectating) continue;

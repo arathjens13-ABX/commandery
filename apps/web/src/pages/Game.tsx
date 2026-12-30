@@ -123,6 +123,14 @@ export function GamePage() {
     }
     useLobby.setState({ myTable: null });
   };
+  const finishGuided = () => {
+    if (!sendGameInput(id, { type: 'concede' })) return void useToasts.getState().push('Not connected', 'error');
+    useGames.getState().markLeft(id);
+    pacer.forget(id);
+    useLobby.setState({ myTable: null });
+    useToasts.getState().push('Well done, you know the basics. Pick a deck and play the bots, or invite a friend.', 'info');
+    nav('/');
+  };
   const room = spectating || finished ? `spectate:${id}` : `game:${id}`;
   const onInput = (input: GameInput) => {
     if (!sendGameInput(id, input)) useToasts.getState().push('Not connected', 'error');
@@ -145,11 +153,12 @@ export function GamePage() {
       ratingChanges={entry?.ratingChanges}
       rated={rated}
       onLeaveOut={leaveOut}
+      onFinishGuided={finishGuided}
       onRematch={() => conn.send({ t: 'rematch', gameId: id })}
       undo={spectating ? null : { state: entry?.undo ?? null, send: (action) => conn.request({ t: 'undo', gameId: id, action }).catch((e: Error) => useToasts.getState().push(e.message, 'error')) }}
       onLeave={async () => {
         if (spectating) conn.send({ t: 'unspectate', gameId: id });
-        else if (!finished && !(await confirmDialog('Leave the table view?', 'Your game keeps running and your clock keeps ticking. Use "Return to game" in the top bar to come back.'))) return;
+        else if (!finished && !(await confirmDialog('Leave the table view?', view.guided ? 'The game waits for you. Use "Return to game" in the top bar to come back.' : 'Your game keeps running and your clock keeps ticking. Use "Return to game" in the top bar to come back.'))) return;
         if (finished && !spectating) await leaveAfterGame();
         nav('/');
       }}

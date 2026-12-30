@@ -3,7 +3,7 @@ import { effectiveMaxHandSize } from './statics/continuous.js';
 import { radiation } from './radiation.js';
 import { setDayNight } from './daynight.js';
 import { venture } from './dungeon.js';
-import type { PlayerId, Step, ManaSymbol } from '@commandery/shared';
+import type { ObjectId, PlayerId, Step, ManaSymbol } from '@commandery/shared';
 import { prunePlayGrants } from './cast.js';
 import { FORMATS, DEFAULT_STOPS, pairSignatures } from '@commandery/shared';
 import { G } from './core.js';
@@ -28,6 +28,18 @@ import { keywordName, keywordArg } from './registry.js';
 import { svarAbility } from './abilities.js';
 import { cleanText } from './sanitize.js';
 import { ctxFor, runChain } from './resolve.js';
+
+/** Guided first game */
+function stackLibrary(g: G, pid: PlayerId, names: string[]): void {
+  const lib = g.s.lists[pid].library;
+  const top: ObjectId[] = [];
+  for (const name of names) {
+    const i = lib.findIndex((id) => g.nameOf(g.mustObj(id)) === name);
+    if (i >= 0) top.push(...lib.splice(i, 1));
+  }
+  lib.push(...top.reverse());
+  g.touch();
+}
 
 export function buildGame(cfg: GameConfig): G {
   const g = new G(cfg);
@@ -65,6 +77,7 @@ export function buildGame(cfg: GameConfig): G {
     });
     for (const c of seat.library) createCardObject(g, c.id, seat.id, 'library');
     shuffleLibrary(g, seat.id);
+    if (cfg.opening?.[seat.id] && !cfg.rated) stackLibrary(g, seat.id, cfg.opening[seat.id]);
   }
   if (cfg.randomizeFirst) s.startingPlayer = cfg.seats[g.int(cfg.seats.length)].id;
   if (cfg.variant && !cfg.rated) setupVariant(g, cfg.variant);

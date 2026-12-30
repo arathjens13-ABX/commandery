@@ -41,6 +41,7 @@ export interface RoomParams {
   simulated?: boolean;
   variant?: { kind: GameVariant; archenemy?: string };
   randomDecks?: boolean;
+  opening?: Record<PlayerId, string[]>;
 }
 
 export type InputOutcome = { ok: true } | { ok: false; code: 'stale' | 'not_your_turn' | 'illegal' | 'not_found' | 'internal' | 'rate_limited'; message: string };
@@ -62,6 +63,8 @@ export class GameRoom {
   readonly source: RoomParams['source'];
   readonly simulated: boolean;
   readonly randomDecks: boolean;
+  /** Guided first game */
+  readonly guided: boolean;
   readonly startedAt = Date.now();
   readonly spectators = new Set<string>();
   readonly eliminated = new Set<PlayerId>();
@@ -111,6 +114,7 @@ export class GameRoom {
     this.source = params.source;
     this.simulated = !!params.simulated;
     this.randomDecks = !!params.randomDecks;
+    this.guided = !!config?.opening;
     this.game = game;
     for (const s of this.seats) {
       this.bank[s.id] = deps.cfg.clockBankMs;
@@ -139,7 +143,8 @@ export class GameRoom {
       return { id: s.id, name: s.name, commanders, library, bot: !!s.bot };
     });
     const variant = params.variant && !rated ? { kind: params.variant.kind, ...(params.variant.kind === 'archenemy' && params.variant.archenemy ? { archenemy: params.variant.archenemy } : {}) } : undefined;
-    const config: GameConfig = { gameId: id, format: params.format, seed, rated, seats: seatCfgs, randomizeFirst: true, cards: adapter.cards, ...(variant ? { variant } : {}) };
+    const order = params.opening && !rated ? { randomizeFirst: false, opening: params.opening } : { randomizeFirst: true };
+    const config: GameConfig = { gameId: id, format: params.format, seed, rated, seats: seatCfgs, ...order, cards: adapter.cards, ...(variant ? { variant } : {}) };
     const game = adapter.createGame(config);
     const stored: StoredSeat[] = params.seats.map((s) => ({
       id: s.id, name: s.name, bot: s.bot, ...(s.level ? { level: s.level } : {}), userId: s.userId, preconId: s.preconId,
@@ -148,7 +153,7 @@ export class GameRoom {
     db.insertGame({
       id, format: params.format, rated: rated ? 1 : 0, bracket: params.bracket, pod_size: params.seats.length, seed,
       engine: adapter.name, engine_version: adapter.version, card_db_version: store.version, seats: JSON.stringify(stored),
-      config: JSON.stringify({ randomizeFirst: true, ...(variant ? { variant } : {}) }), started_at: Date.now(), simulated: params.simulated ? 1 : 0, build: cfg.buildSha,
+      config: JSON.stringify({ ...order, ...(variant ? { variant } : {}) }), started_at: Date.now(), simulated: params.simulated ? 1 : 0, build: cfg.buildSha,
       bots: params.seats.filter((s) => s.bot).length,
     });
     const room = new GameRoom(deps, id, params, game, rated, config);
@@ -343,8 +348,8 @@ export class GameRoom {
   }
   private viewFor(pid: PlayerId | null) {
     const v = this.game.view(pid);
-    if (!this.vOff && !this.randomDecks) return v;
-    return { ...v, version: v.version + this.vOff, ...(this.randomDecks ? { dealt: Object.fromEntries(this.seats.map((s) => [s.id, s.deck.name])) } : {}) };
+    if (!this.vOff && !this.randomDecks && !this.guided) return v;
+    return { ...v, version: v.version + this.vOff, ...(this.guided ? { guided: true } : {}), ...(this.randomDecks ? { dealt: Object.fromEntries(this.seats.map((s) => [s.id, s.deck.name])) } : {}) };
   }
 
   // ---------------------------------------------------------------- undo ----
@@ -461,6 +466,7 @@ export class GameRoom {
   }
 
   private clockState(): ClockState {
+    if (this.guided) return { running: null, deadlineTs: null, bankMs: {}, connected: { ...this.connected } };
     const c = this.clock && !this.clock.bot ? this.clock : null;
     return {
       running: c ? c.player : null,
@@ -559,7 +565,7 @@ export class GameRoom {
     this.clearClockTimer();
     const seat = this.seats.find((s) => s.id === p.player);
     const bot = !seat || seat.bot;
-    const allowance = this.deps.cfg.clockDecisionMs + Math.max(0, this.slackUntil - Date.now());
+    const allowance = (this.guided ? this.deps.cfg.guidedDecisionMs : this.deps.cfg.clockDecisionMs) + Math.max(0, this.slackUntil - Date.now());
     this.clock = { player: p.player, decisionId: p.decision.id, startedAt: Date.now(), allowance, bankAtStart: this.bank[p.player] ?? 0, bot };
     if (!bot && !this.simulated) {
       const ms = allowance + this.clock.bankAtStart;
@@ -625,7 +631,7 @@ export class GameRoom {
     const p = this.game.pending();
     if (!p || !this.seats.find((s) => s.id === p.player)?.bot) return;
     const { botMinMs, botMaxMs } = this.deps.cfg;
-    const delay = botMaxMs <= 0 ? 0 : rint(botMinMs, Math.max(botMinMs, botMaxMs));
+    const delay = botMaxMs <= 0 ? 0 : rint(botMinMs, Math.max(botMinMs, botMaxMs)) * (this.guided ? 2 : 1);
     this.botTimer = setTimeout(() => { this.botTimer = null; this.botMove(); }, delay);
     this.botTimer.unref?.();
   }
@@ -812,9 +818,9 @@ export function replayable(row: Pick<GameRow, 'ended_at' | 'aborted' | 'result'>
 
 export function replayConfigFor(adapter: EngineAdapter, row: GameRow): GameConfig {
   const seats = JSON.parse(row.seats) as StoredSeat[];
-  const extra = JSON.parse(row.config) as { randomizeFirst?: boolean; variant?: GameConfig['variant'] };
+  const extra = JSON.parse(row.config) as Pick<GameConfig, 'randomizeFirst' | 'variant' | 'opening'>;
   return {
-    gameId: row.id, format: row.format as FormatId, seed: row.seed, rated: !!row.rated, randomizeFirst: extra.randomizeFirst, ...(extra.variant ? { variant: extra.variant } : {}),
+    gameId: row.id, format: row.format as FormatId, seed: row.seed, rated: !!row.rated, randomizeFirst: extra.randomizeFirst, ...(extra.variant ? { variant: extra.variant } : {}), ...(extra.opening ? { opening: extra.opening } : {}),
     cards: adapter.cards,
     seats: seats.map((s) => {
       const { commanders, library } = adapter.resolveDeck({ name: s.deck.name, format: s.deck.format, commanders: s.deck.commanders, cards: s.deck.cards });

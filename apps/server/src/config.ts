@@ -16,6 +16,7 @@ export interface Config {
   dev: boolean;
   clockBankMs: number;
   clockDecisionMs: number;
+  guidedDecisionMs: number;
   botMinMs: number;
   botMaxMs: number;
   disconnectConcedeMs: number;
@@ -107,6 +108,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     dev,
     clockBankMs: num(env.CLOCK_BANK_MS, 10 * 60_000),
     clockDecisionMs: num(env.CLOCK_DECISION_MS, 30_000),
+    guidedDecisionMs: num(env.GUIDED_DECISION_MS, 30 * 60_000),
     botMinMs: num(env.BOT_MIN_MS, 300),
     botMaxMs: num(env.BOT_MAX_MS, 900),
     disconnectConcedeMs: num(env.DISCONNECT_CONCEDE_MS, 120_000),

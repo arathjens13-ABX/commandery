@@ -112,6 +112,9 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
   const changedNow = (members ?? [id]).some((m) => g.changed.has(m));
   const dmg = (members ?? [id]).reduce((n, m) => n + (g.dmgDelta?.[m] ?? 0), 0);
   const entered = g.entered?.get(id);
+  // momentFx pops new tokens: one animation at a time
+  const popped = useRef(false);
+  popped.current = (members ?? [id]).some((m) => g.entered?.get(m) === 'pop') || (popped.current && changedNow);
   const byMouse = useRef(false);
   const printedCard = useCardCache((s) => (g.view.objects[id]?.cardId ? s.byId[g.view.objects[id]!.cardId!] : undefined));
   const o = g.view.objects[id];
@@ -152,8 +155,8 @@ export function CardTile({ id, size = 'md', onClickOverride, extraClass, showBad
         !!o.blockedBy?.length && 'is-blocked',
         count > 1 && 'stacked',
         flashed && 'flash',
-        changedNow && 'just-changed',
-        entered && 'enter-' + entered,
+        changedNow && !popped.current && 'just-changed',
+        entered && entered !== 'pop' && 'enter-' + entered,
         extraClass,
       )}
       data-id={id}
