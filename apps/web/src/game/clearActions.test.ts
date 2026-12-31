@@ -111,6 +111,14 @@ describe('just now', () => {
     expect(wipe('Survived, indestructible from [[o5]]: [[o1]], [[o2]] ×4.')).toEqual(['5 cards survived: indestructible from Rat']);
     expect(wipe('Survived, indestructible: [[o3]].')).toEqual(['Haughty Djinn survived: indestructible']);
   });
+  it('why a blocked attacker hit nothing', () => {
+    const fight = (text: string) => told(base({ log: [...base().log, line(2, text)] }), 1);
+    expect(fight('[[o5]] deals no damage with its second strike: it was blocked, no blocker is left, and it has no trample.')).toEqual(['Rat’s second strike hit nothing: blocked, no blocker left, no trample']);
+    expect(fight('[[o5]] deals no damage: it was blocked, no blocker is left, and it has no trample.')).toEqual(['Rat hit nothing: blocked, no blocker left, no trample']);
+  });
+  it('why combat went by', () => {
+    expect(told(base({ log: [...base().log, line(2, 'Nothing can attack: [[o4]] and [[o5]] are tapped; [[o3]] came in this turn.')] }), 1)).toEqual(['Nothing can attack: Rat and Rat are tapped; Haughty Djinn came in this turn']);
+  });
   it('names the spell that took a card away', () => {
     const swords = { id: 's1', sourceId: 's1', name: 'Swords to Plowshares', controller: 'b', kind: 'spell', text: 'Exile target creature.', targets: [{ kind: 'object', id: 'o1' }] };
     const before = base({ combat: null, pending: null, stack: [swords] as never });

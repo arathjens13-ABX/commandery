@@ -204,7 +204,7 @@ describe('coloured cost reductions', () => {
   const cost = (source: string, spell: string, mana: string) => {
     const { game, me } = setup([source], [spell]);
     const obj = game.g.s.objects[game.g.s.lists[me].hand.find((id) => nameOf(game, id) === spell)!];
-    const slots = totalCastSlots(game.g, me, { obj, slots: parseManaCost(mana).slots } as never, 0);
+    const slots = totalCastSlots(game.g, me, { obj, faceIndex: obj.faceIndex, slots: parseManaCost(mana).slots } as never, 0);
     return slots.map((s) => (s.t === 'color' ? s.c : s.t === 'generic' ? String(s.n) : s.t)).sort().join('');
   };
   it('Edgewalker strikes only coloured mana', () => {

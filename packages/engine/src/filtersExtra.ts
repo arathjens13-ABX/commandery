@@ -39,6 +39,7 @@ r('wasCastFromHand', castFrom('hand', 'any', false));
 r('wasCastFromYourHand', castFrom('hand', 'you', false));
 r('wasCastFromYourHandByYou', castFrom('hand', 'you', true));
 r('wasCastFromTheirHand', castFrom('hand', 'their', false));
+r('wasCastFromCommand', castFrom('command', 'any', false));
 r('wasCastFromExile', castFrom('exile', 'any', false));
 r('wasCastFromLibrary', castFrom('library', 'any', false));
 r('wasCastFromYourLibrary', castFrom('library', 'you', false));

@@ -13,7 +13,7 @@ import { keywordName } from './registry.js';
 import { chosenTypes } from './chosenType.js';
 import { lingeringView } from './lingering.js';
 import { preparedFace } from './prepared.js';
-import { commanderCast, commanderLocked, playStates } from './cast.js';
+import { commanderCast, commanderLocked, playStates, taxInLife } from './cast.js';
 
 const supportCache = new Map<string, 'full' | 'partial' | 'manual'>();
 function supportOf(g: G, o: GameObject): 'full' | 'partial' | 'manual' | undefined {
@@ -213,7 +213,7 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
       const def = g.db.byId.get(cid);
       return {
         key, cardId: cid, name: def?.name ?? cid, objectId: o && objects[o.id] && canSee(g, viewer, o, extra) ? o.id : undefined, zone: (o?.zone ?? 'command') as ZoneName,
-        timesCastFromCommandZone: times, tax: 2 * times, ...(signature ? { signatureOf: signature.of } : {}),
+        timesCastFromCommandZone: times, tax: taxInLife(def) ? 0 : 2 * times, ...(signature ? { signatureOf: signature.of } : {}),
         ...(o?.zone === 'command' ? (commanderLocked(g, p.id, o) ? { locked: true } : commanderCast(g, p.id, o, viewer === p.id)) : {}),
       };
     });

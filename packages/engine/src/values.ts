@@ -723,6 +723,8 @@ export function registerCoreValues(): void {
   rv('CastSA>Collected$Amount', (ctx) => Number(ctx.source?.cast?.paid?.collected ?? 0));
   rv('TriggerCount$ScryBottom', (ctx) => Number(ctx.event?.extra?.bottom ?? 0));
   // Raft Security Officer
+  // Urgent Necropsy
+  rv('AllTargeted$CardManaCost', (ctx) => ctx.targets.reduce((n, t) => { const o = t.kind === 'object' ? objOrLki(ctx, t.id) : undefined; return n + (o ? chInfo(ctx, o, 'ManaCost') : 0); }, 0));
   rv('AllTargeted$Valid', (ctx, arg) => {
     const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
     const all = Object.values(ctx.allTargets ?? {}).flat();
