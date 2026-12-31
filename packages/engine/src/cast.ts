@@ -4,7 +4,7 @@ import { effectAbilityActions, performEffectAbility } from './effectAbilities.js
 import { turnedFaceUp } from './replacements/turnFaceUp.js';
 // CR 601.2, 602.2
 import { extraLandPlays } from './statics/continuous.js';
-import { FORMATS, validManaPick, type CommanderState, type PlayState, type PlayWait, type ManaPick, type PlayerId, type ObjectId, type ScriptAbility, type LegalAction, type ManaSymbol, type ManaPool, type TargetRef, type Color, type CardFace, type DecisionResponse } from '@commandery/shared';
+import { FORMATS, validManaPick, type CommanderState, type PlayState, type PlayWait, type ManaPick, type PlayerId, type ObjectId, type ScriptAbility, type LegalAction, type ManaSymbol, type ManaPool, type TargetRef, type Color, type CardDef, type CardFace, type DecisionResponse } from '@commandery/shared';
 import { restoreSnapshot, type G } from './core.js';
 import type { GameObject, StackItem } from './state.js';
 import type { Ctx } from './registry.js';
@@ -316,9 +316,9 @@ export function* resolveManaTriggers(g: G): Gen<void> {
   }
 }
 
-export function costModifiers(g: G, player: PlayerId, obj: GameObject, targets?: string[], alt?: string): number {
+export function costModifiers(g: G, player: PlayerId, obj: GameObject, targets?: string[], alt?: string, x = 0, item?: StackItem): number {
   const raise = staticAmount(g, 'RaiseCost', obj, { player, targets, alt });
-  const reduce = staticAmount(g, 'ReduceCost', obj, { player, targets, alt });
+  const reduce = staticAmount(g, 'ReduceCost', obj, { player, targets, alt, x, item });
   return raise - reduce;
 }
 
@@ -362,8 +362,12 @@ export function addedCostParts(g: G, player: PlayerId, obj: GameObject, face: Ca
   return out;
 }
 
+/** Liesa, Shroud of Dusk */
+export const taxInLife = (def: CardDef | undefined): boolean => !!def?.faces[0].statics.some((st) => st.api === 'ReduceCost' && st.params.ValidCard === 'Card.Self+wasCastFromCommand');
+
 export function commanderTax(g: G, player: PlayerId, obj: GameObject): number {
   if (!inCommandZone(obj)) return 0;
+  if (taxInLife(g.def(obj))) return 0;
   const p = g.player(player);
   return 2 * (obj.commanderKey ? p.cmdrCasts[obj.commanderKey] ?? 0 : p.signatures?.[obj.signatureKey!]?.casts ?? 0);
 }
@@ -393,7 +397,7 @@ export function commanderCast(g: G, player: PlayerId, o: GameObject, mine: boole
   if (signatureWaits(g, player, o)) return { cost, castWait: 'oathbreaker' };
   if (!isInstantSpeed(fc, g, o, player) && !sorceryTiming(g, player)) return { cost, castWait: 'timing' };
   if (splitSecondActive(g) || g.player(player).epic?.length || queryStatic(g, 'CantBeCast', o, { player })) return { cost, castWait: 'other' };
-  if (!opts.some((x) => canAffordSlots(g, player, reduceForAffordability(g, player, o, totalCastSlots(g, player, x, 0)), undefined, o))) return { cost, castWait: 'mana' };
+  if (!opts.some((x) => canAffordSlots(g, player, reduceForAffordability(g, player, o, totalCastSlots(g, player, x, discountX(g, player, x))), undefined, o))) return { cost, castWait: 'mana' };
   return { cost };
 }
 
@@ -1215,13 +1219,25 @@ function faceChars(g: G, obj: GameObject, fi: number): Chars {
   };
 }
 
-export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: number, kickerExtra: CostSlot[] = [], targets?: string[], onStack?: Chars): CostSlot[] {
+/** The card seen as the half being cast */
+function asFace<T>(g: G, opt: CastOption, look: () => T): T {
+  const o = opt.obj, was = o.faceIndex;
+  if (was === opt.faceIndex) return look();
+  o.faceIndex = opt.faceIndex;
+  g.charCache.delete(o.id);
+  try { return look(); } finally { o.faceIndex = was; g.charCache.delete(o.id); }
+}
+
+export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: number, kickerExtra: CostSlot[] = [], targets?: string[], onStack?: Chars, item?: StackItem): CostSlot[] {
   if (opt.alt === 'free') return setCostFloor(g, player, opt.obj, []);
   let slots = [...opt.slots, ...kickerExtra];
   slots = resolveX(slots, x, x ? xColor(g.face(opt.obj)?.abilities.find((a) => a.kind === 'SP' && a.params.XColor)?.params.XColor) : undefined);
-  slots = addGeneric(slots, commanderTax(g, player, opt.obj) + costModifiers(g, player, opt.obj, targets, opt.alt));
-  for (const rc of coloredRaises(g, player, opt.obj, targets, opt.alt)) slots = [...slots, ...parseManaCost(rc.trim().split(/\s+/).map((s) => `{${s.replace(/[{}]/g, '')}}`).join('')).slots];
-  slots = strikeColors(g, player, opt.obj, slots, targets, opt.alt);
+  const raises = asFace(g, opt, () => {
+    slots = addGeneric(slots, commanderTax(g, player, opt.obj) + costModifiers(g, player, opt.obj, targets, opt.alt, x, item));
+    return coloredRaises(g, player, opt.obj, targets, opt.alt);
+  });
+  for (const rc of raises) slots = [...slots, ...parseManaCost(rc.trim().split(/\s+/).map((s) => `{${s.replace(/[{}]/g, '')}}`).join('')).slots];
+  slots = asFace(g, opt, () => strikeColors(g, player, opt.obj, slots, targets, opt.alt));
   const asSpell = onStack ?? asSpellChars(g, player, opt.obj, /Undaunted|Affinity/);
   const granted = opt.alt === 'mayplay' ? (g.s.playGrants ?? []).filter((gr) => gr.player === player && (gr.affinity || gr.undaunted) && gr.objs.includes(opt.obj.id) && playGrantActive(g, gr)).map((gr) => (gr.affinity ? `Affinity:${gr.affinity}` : 'Undaunted')) : [];
   // CR 702.125
@@ -1544,6 +1560,19 @@ const castableCards = (g: G, player: PlayerId, granted: GameObject[]): GameObjec
 
 const grantedCards = (g: G, player: PlayerId): GameObject[] => [...mayPlayGrants(g, player).keys()].map((id) => g.obj(id)).filter((o): o is GameObject => !!o && (o.zone !== 'hand' || o.owner !== player) && o.zone !== 'command');
 
+/** Torgaar, Gorex, Dargo: the most that can be given up for the discount */
+function discountX(g: G, player: PlayerId, opt: CastOption): number {
+  if (opt.hasX || opt.extra?.hasX || opt.alt === 'facedown' || !faceChars(g, opt.obj, opt.faceIndex).statics.some((st) => st.api === 'ReduceCost' && st.params.Relative === 'True')) return 0;
+  const parts = spellAdditionalParts(faceChars(g, opt.obj, opt.faceIndex));
+  return parts?.parts.some((p) => p.n === 'X') ? mostPaid(g, player, opt.obj, parts, 99) : 0;
+}
+
+function mostPaid(g: G, player: PlayerId, obj: GameObject, pc: ParsedCosts, cap: number, ctx?: Ctx): number {
+  let most = 0;
+  while (most < cap && canPayParts(g, player, obj, pc, most + 1, ctx)) most++;
+  return most;
+}
+
 function castCheck(g: G, player: PlayerId, o: GameObject, opt: CastOption): { wait?: PlayWait; slots: CostSlot[] } {
   const fc = faceChars(g, o, opt.faceIndex);
   const instant = opt.timing === 'instant' || (opt.timing !== 'sorcery' && isInstantSpeed(fc, g, o, player));
@@ -1551,7 +1580,8 @@ function castCheck(g: G, player: PlayerId, o: GameObject, opt: CastOption): { wa
   const sp = fc.abilities.find((a) => a.kind === 'SP');
   if (sp && !phaseRestrictionOk(g, sp.params)) return { wait: 'step', slots: [] };
   if (g.player(player).epic?.length || queryStatic(g, 'CantBeCast', o, { player })) return { wait: 'stopped', slots: [] };
-  let slots = totalCastSlots(g, player, opt, 0);
+  const give = discountX(g, player, opt), full = totalCastSlots(g, player, opt, 0);
+  let slots = give ? totalCastSlots(g, player, opt, give) : full;
   if (opt.alt !== 'facedown') slots = reduceForAffordability(g, player, o, slots);
   if (opt.alt === 'harmonize') slots = addGeneric(slots, -Math.max(0, ...g.battlefieldOf(player).filter((c) => !c.tapped && chars(g, c).types.includes('creature')).map((c) => chars(g, c).power ?? 0)));
   // X spells
@@ -1570,7 +1600,7 @@ function castCheck(g: G, player: PlayerId, o: GameObject, opt: CastOption): { wa
   const addl = opt.alt === 'facedown' ? null : addedCostParts(g, player, o, fc, undefined, opt.alt);
   if (addl && (addl.unsupported.length || !canPayParts(g, player, o, addl))) return { wait: 'cost', slots };
   if (!hasLegalTargetsToCast(g, player, o, opt, fc)) return { wait: 'targets', slots };
-  return { slots };
+  return { slots: give ? full : slots };
 }
 
 function manaShort(g: G, player: PlayerId, o: GameObject, slots: CostSlot[]): string {
@@ -1960,17 +1990,15 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   void modeAbilities;
   let x = 0;
   // Toxic Deluge, Fire Covenant
-  const addlXParts = faceDownCast ? [] : (addedCostParts(g, player, moved, face, undefined, opt.alt)?.parts ?? []).filter((p) => p.n === 'X');
+  // Urgent Necropsy, Liesa, Shroud of Dusk
+  const workedOutX = !!face.svars.X && face.svars.X !== 'Count$xPaid';
+  const addlXParts = faceDownCast || workedOutX ? [] : (addedCostParts(g, player, moved, face, undefined, opt.alt)?.parts ?? []).filter((p) => p.n === 'X');
   // Nahiri's Sacrifice
   const announced = !faceDownCast && face.abilities.some((a) => a.kind === 'SP' && a.params.Announce === 'X');
   const needsX = opt.hasX || (opt.extra?.hasX ?? false) || addlXParts.length > 0 || announced;
   if (needsX) {
     let maxX = opt.hasX || (opt.extra?.hasX ?? false) ? maxAffordableX(g, player, opt) : 99;
-    for (const xp of addlXParts) {
-      const cap = xp.t === 'life' ? g.player(player).life : xp.t === 'discard' ? g.inZone('hand', player).length : xp.t === 'exileFromGrave' ? g.inZone('graveyard', player).length
-        : xp.t === 'sac' || xp.t === 'tapXType' ? g.battlefieldOf(player).length : 99;
-      maxX = Math.min(maxX, cap);
-    }
+    for (const xp of addlXParts) maxX = mostPaid(g, player, moved, { ...parseCosts(''), parts: [xp] }, maxX, ctx);
     const root = face.abilities.find((a) => a.kind === 'SP');
     if (announced && !opt.hasX && !(opt.extra?.hasX ?? false) && !addlXParts.length) maxX = Math.max(0, ...g.battlefieldOf(player).map((o) => chars(g, o).cmc));
     maxX = capX(g, player, moved, face.svars, root?.params.XMax, maxX);
@@ -2225,7 +2253,8 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
     for (let i = 0; i < extra; i++) { kickerSlots = kickerSlots.concat(pcs.slots); if (pcs.parts.length || pcs.tap) optParts.push(pcs); }
   }
   // 601.2f total cost
-  const slots = struck.reduce(strikeOne, totalCastSlots(g, player, opt, x, kickerSlots, Object.values(item.targets).flat().map((t) => t.id), mc));
+  const slots = struck.reduce(strikeOne, totalCastSlots(g, player, opt, x, kickerSlots, Object.values(item.targets).flat().map((t) => t.id), mc, item));
+  const ownX = workedOutX ? evalNum({ ...ctx, targets: Object.values(item.targets).flat() }, 'X') : 0;
   // 601.2h pay
   if (wasCommander && sigKey) g.player(player).signatures![sigKey]!.casts++;
   if (wasCommander && cmdKey) g.player(player).cmdrCasts[cmdKey] = (g.player(player).cmdrCasts[cmdKey] ?? 0) + 1;
@@ -2238,7 +2267,8 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   const addl = faceDownCast ? null : addedCostParts(g, player, moved, face, Object.values(item.targets).flat().map((t) => t.id), opt.alt);
   if (addl) {
     if (addl.unsupported.length) return fail();
-    const ok = yield* payParts(g, player, moved, addl, x, ctx, scratch, true);
+    const own = workedOutX ? { ...addl, parts: addl.parts.map((p) => (p.n === 'X' ? { ...p, n: String(ownX) } : p)) } : addl;
+    const ok = yield* payParts(g, player, moved, own, x, ctx, scratch, true);
     if (!ok) return fail();
   }
   for (const pcs of [...kcostParts, ...optParts]) {
@@ -2380,9 +2410,7 @@ function maxAffordableX(g: G, player: PlayerId, opt: CastOption): number {
 function mostX(g: G, player: PlayerId, obj: GameObject, pc: ParsedCosts, ctx: Ctx, cap: number): number {
   const top = pc.parts.filter((p) => /\bcmcEQX\b/.test(p.filter ?? '')).flatMap((p) => costCandidates(g, player, obj, p, ctx));
   if (pc.parts.some((p) => /\bcmcEQX\b/.test(p.filter ?? ''))) return top.length ? Math.min(cap, Math.max(...top.map((o) => chars(g, o).cmc))) : -1;
-  let most = 0;
-  while (most < cap && canPayParts(g, player, obj, pc, most + 1, ctx)) most++;
-  return most;
+  return mostPaid(g, player, obj, pc, cap, ctx);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

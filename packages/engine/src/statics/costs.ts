@@ -2,7 +2,7 @@ import { stepMatches } from '../phases.js';
 import { registerStatic } from '../registry.js';
 import { matchSubject, staticNum, staticFc } from './common.js';
 import { matchesFilter } from '../filters.js';
-import type { GameObject } from '../state.js';
+import type { GameObject, StackItem } from '../state.js';
 import { chars } from '../characteristics.js';
 import type { ScriptAbility } from '@commandery/shared';
 import { saMatches } from '../triggers/abilityCast.js';
@@ -125,7 +125,7 @@ function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
         }
         return 0;
       }
-      let amt = p.Amount !== undefined ? staticNum(sc, 'Amount', 1) : p.Cost ? parseInt(p.Cost, 10) || 0 : 1;
+      let amt = p.Amount !== undefined ? staticNum(sc, 'Amount', 1, sc.source === o ? { x: (extra?.x as number | undefined) ?? 0, item: extra?.item as StackItem | undefined } : undefined) : p.Cost ? parseInt(p.Cost, 10) || 0 : 1;
       if (p.MinMana && typeof extra?.manaCount === 'number') amt = Math.min(amt, Math.max(0, (extra.manaCount as number) - (parseInt(p.MinMana, 10) || 0)));
       return amt;
     },

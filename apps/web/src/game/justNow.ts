@@ -45,6 +45,10 @@ export function newsBetween(v: GameView, after: number, prev?: GameView): News[]
     } else if ((m = /^Survived, indestructible(?: from (.+?))?: (.+)\.$/.exec(e.text))) {
       const from = m[1] ? nameList(m[1].split(' and ').map(nameOf)) : '';
       for (const x of m[2]!.matchAll(/(\[\[o\d+\]\])(?: ×(\d+))?/g)) for (let i = 0; i < Number(x[2] ?? 1); i++) add(`survived:${from}`, undefined, 'cards', 1, nameOf(x[1]!));
+    } else if ((m = /^Nothing can attack: (.+)\.$/.exec(e.text))) {
+      add(`noattack:${e.seq}`, undefined, 'times', 1, m[1]!.replace(/\[\[o\d+\]\]/g, nameOf));
+    } else if ((m = /^(\[\[o\d+\]\]) deals no damage( with its second strike)?: it was blocked/.exec(e.text))) {
+      add(`nohit:${m[2] ? 'second' : ''}:${id(m[1]!)}`, undefined, 'times', 1, nameOf(m[1]!));
     } else if ((m = /^(.+?) deals (\d+) damage to (.+?)\.$/.exec(e.text))) {
       add(`hit:${nameOf(m[1]!)}`, undefined, playerOf(m[3]!) ?? nameOf(m[3]!), Number(m[2]), nameOf(m[1]!));
     } else if ((m = /^(.+?) puts (\[\[o\d+\]\]) onto the battlefield\b/.exec(e.text)) && playerOf(m[1]!)) {
@@ -105,6 +109,10 @@ export function newsText(v: GameView, x: News): { subject: string; rest: string 
       const from = x.key.slice('survived:'.length);
       return { subject: '', rest: `${new Set(x.names).size > 1 ? cards(total) : counted(x.names)} survived: indestructible${from && ` from ${from}`}` };
     }
+    case 'noattack':
+      return { subject: '', rest: `Nothing can attack: ${x.names[0]}` };
+    case 'nohit':
+      return { subject: '', rest: `${x.names[0]}${x.key.startsWith('nohit:second') ? '’s second strike' : ''} hit nothing: blocked, no blocker left, no trample` };
     case 'hit': {
       const to = Object.keys(x.n);
       const name = (k: string) => (v.players.some((p) => p.id === k) ? (k === v.you ? 'you' : who(v, k)) : k);

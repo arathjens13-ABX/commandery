@@ -134,12 +134,21 @@ function mustAttackPlayers(g: G, o: GameObject): PlayerId[] {
   return out;
 }
 
+/** Why combat went by without a choice */
+function tellNoAttack(g: G, ap: PlayerId): void {
+  const able = g.battlefieldOf(ap).filter((o) => { const c = chars(g, o); return !o.phasedOut && c.types.includes('creature') && (!hasKeyword(c, 'Defender') || queryStatic(g, 'CanAttackDefender', o)) && !queryStatic(g, 'CantAttack', o); });
+  const tapped = able.filter((o) => o.tapped), fresh = able.filter((o) => !o.tapped && isSummoningSick(g, o));
+  const list = (os: GameObject[]) => { const n = os.slice(0, os.length > 3 ? 2 : 3).map((o) => g.r(o.id)); if (os.length > 3) n.push(`${os.length - 2} more`); return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0]; };
+  const why = [tapped.length && `${list(tapped)} ${tapped.length > 1 ? 'are' : 'is'} tapped`, fresh.length && `${list(fresh)} came in this turn`].filter(Boolean);
+  if (why.length) g.log(`Nothing can attack: ${why.join('; ')}.`, { kind: 'game', visibleTo: [ap] });
+}
+
 export function* declareAttackers(g: G): Gen<void> {
   const s = g.s;
   const ap = s.activePlayer;
   const cands = g.battlefieldOf(ap).filter((o) => canAttackAtAll(g, o));
   s.combat = { attackers: [], attackersDeclared: false, blockersDeclared: false, blocks: {}, dealtFirstStrike: [] };
-  if (cands.length === 0) { s.combat.attackersDeclared = true; return; }
+  if (cands.length === 0) { tellNoAttack(g, ap); s.combat.attackersDeclared = true; return; }
   const list = cands.map((o) => ({ id: o.id, canAttack: attackTargetsFor(g, o), mustAttack: queryStatic(g, 'MustAttack', o) || goaders(g, o).length > 0 || !!o.special?.['encoreFor'] })).filter((x) => x.canAttack.length > 0);
   if (list.length === 0) { s.combat.attackersDeclared = true; return; }
   // Public Enemy, Galactus, Devourer of Worlds
@@ -676,7 +685,10 @@ export function* combatDamage(g: G, step: 'first' | 'regular'): Gen<void> {
       continue;
     }
     if (blockers.length === 0) {
+      const twice = hasKeyword(c, 'Double Strike');
       if (trample) assignments.push({ source: a.id, to: defenderRef, amount: power });
+      // CR 510.1c
+      else if (step === 'regular' || !twice) g.log(`${g.r(o.id)} deals no damage${twice ? ' with its second strike' : ''}: it was blocked, no blocker is left, and it has no trample.`, { kind: 'game' });
       continue;
     }
     // Thorn Elemental, Indomitable Might

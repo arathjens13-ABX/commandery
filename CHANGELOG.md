@@ -5,6 +5,14 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Costs match what the button says
+- **Commanders that make themselves cheaper** (Ghalta, Primal Hunger, Emrakul, the Promised End, Karador, The Pride of Hull Clade and others) now cost what the button says when cast from the command zone. The payment used to ask the full price.
+- **Torgaar, Gorex, Dargo, Rottenmouth Viper, Hierophant Bio-Titan, Awaken the Blood Avatar and Bite Down on Crime** get cheaper for what you give up. They used to take it and still charge the full price. They can also be cast when only the discount makes them affordable, and you can't choose more than you have.
+- **Cards that work out their own X** (Urgent Necropsy, Firestorm, Phyrexian Purge, Tectonic Split) no longer ask you to pick it. **Liesa, Shroud of Dusk** pays 2 life instead of {2} for each earlier cast.
+- **Adventures and back faces:** discounts look at the half you cast, so Goblin Electromancer makes Stomp cheaper.
+- **When combat goes by without asking you to attack**, the game says why: which creatures are tapped and which came in this turn.
+- **A blocked attacker that hits nothing** now says why, also for the second strike of double strike: blocked, no blocker left, no trample.
+
 ### Small table annoyances
 - **Buttons for abilities say what they cost:** "Cost: Sacrifice a creature" on Ashnod's Altar, life, counters, cards to discard, and +1 or -3 on planeswalkers. The pay window uses the same words.
 - **One click on a land** (or anything that only has to tap) makes its mana. Anything with another cost still asks first.

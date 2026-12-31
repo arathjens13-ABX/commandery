@@ -24,7 +24,8 @@ export function activeStatics(g: G, mode: string, also?: GameObject): StaticCtx[
   for (const id of g.s.battlefield) { const o = g.s.objects[id]; if (o) scan(o); }
   for (const p of g.s.seatOrder) for (const id of g.s.lists[p].command) { const o = g.s.objects[id]; if (o) scan(o); }
   for (const it of g.s.stack) if (it.kind === 'spell') { const o = g.s.objects[it.sourceId]; if (o && o.zone === 'stack') scan(o); }
-  if (also && !g.s.battlefield.includes(also.id) && also.zone !== 'stack' && also.zone !== 'command') scan(also);
+  // CR 601.2f: a commander being cast has left the command zone
+  if (also && !g.s.battlefield.includes(also.id) && also.zone !== 'stack' && !(also.zone === 'command' && g.s.lists[also.owner].command.includes(also.id))) scan(also);
   for (const e of g.s.effects) {
     if (!e.st || !e.st.line.api.split(',').includes(mode)) continue;
     if (e.onlyTurnOf && (g.s.activePlayer !== e.onlyTurnOf || g.s.turn <= e.turn)) continue;
