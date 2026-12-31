@@ -2,7 +2,8 @@
 import type { PlayerId, Decision, DecisionResponse, GameView, GameResult, LogEntry, ManualOp, StopSettings } from '@commandery/shared';
 import type { Game, GameConfig, InputResult, RecordedInput } from './api.js';
 import type { G } from './core.js';
-import type { Gen, DecisionReq } from './util.js';
+import { BREATHE, type Gen, type DecisionReq } from './util.js';
+import { LOOP_NOTE, isBot } from './loopWatch.js';
 import { buildGame, gameLoop } from './turn.js';
 import { validateResponse } from './validate.js';
 import { defaultResponse } from './defaults.js';
@@ -34,6 +35,9 @@ export class GameImpl implements Game {
   private suspended: Pending | null = null;
   private inputs: RecordedInput[] = [];
   private ended = false;
+  private sliceMs = 0;
+  private sliceEnd = 0;
+  private waiting = false;
   private readonly conceded = new Set<PlayerId>();
 
   constructor(cfg: GameConfig) {
@@ -92,6 +96,11 @@ export class GameImpl implements Game {
         return;
       }
       const req = r.value;
+      if (req === BREATHE) {
+        if (isRoot && this.sliceEnd && performance.now() > this.sliceEnd) { this.waiting = true; return; }
+        r = gen.next(undefined as never);
+        continue;
+      }
       const rq = req as { min?: number; max?: number };
       if (typeof rq.min === 'number' && typeof rq.max === 'number' && rq.min > rq.max) rq.min = rq.max;
       if (req.kind === 'chooseCards' && req.from.length > 1 && req.from.some((id) => g.obj(id)?.zone === 'library')) {
@@ -103,6 +112,7 @@ export class GameImpl implements Game {
       const id = ++g.s.nextDecision;
       const { aux, ...rest } = req as DecisionReq & { aux?: unknown };
       const decision = { ...rest, id } as unknown as Decision;
+      if (g.loop.warned && decision.kind !== 'priority' && !isBot(g, decision.player)) decision.prompt += ` (${LOOP_NOTE})`;
       this.pend = { player: actorFor(g, decision.player), decision, aux };
       g.touch();
       return;
@@ -120,8 +130,25 @@ export class GameImpl implements Game {
   }
 
   private step(resp: DecisionResponse): void {
+    this.sliceEnd = this.sliceMs ? performance.now() + this.sliceMs : 0;
     if (this.sub) this.drive(this.sub, resp, false);
     else this.drive(this.root, resp, true);
+  }
+
+  /** Work at most this long at a time, then wait for `work()` */
+  setSlice(ms: number): void { this.sliceMs = ms; }
+  busy(): boolean { return this.waiting; }
+  work(): void {
+    if (!this.waiting) return;
+    this.waiting = false;
+    this.step(undefined as never);
+    if (!this.waiting) this.applyConcessions();
+  }
+  private finishWork(): void {
+    const ms = this.sliceMs;
+    this.sliceMs = 0;
+    while (this.waiting) this.work();
+    this.sliceMs = ms;
   }
 
   // ------------------------------------------------------------------------------------------- Game API
@@ -147,6 +174,7 @@ export class GameImpl implements Game {
     const err = validateResponse(this.g, p.decision, p.aux, response);
     if (err) return { ok: false, error: err };
     this.inputs.push({ player, type: 'respond', decisionId, response });
+    this.g.loop.answered(this.g, p.decision, response);
     this.pend = null;
     this.step(response);
     this.applyConcessions();
@@ -154,6 +182,7 @@ export class GameImpl implements Game {
   }
 
   setStops(player: PlayerId, stops: StopSettings): InputResult {
+    this.finishWork();
     const pl = this.g.s.players.find((x) => x.id === player);
     if (!pl) return { ok: false, error: 'unknown player' };
     const shape = checkStopsShape(stops);
@@ -177,6 +206,7 @@ export class GameImpl implements Game {
   }
 
   manual(player: PlayerId, op: ManualOp): InputResult {
+    this.finishWork();
     if (this.ended || this.g.finished()) return { ok: false, error: 'game is over' };
     const p = this.pend;
     if (!p) return { ok: false, error: 'no decision pending' };
@@ -189,6 +219,7 @@ export class GameImpl implements Game {
     const perm = checkManualPermission(this.g, p, player, op);
     if (perm.ok === false) return { ok: false, error: perm.error };
     this.inputs.push({ player, type: 'manual', op });
+    this.g.loop.reset();
     this.suspended = p;
     this.pend = null;
     // CR 903.9a
@@ -206,6 +237,7 @@ export class GameImpl implements Game {
   }
 
   concede(player: PlayerId): InputResult {
+    this.finishWork();
     if (this.ended || this.g.finished()) return { ok: false, error: 'game is over' };
     const pl = this.g.s.players.find((x) => x.id === player);
     if (!pl || pl.status !== 'playing') return { ok: false, error: 'not in the game' };
@@ -244,6 +276,7 @@ export class GameImpl implements Game {
     const err = validateResponse(this.g, p.decision, p.aux, resp);
     if (err) return { ok: false, error: `no valid default: ${err}` };
     this.inputs.push({ player: p.player, type: 'timeout', decisionId: p.decision.id });
+    this.g.loop.answered(this.g, p.decision, resp);
     this.pend = null;
     this.step(resp);
     this.applyConcessions();

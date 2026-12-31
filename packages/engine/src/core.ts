@@ -5,6 +5,7 @@ import type { GameState, GameObject, PlayerState, LKI } from './state.js';
 import type { Chars } from './characteristics.js';
 import { rngInt, rngShuffle, rngCoin } from './rng.js';
 import { scrubLogText } from './sanitize.js';
+import { LoopWatch } from './loopWatch.js';
 
 import { noteCreatureTypes } from './creatureTypes.js';
 export class G {
@@ -16,6 +17,7 @@ export class G {
   resolvingKeyword?: string;
   resolvingTargets: string[] = [];
   asking: import('./why.js').AskFrame[] = [];
+  readonly loop = new LoopWatch();
   s!: GameState;
   readonly db: CardDatabase;
   readonly cfg: GameConfig;

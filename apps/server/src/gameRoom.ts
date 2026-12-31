@@ -49,6 +49,11 @@ export type InputOutcome = { ok: true } | { ok: false; code: 'stale' | 'not_your
 const codeFor = (err: string): 'stale' | 'not_your_turn' | 'illegal' =>
   /stale/i.test(err) ? 'stale' : /not your|not the player|wrong player|not awaited|not pending/i.test(err) ? 'not_your_turn' : 'illegal';
 
+/** One game's turn of a long loop, before the others go on */
+const SLICE_MS = 40;
+/** How often a long loop shows its progress */
+const BUSY_PUSH_MS = 500;
+
 interface ClockRun { player: PlayerId; decisionId: number; startedAt: number; allowance: number; bankAtStart: number; bot: boolean }
 
 export class GameRoom {
@@ -96,6 +101,10 @@ export class GameRoom {
   private slackUntil = 0;
   private resumeNote: { text: string; rewound: boolean; to: Set<PlayerId> } | null = null;
   private plainBotMove = false;
+  private workTimer: NodeJS.Immediate | null = null;
+  private busyPushAt = 0;
+  /** Sent while a long loop was running */
+  private later: (() => void)[] = [];
   private botFailStreak = 0;
   private started = false;
   private vOff = 0;
@@ -116,6 +125,7 @@ export class GameRoom {
     this.randomDecks = !!params.randomDecks;
     this.guided = !!config?.opening;
     this.game = game;
+    if (!this.simulated) game.setSlice?.(SLICE_MS);
     for (const s of this.seats) {
       this.bank[s.id] = deps.cfg.clockBankMs;
       this.timeouts[s.id] = 0;
@@ -302,6 +312,11 @@ export class GameRoom {
     const seat = this.seatOf(userId);
     if (!seat) return { ok: false, code: 'illegal', message: 'You are not a player in this game.' };
     const pid = seat.id;
+    if (this.game.busy?.()) {
+      if (input.type !== 'concede' && input.type !== 'setStops') return this.stale(userId);
+      this.later.push(() => { if (this.state === 'running') this.handleInput(userId, input, version); });
+      return { ok: true };
+    }
     let r: InputResult;
     try {
       switch (input.type) {
@@ -434,6 +449,7 @@ export class GameRoom {
     const before = this.ver();
     this.settle();
     this.game = next;
+    next.setSlice?.(SLICE_MS);
     this.vOff = before + 1 - next.version();
     this.clock = null;
     this.clearClockTimer();
@@ -452,6 +468,9 @@ export class GameRoom {
     let over = false;
     try { over = this.game.isOver(); } catch (e) { this.abort(`engine error: ${errMsg(e)}`); return; }
     if (over) { this.finish(false); return; }
+    if (this.game.busy?.()) this.scheduleWork();
+    else if (this.later.length) for (const f of this.later.splice(0)) f();
+    if (this.state !== 'running') return;
     try { this.syncClock(); } catch (e) { this.abort(`engine error: ${errMsg(e)}`); return; }
     this.scheduleBot();
     if (this.started) this.schedulePush();
@@ -462,7 +481,21 @@ export class GameRoom {
 
   private schedulePush(): void {
     if (this.pushTimer) return;
+    const busy = !!this.game.busy?.();
+    if (busy && Date.now() - this.busyPushAt < BUSY_PUSH_MS) return;
+    if (busy) this.busyPushAt = Date.now();
     this.pushTimer = setTimeout(() => { this.pushTimer = null; this.flush(false); }, 16);
+  }
+
+  /** Long loops */
+  private scheduleWork(): void {
+    if (this.workTimer) return;
+    this.workTimer = setImmediate(() => {
+      this.workTimer = null;
+      if (this.state !== 'running') return;
+      try { this.act('work', () => this.game.work?.()); } catch (e) { this.abort(`engine error: ${errMsg(e)}`); return; }
+      if (this.game.busy?.()) { this.schedulePush(); this.scheduleWork(); } else this.afterChange();
+    });
   }
 
   private clockState(): ClockState {
@@ -715,6 +748,8 @@ export class GameRoom {
   private stopTimers(): void {
     for (const t of [this.pushTimer, this.botTimer, this.clockTimer]) if (t) clearTimeout(t);
     this.pushTimer = this.botTimer = this.clockTimer = null;
+    if (this.workTimer) clearImmediate(this.workTimer);
+    this.workTimer = null;
     if (this.tick) clearInterval(this.tick);
     this.tick = null;
   }

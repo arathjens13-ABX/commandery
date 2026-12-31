@@ -1,7 +1,8 @@
 import type { PlayerId, StopSettings, Step, ObjectId } from '@commandery/shared';
 import type { G } from './core.js';
-import type { Gen } from './util.js';
-import { performSBA } from './sba.js';
+import { BREATHE, type Gen } from './util.js';
+import { endInDraw, performSBA } from './sba.js';
+import { LOOP_NOTE, LOOP_REASON, isBot } from './loopWatch.js';
 import { putPendingTriggers, resolveTop } from './stack.js';
 import { legalActions, topStackGroup, castSpell, castPrepared, activateAbility, playLand, performSpecial, type ActionAux } from './cast.js';
 import { chars } from './characteristics.js';
@@ -133,9 +134,8 @@ export function* priorityRound(g: G): Gen<void> {
   let passes = 0;
   s.priority = s.activePlayer;
   if (g.player(s.priority).status !== 'playing') s.priority = g.nextPlayer(s.activePlayer);
-  let guard = 0;
+  g.loop.clear();
   while (true) {
-    if (++guard > 200000) throw new Error('priority loop runaway');
     yield* checkpoint(g);
     if (g.finished() || g.s.turnAborted || g.s.endTurnNow || g.s.endCombatNow) return;
     const s2 = g.s;
@@ -147,14 +147,17 @@ export function* priorityRound(g: G): Gen<void> {
     const alive = g.alivePlayers().length;
     let acts: ActionAux[] | null = null;
     const watched = watchHit(g, pid);
-    if (!watched && !wantsPriority(g, pid) && !swapMoment(g, pid)) {
+    if (g.loop.known && !s2.stack.length) g.loop.clear();
+    // Worldgorger Dragon
+    const looping = g.loop.known && !isBot(g, pid) && (acts = legalActions(g, pid)).some((a) => a.kind !== 'pass');
+    if (!looping && !watched && !wantsPriority(g, pid) && !swapMoment(g, pid)) {
       passes++;
-    } else if (!watched && autoPassEnabled(g, pid) && !hasRealAction((acts = legalActions(g, pid)))) {
+    } else if (!looping && !watched && autoPassEnabled(g, pid) && !hasRealAction((acts = legalActions(g, pid)))) {
       passes++;
     } else {
       acts ??= legalActions(g, pid);
       const resp = yield {
-        kind: 'priority', player: pid, prompt: watched ? `${s2.stack[s2.stack.length - 1]!.sourceName} was cast (on your watch list)` : s2.stack.length ? 'You have priority (stack is not empty)' : 'You have priority',
+        kind: 'priority', player: pid, prompt: g.loop.warned ? LOOP_NOTE : watched ? `${s2.stack[s2.stack.length - 1]!.sourceName} was cast (on your watch list)` : s2.stack.length ? 'You have priority (stack is not empty)' : 'You have priority',
         actions: acts.map((a) => a.action), manualAllowed: true, aux: acts,
       } as never;
       if (g.finished()) return;
@@ -190,6 +193,15 @@ export function* priorityRound(g: G): Gen<void> {
         }
         return;
       }
+      const loop = g.loop.tick(g, () => g.alivePlayers().some((p) => !isBot(g, p.id) && legalActions(g, p.id).some((a) => a.kind !== 'pass')));
+      if (loop === 'draw') { endInDraw(g, LOOP_REASON); return; }
+      if (loop === 'warn') {
+        g.log(LOOP_NOTE);
+        passes = 0;
+        g.s.priority = g.s.activePlayer;
+        continue;
+      }
+      yield BREATHE;
       yield* resolveTop(g);
       passes = 0;
       g.s.priority = g.s.activePlayer;
