@@ -7,6 +7,7 @@ import { cx } from '../lib/util';
 import { useToasts } from '../net/stores';
 import { CardTile } from './BFCard';
 import { GameCtx, useGame } from './ctx';
+import { WhyRow } from './WhyRow';
 import { CardPicker, Keys } from './DecisionPanel';
 import { fewerClicksToKeep, handChoice, keepView, type HandMode } from './handPick';
 import type { Interaction } from './interaction';
@@ -96,6 +97,7 @@ export function HandWindow({ open, ids, owner, ix, respond, onClose }: { open: b
     <Modal title={d ? <GameText text={d.prompt} /> : owner ? `${owner}'s hand` : 'Your hand'} wide footer={foot} onClose={onClose}>
       {d && <Keys ownModal onPrimary={confirm} />}
       <Body>
+        {d && <WhyRow title={d.prompt} picture />}
         {d?.rule && (
           <div className="pick-rule">
             {d.rule.text}

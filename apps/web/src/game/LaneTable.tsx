@@ -112,8 +112,9 @@ export function StackLane({ letAll, last }: { letAll?: { count: number; go(): vo
   const card = useStackCard();
   const groups = useMemo(() => groupStack(v.stack), [v.stack]);
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const now = v.status === 'playing' ? v.resolving : undefined;
   const total = v.stack.length;
-  if (!total) {
+  if (!total && !now) {
     return (
       <section className="nx-stack" aria-label="Stack">
         <header><h2><Explain id="stack">Stack</Explain></h2><span>Nothing waiting</span></header>
@@ -131,36 +132,37 @@ export function StackLane({ letAll, last }: { letAll?: { count: number; go(): vo
       </section>
     );
   }
-  const first = groups[0]!;
-  const top = first.items[0]!;
+  const first = now ? undefined : groups[0]!;
+  const top = now ?? first!.items[0]!;
   const d = card(top);
   const hover = (id: string) => ({ onPointerEnter: () => useStackHover.getState().set(id), onPointerLeave: () => useStackHover.getState().set(null) });
   const tg = targetNames(v, top.targets);
-  const times = timesOf(first);
+  const times = first && timesOf(first);
+  const rest = !first || first.pattern.length > 1 ? groups : groups.slice(1);
   return (
-    <section className="nx-stack" aria-label={`Stack, ${total} waiting`}>
-      <header><h2><Explain id="stack">Stack</Explain></h2><span>{total} waiting{groups.length < total ? `, ${groups.length} kind${groups.length === 1 ? '' : 's'}` : ''}</span></header>
+    <section className="nx-stack" aria-label={`Stack, ${now ? `${now.name} resolving, ` : ''}${total} waiting`}>
+      <header><h2><Explain id="stack">Stack</Explain></h2><span>{total || 'Nothing'} waiting{groups.length < total ? `, ${groups.length} kind${groups.length === 1 ? '' : 's'}` : ''}</span></header>
       <div className="nx-stack-body">
-        <article key={first.key} className={cx('nx-top', g.hl[top.id] && 'hl-' + g.hl[top.id])} style={seatVar(v, top.controller)} data-stack-id={top.id} data-stack-source={top.sourceId} data-stack-name={top.name} onClick={() => g.onObjectClick(top.id)} {...hoverProps(d)} {...hover(top.id)}>
+        <article key={first?.key ?? `now-${top.id}`} className={cx('nx-top', now && 'nx-resolving', g.hl[top.id] && 'hl-' + g.hl[top.id])} style={seatVar(v, top.controller)} data-stack-id={top.id} data-stack-source={top.sourceId} data-stack-name={top.name} onClick={() => g.onObjectClick(top.id)} {...hoverProps(d)} {...hover(top.id)}>
           <CardFrame d={d} size="sm" className="nx-top-art" />
           <div className="nx-top-text">
-            <p className="nx-next">Resolves next{first.count > 1 && first.pattern.length === 1 && <b key={first.count} className="nx-times">×{first.count}</b>}</p>
+            <p className="nx-next">{now ? 'Resolving now' : 'Resolves next'}{first && first.count > 1 && first.pattern.length === 1 && <b key={first.count} className="nx-times">×{first.count}</b>}</p>
             <h3>{top.name}</h3>
             <p className="nx-by"><b>{whose(v, top.controller)}</b> {KIND[top.kind].toLowerCase()} <Tags it={top} /></p>
           </div>
           <div className="nx-top-rules"><RichText text={effectOf(top.text, top.name)} size="in" /></div>
           {times && <p className="nx-aim nx-times-why">Triggers <b>{times}</b></p>}
           {tg.length > 0 && <p className="nx-aim">Aimed at <b>{nameList(tg)}</b></p>}
-          {letAll && letAll.count > 1 && (
+          {!now && letAll && letAll.count > 1 && (
             <button type="button" className="btn nx-all" title="Passes for these only. You are asked again if anyone responds or something new happens." onClick={(e) => { e.stopPropagation(); letAll.go(); }}>
               Let all {letAll.count} resolve
             </button>
           )}
           <StackTools it={top} />
         </article>
-        {(groups.length > 1 || first.pattern.length > 1) && (
+        {rest.length > 0 && (
           <ol className="nx-then" aria-label="After that">
-            {(first.pattern.length > 1 ? groups : groups.slice(1)).map((gr) => (
+            {rest.map((gr) => (
               <GroupRow key={gr.key} gr={gr} open={!!open[gr.key]} toggle={() => setOpen((o) => ({ ...o, [gr.key]: !o[gr.key] }))} hover={hover} card={card} skipTop={gr === first} />
             ))}
           </ol>
@@ -201,7 +203,7 @@ function useNowLine(last?: StackItemView | null): NowLine & { news?: boolean } {
   const v = useGame().view;
   const picked = useLastPicks(v);
   if (picked && v.status === 'playing') return { ...pickedLine(v, picked), news: true };
-  if (last && !v.stack.length && !v.combat?.attackers.length && v.status === 'playing') return { player: last.controller, subject: who(v, last.controller), rest: lastSay(v, last), after: undefined };
+  if (last && !v.resolving && !v.stack.length && !v.combat?.attackers.length && v.status === 'playing') return { player: last.controller, subject: who(v, last.controller), rest: lastSay(v, last), after: undefined };
   return nowLine(v);
 }
 
@@ -241,7 +243,7 @@ export function NowStrip({ last, news }: { last?: StackItemView | null; news?: N
 
 export function SourceGlow() {
   const v = useGame().view;
-  const top = v.stack.at(-1);
+  const top = v.resolving ?? v.stack.at(-1);
   const id = top?.sourceId;
   if (!top || !id || !/^[\w:.-]+$/.test(id)) return null;
   return <style>{`.nx .tile[data-id="${id}"],.nx .tile[data-members~="${id}"]{outline:3px solid ${seatColor(v, top.controller)};outline-offset:2px;box-shadow:0 0 22px ${seatColor(v, top.controller)} !important;z-index:5}`}</style>;

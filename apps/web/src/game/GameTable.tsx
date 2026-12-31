@@ -471,7 +471,7 @@ export function GameTable(props: GameTableProps) {
     const tabs: [PhoneTab, string, string | null][] = [
       ['you', 'You', null],
       ['opps', `Opps (${opps.length})`, attacking ? '!' : null],
-      ['log', 'Stack/Log', view.stack.length ? String(view.stack.length) : null],
+      ['log', 'Stack/Log', view.stack.length + (view.resolving ? 1 : 0) ? String(view.stack.length + (view.resolving ? 1 : 0)) : null],
     ];
     return (
       <GameCtx.Provider value={ctx}>
