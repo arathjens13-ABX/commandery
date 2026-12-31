@@ -947,7 +947,17 @@ export function withTableNote(view: GameView, note: string): GameView {
     const more = note === 'repeat' ? { prompt: 'Choose targets for Blood Artist (1 of 5)', cancellable: false, repeat: { index: 1, of: 5 } } : note === 'copy' ? { prompt: 'Choose new targets for the copy of Grapeshot (1 of 3, now AGR)', cancellable: true, decline: 'Keep the current target', repeat: { index: 1, of: 3 } } : { prompt: 'Choose new targets for Lightning Bolt (now AGR)', cancellable: true, decline: 'Keep the current target' };
     return { ...view, pending: { ...pd, decision: { ...pd.decision, ...more } } };
   }
+  // Smaug the Impenetrable and Pestilence
+  const each = note === 'smaug' ? 'You: -1 life, Bo: -1 life, Cy: -1 life, Di: -1 life' : '+2 {C}';
+  if (pd.decision.kind === 'chooseNumber' && (note === 'smaug' || note === 'combo')) {
+    const stops = note === 'smaug' ? [{ label: 'Until everyone else is at 1 life', value: 39 }, { label: 'Until everyone else is out', value: 40 }] : [];
+    return { ...view, pending: { ...pd, decision: { ...pd.decision, purpose: 'repeat', prompt: `Repeat how many times? Each time: ${each}`, min: 1, max: 1_000_000, cancellable: true, stops } } };
+  }
   if (pd.decision.kind !== 'priority') return view;
+  if (note === 'smaug' || note === 'combo') {
+    const players = view.players.map((p) => (p.id === me && note === 'combo' ? { ...p, manaPool: { ...p.manaPool, C: 2_000_000 } } : p));
+    return { ...view, players, pending: { ...pd, decision: { ...pd.decision, actions: [...pd.decision.actions, { id: 'again', type: 'special' as const, special: 'repeat' as const, card: '', label: 'Repeat this combo', costText: each }] } } };
+  }
   add('note-forest', 'Forest', 'Land');
   add('note-altar', "Ashnod's Altar", 'Artifact');
   add('note-drifter', 'Mulldrifter', 'Creature');

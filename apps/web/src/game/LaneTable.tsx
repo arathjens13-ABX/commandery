@@ -13,7 +13,7 @@ import { Battlefield } from './BFCard';
 import { attackedByText } from './combat';
 import { useGame } from './ctx';
 import { MayPlayMark, markWords } from './MayPlay';
-import { playerName } from './helpers';
+import { poolCount, playerName } from './helpers';
 import { linkify, plainLog } from './log';
 import { symbolWords } from '../lib/mana';
 import { CmdSlot, CommanderDamage, worstCommanderDamage } from './PlayerBoard';
@@ -501,7 +501,7 @@ export function Seat({ p, me = false }: { p: PlayerView; me?: boolean }) {
           {worst !== null && <button type="button" className={cx('nx-stat', worst >= 15 && 'nx-warn', !worst && 'nx-quiet')} {...explains('commanderDamage', { note: 'This is the most taken from one commander. Click for details.' })} aria-label={`Commander damage ${worst} of 21`} onClick={(e) => { e.stopPropagation(); setDmg(true); }}><span className="nx-cmdr">Cmdr</span> {worst}/21</button>}
           {!me && otherCommand.map((id) => <button key={id} type="button" className="nx-stat nx-pile nx-hover" onClick={(e) => { e.stopPropagation(); g.openZone(p.id, 'command'); }} {...hoverProps(g.cardOf(v.objects[id]!))}>{v.objects[id]!.name}</button>)}
           {!me && <LibraryTop pid={p.id} />}
-          {!me && pool.length > 0 && <span className="pool" title="Mana pool">{pool.map((k) => <span key={k} className={`pip pip-md pip-${k.toLowerCase()}`} title={`${p.manaPool[k]} ${k}`}>{p.manaPool[k]}</span>)}</span>}
+          {!me && pool.length > 0 && <span className="pool" title="Mana pool">{pool.map((k) => <span key={k} className={`pip pip-md pip-${k.toLowerCase()}${p.manaPool[k] > 99 ? ' pip-many' : ''}`} title={`${p.manaPool[k]} ${k}`}>{poolCount(p.manaPool[k])}</span>)}</span>}
           {notes.map((n) => <span key={n.say} className="nx-stat nx-note" data-mark={n.id}>{n.id ? <Explain id={n.id} note={n.note}>{n.say}</Explain> : n.say}</span>)}
           <GraveyardBadges v={v} pid={p.id} />
           {turnLine(p) && <span className="nx-stat nx-quiet nx-turnline" title="This turn so far">{turnLine(p)}</span>}

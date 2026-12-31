@@ -5,6 +5,12 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Repeat this combo
+- **Do a combo once by hand and "Repeat this combo" appears**, with what each round brings. Pick a number, or a stop such as "Until everyone else is at 1 life". It works for combos of several steps that make and spend their own mana or tokens, such as Smaug the Impenetrable with Pestilence.
+- **Anyone who could respond is asked once** and can say no. Then it goes one round at a time.
+- **Combos that fill the table** stop at 200 rounds. Mana, life, damage and counters go up to a million.
+- **Mana you hold** is shown short when it is a lot, such as 2M.
+
 ### Combos that didn't work
 Found by playing the most popular Commander combos through the game.
 - **Approach of the Second Sun** now wins when you cast it the second time. It never did.

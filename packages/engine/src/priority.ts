@@ -146,13 +146,15 @@ export function* priorityRound(g: G): Gen<void> {
     }
     const alive = g.alivePlayers().length;
     let acts: ActionAux[] | null = null;
+    g.combo.mark(g, pid);
+    const repeating = g.combo.run?.player === pid;
     const watched = watchHit(g, pid);
     if (g.loop.known && !s2.stack.length) g.loop.clear();
     // Worldgorger Dragon
     const looping = g.loop.known && !isBot(g, pid) && (acts = legalActions(g, pid)).some((a) => a.kind !== 'pass');
-    if (!looping && !watched && !wantsPriority(g, pid) && !swapMoment(g, pid)) {
+    if (!looping && !repeating && !watched && !wantsPriority(g, pid) && !swapMoment(g, pid)) {
       passes++;
-    } else if (!looping && !watched && autoPassEnabled(g, pid) && !hasRealAction((acts = legalActions(g, pid)))) {
+    } else if (!looping && !repeating && !watched && autoPassEnabled(g, pid) && !hasRealAction((acts = legalActions(g, pid)))) {
       passes++;
     } else {
       acts ??= legalActions(g, pid);

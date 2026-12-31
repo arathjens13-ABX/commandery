@@ -241,3 +241,6 @@ export function cardsStillPlayable(view: GameView, actions: LegalAction[]): stri
   for (const a of actions) if (a.type === 'playLand' || (a.type === 'cast' && a.affordable !== false)) names.add((a.type === 'cast' && a.alt === 'prepared' && view.objects[a.card]?.prepared?.name) || objName(view, a.card));
   return [...names];
 }
+
+const short = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+export const poolCount = (n: number): string => (n < 1000 ? String(n) : short.format(n));

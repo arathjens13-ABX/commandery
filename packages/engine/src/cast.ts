@@ -529,6 +529,13 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
     const sol = planPayment(g, player, slots, srcs);
     if (!sol) return null;
     useTaps = sol.taps.map((t) => ({ src: srcs[t.src], option: t.option, feed: t.feed }));
+    useTaps = g.combo.paid(g, player, useTaps, (taps) => {
+      const all = { ...p.mana };
+      const like = taps.map((t) => srcs.find((s) => !s.unit && !s.inputs && s.obj.id === t.id && s.abIdx === t.ability && !!s.options[t.option]));
+      if (like.some((s) => !s)) return null;
+      taps.forEach((t, i) => { for (const sy of like[i]!.options[t.option]) all[sy]++; });
+      return solveCost(slots, all, [], { life: p.life, allowLife: false }) ? taps.map((t, i) => ({ src: like[i]!, option: t.option })) : null;
+    });
   } else {
     useTaps = [];
     const taken = new Set<number>();
@@ -1566,6 +1573,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
   }
   const group = topStackGroup(s.stack).length;
   if (group > 1) out.push({ kind: 'pass', until: 'groupResolves', action: { id: id(), type: 'pass', label: `Let all ${group} resolve`, until: 'groupResolves', count: group } });
+  out.push(...g.combo.offers(g, player, id, out));
   return out;
 }
 
@@ -1726,6 +1734,7 @@ export function* performSpecial(g: G, player: PlayerId, act: ActionAux): Gen<boo
 }
 function* performSpecialInner(g: G, player: PlayerId, act: ActionAux): Gen<boolean> {
   if (act.effectId !== undefined) return yield* performEffectAbility(g, player, act.effectId, act.abIdx ?? 0);
+  if (act.abIdx === -2) return yield* g.combo.start(g, player, (p) => legalActions(g, p).some((a) => a.kind !== 'pass' && !(a.action.type === 'activate' && a.action.isManaAbility)));
   if (act.abIdx === -1) {
     if (!canRollPlanarDie(g, player)) return false;
     const n = planarDieCost(g);
