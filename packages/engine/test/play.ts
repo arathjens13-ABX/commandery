@@ -76,7 +76,7 @@ export class Play {
     });
     return this;
   }
-  cast(card: string, a: Answers = {}) { return this.take((x) => x.type === 'cast' && !!x.card && this.name(x.card) === card, a); }
+  cast(card: string, a: Answers = {}, label: RegExp = /./) { return this.take((x) => x.type === 'cast' && !!x.card && this.name(x.card) === card && label.test(x.label), a); }
   activate(card: string, label: RegExp = /./, a: Answers = {}) { return this.take((x) => x.type === 'activate' && !!x.card && this.name(x.card) === card && label.test(x.label), a); }
 
   attack(cards: string[], use?: RegExp, a: Answers = {}): this {

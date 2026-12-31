@@ -239,6 +239,22 @@ for (const [name, fn] of Object.entries(SHARES)) {
     return Object.values(fc.g.s.objects).some((b) => !!b.commanderKey && b.owner === fc.controller && b.id !== o.id && fn(fc, o, b));
   });
 }
+// Grindstone, Sphinx's Tutelage, The Tale of Tamiyo
+const others = (fc: FilterCtx, o: GameObject) => definedSet(fc, 'remembered').objs.filter((b) => b.id !== o.id);
+r('SharesColorWithOther Remembered', (fc, c) => { const o = obj(c); return !!o && others(fc, o).some((b) => SHARES.sharesColorWith!(fc, o, b)); });
+r('sharesCardTypeWithOther Remembered', (fc, c) => { const o = obj(c); return !!o && others(fc, o).some((b) => SHARES.sharesCardTypeWith!(fc, o, b)); });
+// Demonic Covenant
+r('sharesAllCardTypesWithOther Remembered', (fc, c) => { const o = obj(c), of = (x: GameObject) => [...charsOf(fc, x).types].sort().join(); return !!o && others(fc, o).some((b) => of(o) === of(b)); });
+// Tovolar, Dire Overlord
+r('CanTransform', (fc, c) => { const o = obj(c); return !!o && !o.faceDown && fc.g.def(o)?.layout === 'transform'; });
+// Dalkovan Outrider, Vigorous Farming
+for (const t of ['Creature', 'Land']) r(`TopLibrary_${t}`, (fc, c) => { const o = obj(c); return !!o && o.zone === 'library' && [...fc.g.s.lists[o.owner].library].reverse().find((id) => charsOf(fc, fc.g.mustObj(id)).types.includes(t.toLowerCase())) === o.id; });
+// Animal Friend
+r('NotDefinedOriginalHost', (_fc, c) => { const o = obj(c); return !!o && _fc.g.nameOf(o) !== 'Animal Friend'; });
+// Squall, Gunblade Duelist
+r('TriggeredAttackers', (fc, c) => { const o = obj(c); return !!o && !!fc.event?.attackers?.includes(o.id); });
+// Shape of the Wiitigo
+r('attackedOrBlockedSinceYourLastUpkeep', (fc, c) => { const o = obj(c), uses = fc.g.s.abilityUses; return !!o && (uses[`fought:${o.id}`] ?? -1) >= (uses[`turnwas:${fc.controller}`] ?? 0); });
 registerFilterPropPrefix('ChosenMode', (_fc, c, arg) => { const o = obj(c); return !!o && o.chosen?.mode === arg; });
 
 // CR 701.54

@@ -33,6 +33,12 @@ registerEffect('PutCounter', {
   handledParams: ['SharedKeywords', 'SharedKeywordsDefined', 'SharedKeywordsZone', 'SharedRestrictions', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'Placer', 'ETB', 'SpellDescription', 'RememberAmount', 'CounterTypePerDefined', 'Monstrosity', 'UpTo', 'MaxFromEffect', 'Choices', 'ChoiceAmount', 'MinChoiceAmount', 'ChoiceTitle', 'DividedAsYouChoose', 'DividedUpTo', 'Bolster', 'Adapt', 'Support', 'EachFromSource', 'CounterTypes', 'AltChoiceForEach', 'SpecifyCounter', 'ChoiceOptional', 'CounterNumPerDefined', 'TriggeredCounterMap', 'CounterMapValues', 'TypeList', 'UniqueType', 'RememberCards', 'RandomType', 'PutOnDefined', 'OnlyNewKind', 'PutOnEachOther', 'EachExistingCounter', 'RemovePhase', 'ForColor', 'Mentoring', 'ChooseDifferent', 'SplitAmount', 'RememberPut'],
   aiKind: 'counters',
   *resolve(ctx, ab) {
+    // Jeweled Amulet, Ice Cauldron
+    if (ab.params.RememberCostMana && ctx.source) {
+      const spent = ctx.item?.manaSpent, by = Object.entries(spent?.byColor ?? {});
+      const noted = by.map(([c, n]) => c.repeat(n ?? 0)).join('');
+      ctx.source.special = { ...ctx.source.special, notedMana: noted + 'C'.repeat(Math.max(0, (spent?.total ?? 0) - noted.length)) };
+    }
     if (ab.params.Mentoring === 'True') ctx.scratch.mentoring = true;
     ctx.scratch.removeAtCleanup = ab.params.RemovePhase === 'Cleanup';
     // Kathril, Aspect Warper

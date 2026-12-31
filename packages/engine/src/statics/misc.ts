@@ -64,6 +64,8 @@ registerStatic('CantBeCast', {
       if (!player) return false;
       if ((sc.g.s.turnInfo.cast[player] ?? []).length < (parseInt(sc.st.params.NumLimitEachTurn, 10) || 0)) return false;
     }
+    // Drannith Magistrate: as if it were cast from where it is
+    if (sc.st.params.ValidCard?.includes('wasCast') && subject.zone !== 'stack') subject = { ...subject, zone: 'stack', controller: (player ?? subject.owner) as never, cast: { ...subject.cast, from: subject.zone } as never };
     return matchSubject(sc, 'ValidCard', subject);
   },
 });

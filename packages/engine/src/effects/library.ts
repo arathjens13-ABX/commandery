@@ -1,3 +1,4 @@
+import { putCountersOn } from './putCounter.js';
 import { resolveDefined } from '../defined.js';
 import { topSlice } from '../util.js';
 import { chars } from '../characteristics.js';
@@ -125,8 +126,8 @@ registerEffect('Poison', {
     const n = num(ctx, ab, 'Num', 1);
     for (const pl of playersOf(ctx, ab, 'You')) {
       if (g.player(pl).status !== 'playing' || n <= 0) continue;
-      g.player(pl).poison += n;
-      g.log(`${g.pn(pl)} gets ${n} poison counter${n === 1 ? '' : 's'}.`);
+      const got = yield* putCountersOn(ctx, { kind: 'player', id: pl }, 'POISON', n);
+      if (got) g.log(`${g.pn(pl)} gets ${got} poison counter${got === 1 ? '' : 's'}.`);
     }
     g.touch();
   },

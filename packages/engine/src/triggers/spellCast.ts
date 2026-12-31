@@ -18,7 +18,8 @@ function spellTargets(tc: TrigCtx, ev: GameEvent): TargetRef[] {
 for (const mode of ['SpellCast', 'SpellCastOrCopy']) {
   registerTrigger(mode, {
     handledParams: ['ValidCard', 'ValidActivatingPlayer', 'ValidControllingPlayer', 'NoResolvingCheck', 'TargetsValid', 'ActivatorThisTurnCast', 'Condition', 'OnlyFirst', 'IsSingleTarget', 'CanTargetOtherCondition', 'ValidSA', 'ValidSAonCard', 'OrderDuplicates', 'Phase', 'ActivatorThisTurnCastEach', 'HasXManaCost', 'SnowSpentForCardsColor'],
-    events: ['SpellCast'],
+    // Magecraft
+    events: mode === 'SpellCastOrCopy' ? ['SpellCast', 'SpellCopied'] : ['SpellCast'],
     matches(tc, ev) {
       const p = tc.trig.params;
       if (!validCard(tc, ev)) return false;
