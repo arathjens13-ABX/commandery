@@ -52,6 +52,10 @@ export interface Game {
   /** Server-driven timeout */
   timeoutDefault(): InputResult;
   isOver(): boolean;
+  /** Long loops are worked out in parts, so that other games can go on */
+  setSlice?(ms: number): void;
+  busy?(): boolean;
+  work?(): void;
   result(): GameResult | null;
   log(viewer: PlayerId | null): LogEntry[];
   inputLog(): RecordedInput[];

@@ -1772,7 +1772,7 @@ function hasLegalTargetsToCast(g: G, player: PlayerId, o: GameObject, opt: CastO
   const ctx = ctxFor(g, { controller: player, source: o, svars: face.svars });
   // March of Otherworldly Light: some X you could pay must have a target
   if (opt.hasX && /\bcmc(LE|EQ)X\b/.test(root.params.ValidTgts ?? '')) {
-    for (let x = maxAffordableX(g, player, opt) + bonus; x >= 0; x--) {
+    for (let x = maxAffordableX(g, player, opt, 30) + bonus; x >= 0; x--) {
       ctx.x = x;
       ctx.xSet = true;
       if (collectNeeds(ctx, root).every((n) => n.legal.length >= n.min)) return true;
@@ -2063,7 +2063,7 @@ function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: num
     }
   }
   if (needsX) {
-    let maxX = opt.hasX || (opt.extra?.hasX ?? false) ? maxAffordableX(g, player, opt) + discount : 99;
+    let maxX = opt.hasX || (opt.extra?.hasX ?? false) ? maxAffordableX(g, player, opt, xLimit(face.svars, ...face.abilities.map((a) => a.raw))) + discount : 99;
     for (const xp of addlXParts) maxX = mostPaid(g, player, moved, { ...parseCosts(''), parts: [xp] }, maxX, ctx);
     const root = face.abilities.find((a) => a.kind === 'SP');
     if (announced && !opt.hasX && !(opt.extra?.hasX ?? false) && !addlXParts.length) maxX = Math.max(0, ...g.battlefieldOf(player).map((o) => chars(g, o).cmc));
@@ -2464,15 +2464,21 @@ export function describeTargets(g: G, ts: TargetRef[]): string {
   return ts.map((t) => (t.kind === 'player' ? g.pn(t.id) : g.obj(t.id) ? g.r(t.id) : '(gone)')).join(', ');
 }
 
-function maxAffordableX(g: G, player: PlayerId, opt: CastOption): number {
-  let lo = 0;
-  for (let x = 0; x <= 30; x++) {
-    const slots = totalCastSlots(g, player, opt, x);
-    if (canAffordSlots(g, player, slots)) lo = x;
-    else break;
-  }
+function maxAffordableX(g: G, player: PlayerId, opt: CastOption, limit: number): number {
+  return highestX((x) => canAffordSlots(g, player, totalCastSlots(g, player, opt, x)), limit);
+}
+
+function highestX(ok: (x: number) => boolean, limit: number): number {
+  let lo = 0, hi = 1;
+  while (hi <= limit && ok(hi)) { lo = hi; hi *= 2; }
+  hi = Math.min(hi, limit + 1);
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (ok(mid)) lo = mid; else hi = mid; }
   return lo;
 }
+
+/** Infinite mana; fewer where every X is a token */
+const MOST_X = 1000, MOST_X_TOKENS = 100;
+const xLimit = (svars: Record<string, string>, ...raw: string[]): number => (/\$ (Token|CopyPermanent|Populate|Amass|Incubate|Manifest|Investigate)\b/.test([...raw, ...Object.values(svars)].join('\n')) ? MOST_X_TOKENS : MOST_X);
 
 /** Highest X the non-mana costs allow. */
 function mostX(g: G, player: PlayerId, obj: GameObject, pc: ParsedCosts, ctx: Ctx, cap: number): number {
@@ -2550,7 +2556,7 @@ function* activateAbilityInner(g: G, player: PlayerId, objId: ObjectId, abIdx: n
   let x = 0;
   if (pc.hasX || ab.params.Announce === 'X') {
     const xMin = Math.max(pc.xMin ?? 0, Number(ab.params.XMin) || 0);
-    const costed = pc.parts.some((p) => p.n === 'X' || /\bcmcEQX\b/.test(p.filter ?? '')) ? mostX(g, player, obj, pc, ctx, 20) : Math.max(xMin, 20);
+    const costed = pc.parts.some((p) => p.n === 'X' || /\bcmcEQX\b/.test(p.filter ?? '')) ? mostX(g, player, obj, pc, ctx, 20) : Math.max(xMin, 20, pc.hasX ? highestX((n) => canAffordSlots(g, player, resolveX(pc.slots, n)), xLimit(c.svars, ab.raw)) : 0);
     const max = capX(g, player, obj, c.svars, ab.params.XMax, costed);
     if (max < xMin) return fail();
     const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${g.nameOf(obj)}`, sourceId: obj.id, min: xMin, max, cancellable: true };

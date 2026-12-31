@@ -5,6 +5,9 @@ export type DecisionReq = (Decision extends infer D ? (D extends unknown ? Omit<
   aux?: unknown;
 };
 
+/** Between two items of the stack: other games may go first */
+export const BREATHE = { kind: 'breathe' } as unknown as DecisionReq;
+
 export type Gen<T = void> = Generator<DecisionReq, T, DecisionResponse>;
 
 export function clone<T>(x: T): T {

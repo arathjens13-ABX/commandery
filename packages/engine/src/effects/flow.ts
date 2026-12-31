@@ -166,7 +166,7 @@ registerEffect('Repeat', {
     const counted = !looping && p.RepeatOptional !== 'True' && p.MaxRepeat !== undefined;
     if (!looping && p.RepeatOptional !== 'True' && !counted) throw new EngineUnsupported('Repeat without a loop condition');
     const max = p.MaxRepeat !== undefined ? evalNum(ctx, p.MaxRepeat) : 1000;
-    for (let i = 0; i < Math.min(max, 200); i++) {
+    for (let i = 0; i < Math.min(max, counted ? 5000 : 1000); i++) {
       yield* runChain(ctx, sub, p.RepeatSubAbility, ctx.targets);
       if (p.RepeatCheckSVar && !compareStr(ctx, evalNum(ctx, p.RepeatCheckSVar), p.RepeatSVarCompare ?? 'GE1')) break;
       if (p.RepeatPresent) {

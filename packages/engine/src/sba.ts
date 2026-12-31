@@ -375,6 +375,18 @@ function playerLeaves(g: G, pid: PlayerId): void {
   if (s.priority === pid) s.priority = null;
 }
 
+/** CR 104.4b */
+export function endInDraw(g: G, reason: string): void {
+  const s = g.s;
+  const alive = g.alivePlayers();
+  for (const p of alive) p.status = 'draw';
+  s.result = { winner: null, placements: [alive.map((p) => p.id), ...s.elimGroups.slice().reverse()], turns: s.turn, reason };
+  s.status = 'finished';
+  s.priority = null;
+  g.log(`Game over: the game is a draw, ${reason}.`, { kind: 'game' });
+  g.touch();
+}
+
 export function checkGameEnd(g: G): void {
   const s = g.s;
   if (s.status === 'finished') return;

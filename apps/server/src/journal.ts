@@ -14,10 +14,10 @@ export interface LiveState {
   randomDecks?: boolean;
 }
 
-export type BusyKind = 'input' | 'bot' | 'view' | 'undo' | 'rebuild';
+export type BusyKind = 'input' | 'bot' | 'work' | 'view' | 'undo' | 'rebuild';
 export interface Busy { kind: BusyKind; input?: unknown }
 
-const digestOf = (game: Game): string | null => { try { return game.digest(); } catch { return null; } };
+const digestOf = (game: Game): string | null => { try { return game.busy?.() ? null : game.digest(); } catch { return null; } };
 
 export class Journal {
   private open = false;
@@ -89,11 +89,11 @@ export interface ResumePlan {
 export function planResume(row: LiveGameRow, saved: LiveInputRow[], now: number, maxAgeMs: number): ResumePlan {
   const busy = row.busy ? (JSON.parse(row.busy) as Busy) : null;
   const strikes = row.strikes + (busy ? 1 : 0);
-  const plan: ResumePlan = { inputs: saved, strikes, tookBack: !!busy && (busy.kind === 'input' || busy.kind === 'bot' || busy.kind === 'view'), kept: saved.length };
+  const plan: ResumePlan = { inputs: saved, strikes, tookBack: !!busy && (busy.kind === 'input' || busy.kind === 'bot' || busy.kind === 'work' || busy.kind === 'view'), kept: saved.length };
   if (busy?.kind === 'input' && busy.input) plan.crashed = busy.input as RecordedInput;
   if (strikes >= MAX_STRIKES) return { ...plan, end: STOPPED_TWICE };
   if (row.resumes >= MAX_RESUMES || now - row.updated_at > maxAgeMs) return { ...plan, end: RESTARTED };
-  if (busy?.kind === 'view') {
+  if (busy?.kind === 'view' || busy?.kind === 'work') {
     let at = saved.length - 1;
     while (at >= 0 && (JSON.parse(saved[at]!.input) as RecordedInput).type === 'setStops') at--;
     if (at >= 0) {

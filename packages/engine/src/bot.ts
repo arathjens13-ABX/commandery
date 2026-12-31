@@ -16,9 +16,11 @@ import type { TargetAux } from './targeting.js';
 import { pickOption } from './botPicks.js';
 import { type Politics, newPolitics, observe, foes, friendly, hash01, targetPreference, whoseTarget } from './botPolitics.js';
 
-interface Memory { tried: Set<string>; lastAction?: string; lastKey?: string; pol: Politics; yes?: { turn: number; counts: Map<string, number> } }
+interface Memory { tried: Set<string>; lastAction?: string; lastKey?: string; pol: Politics; used?: { turn: number; counts: Map<string, number> }; yes?: { turn: number; counts: Map<string, number> } }
 /** Chain of Smog */
 const MAX_SAME_YES = 20;
+/** Kiki-Jiki, Restoration Angel */
+const MAX_SAME_ACTION = 25;
 /** One memory per bot */
 const MEM = new WeakMap<object, Map<PlayerId, Memory>>();
 function mem(game: object, player: PlayerId): Memory {
@@ -57,6 +59,7 @@ export function botRespond(game: Game, player: PlayerId, level: BotLevel = 'norm
   let resp: DecisionResponse;
   try {
     resp = decide(game, game.g, d, aux, d.player, level);
+    for (let i = 0; overused(game.g, mem(game, d.player), d, resp); i++) resp = i < 10 ? decide(game, game.g, d, aux, d.player, level) : defaultResponse(d, aux);
   } catch {
     resp = defaultResponse(d, aux);
   }
@@ -69,6 +72,18 @@ export function botRespond(game: Game, player: PlayerId, level: BotLevel = 'norm
   const m = mem(game, d.player);
   if (resp.kind === 'cancel' && m.lastKey) m.tried.add(m.lastKey);
   return resp;
+}
+
+/** The same card used over and over this turn */
+function overused(g: G, m: Memory, d: Decision, r: DecisionResponse): boolean {
+  const a = d.kind === 'priority' && r.kind === 'action' ? d.actions.find((x) => x.id === r.actionId) : undefined;
+  if (!a || (a.type !== 'activate' && a.type !== 'cast' && a.type !== 'special')) return false;
+  const o = g.s.objects[a.card];
+  const key = `${a.type}:${o ? o.token?.script ?? o.cardId : a.card}:${a.type === 'activate' ? a.ability : ''}`;
+  if (m.used?.turn !== g.s.turn) m.used = { turn: g.s.turn, counts: new Map() };
+  const n = (m.used.counts.get(key) ?? 0) + 1;
+  m.used.counts.set(key, n);
+  return n > MAX_SAME_ACTION;
 }
 
 function cmcOfObj(g: G, id: ObjectId): number { const o = g.s.objects[id]; return o ? chars(g, o).cmc : 0; }

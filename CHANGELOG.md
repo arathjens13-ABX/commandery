@@ -5,6 +5,15 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Endless loops
+- **A loop nobody can stop is now a draw**, as the rules say: Worldgorger Dragon with Animate Dead, three Oblivion Rings, Polyraptor with Marauding Raptor. They used to run on and on and hold up every other game on the server.
+- **If someone could still stop it**, they are told first: "This keeps repeating. If nobody stops it, the game is a draw." Players with only lands get that chance too, so Worldgorger Dragon can still make its mana.
+- **Loops that do end** (Sanguine Bond with Exquisite Blood) are played to the end, also against a million life.
+- **Long loops no longer hold up other games.** They are worked out in short parts.
+- **X can go up to 1,000** when you have the mana (100 for cards that make tokens). Spells used to stop at 30 and abilities at 20.
+- **"Repeat this process"** no longer stops at 200, so Torment of Hailfire does all of a big X.
+- **Bots** stop using the same card after 25 times in one turn.
+
 ### Costs match what the button says
 - **Commanders that make themselves cheaper** (Ghalta, Primal Hunger, Emrakul, the Promised End, Karador, The Pride of Hull Clade and others) now cost what the button says when cast from the command zone. The payment used to ask the full price.
 - **Torgaar, Gorex, Dargo, Rottenmouth Viper, Hierophant Bio-Titan, Awaken the Blood Avatar and Bite Down on Crime** get cheaper for what you give up. They used to take it and still charge the full price. They can also be cast when only the discount makes them affordable, and you can't choose more than you have.
