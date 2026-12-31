@@ -2320,7 +2320,9 @@ function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: num
   }
   // 601.2f total cost
   const slots = struck.reduce(strikeOne, totalCastSlots(g, player, opt, x, kickerSlots, Object.values(item.targets).flat().map((t) => t.id), mc, item));
-  const ownX = workedOutX ? evalNum({ ...ctx, targets: Object.values(item.targets).flat() }, 'X') : 0;
+  // Tyvar the Bellicose, Volatile Chimera
+  const costsX = workedOutX && !faceDownCast && !!addedCostParts(g, player, moved, face, undefined, opt.alt)?.parts.some((p) => p.n === 'X');
+  const ownX = costsX ? evalNum({ ...ctx, targets: Object.values(item.targets).flat() }, 'X') : undefined;
   // 601.2h pay
   if (wasCommander && sigKey) g.player(player).signatures![sigKey]!.casts++;
   if (wasCommander && cmdKey) g.player(player).cmdrCasts[cmdKey] = (g.player(player).cmdrCasts[cmdKey] ?? 0) + 1;
@@ -2333,7 +2335,7 @@ function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: num
   const addl = faceDownCast ? null : addedCostParts(g, player, moved, face, Object.values(item.targets).flat().map((t) => t.id), opt.alt);
   if (addl) {
     if (addl.unsupported.length) return fail();
-    const own = workedOutX ? { ...addl, parts: addl.parts.map((p) => (p.n === 'X' ? { ...p, n: String(ownX) } : p)) } : addl;
+    const own = ownX === undefined ? addl : { ...addl, parts: addl.parts.map((p) => (p.n === 'X' ? { ...p, n: String(ownX) } : p)) };
     const ok = yield* payParts(g, player, moved, own, x, ctx, scratch, true);
     if (!ok) return fail();
   }

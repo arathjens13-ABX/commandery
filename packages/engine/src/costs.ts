@@ -185,6 +185,8 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
     }
     case 'tapXType': case 'untapXType': {
       const wantTapped = part.t === 'untapXType';
+      // Fishing Pole
+      if (f === 'OriginalHost') return g.battlefieldOf(ctrl).filter((o) => o.tapped === wantTapped && o.attachedTo === source?.id && g.nameOf(o) === part.desc);
       const base = g.battlefieldOf(ctrl).filter((o) => o.tapped === wantTapped && matchesFilter(fc, f.replace(/\bUntapped\b/g, 'Card'), o));
       return base.filter((o) => !(part.t === 'tapXType' && isSummoningSick(g, o) && chars(g, o).types.includes('creature') && false));
     }

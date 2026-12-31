@@ -399,11 +399,11 @@ registerEffect('ChooseNumber', {
 });
 
 registerEffect('GenericChoice', {
-  handledParams: ['Guess', 'Choices', 'ChoicePrompt', 'AtRandom', 'SetChosenMode', 'TempRemember', 'ShowChoice', 'FallbackAbility', 'ShowCurrentCard', 'Secretly'],
+  handledParams: ['Pawprint', 'Guess', 'Choices', 'ChoicePrompt', 'AtRandom', 'SetChosenMode', 'TempRemember', 'ShowChoice', 'FallbackAbility', 'ShowCurrentCard', 'Secretly'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
-    if (p.NumRandomChoices || p.Pawprint) throw new EngineUnsupported('GenericChoice variant');
+    if (p.NumRandomChoices) throw new EngineUnsupported('GenericChoice variant');
     const names = (p.Choices ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     const abs = names.map((n) => ({ name: n, ab: svarAbility(ctx.svars, n) }));
     // Crystal Spray, Nature's Blessing
