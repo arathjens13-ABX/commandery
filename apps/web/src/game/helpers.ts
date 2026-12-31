@@ -19,6 +19,24 @@ export function specsSatisfied(specs: TargetSpec[], sel: Record<string, TargetRe
   });
 }
 
+/** CR 700.2d: Unite the Coalition */
+export function pickTarget(specs: TargetSpec[], sel: Record<string, TargetRef[]>, ref: TargetRef, specId?: string): Record<string, TargetRef[]> {
+  const has = (s: TargetSpec) => hasRef(sel[s.id] ?? [], ref);
+  const drop = (s: TargetSpec) => ({ ...sel, [s.id]: (sel[s.id] ?? []).filter((r) => !sameRef(r, ref)) });
+  const put = (s: TargetSpec) => ({ ...sel, [s.id]: toggleRef(sel[s.id] ?? [], ref, s.max) });
+  const room = (s: TargetSpec) => hasRef(s.legal, ref) && (s.max === 1 || (sel[s.id]?.length ?? 0) < s.max);
+  const own = specs.find((s) => s.id === specId);
+  if (own) return has(own) ? drop(own) : room(own) ? put(own) : sel;
+  const held = specs.filter(has);
+  if (held.length) {
+    const wants = specs.find((s) => !has(s) && hasRef(s.legal, ref) && (sel[s.id]?.length ?? 0) < s.min);
+    return wants ? put(wants) : drop(held[held.length - 1]!);
+  }
+  const cur = activeSpec(specs, sel);
+  const next = (cur ? [cur, ...specs.filter((s) => s !== cur)] : specs).find(room);
+  return next ? put(next) : sel;
+}
+
 export function activeSpec(specs: TargetSpec[], sel: Record<string, TargetRef[]>): TargetSpec | undefined {
   return specs.find((s) => (sel[s.id]?.length ?? 0) < s.max && (sel[s.id]?.length ?? 0) < s.min) ?? specs.find((s) => (sel[s.id]?.length ?? 0) < s.max);
 }
