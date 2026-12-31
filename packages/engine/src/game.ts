@@ -12,6 +12,7 @@ import { buildView, visibleLog } from './view.js';
 import { legalActions, type ActionAux } from './cast.js';
 import { checkManualPermission, execManual } from './manual.js';
 import { checkpoint } from './priority.js';
+import { during } from './why.js';
 import { stateDigest } from './digest.js';
 import { checkManualShape, checkResponseShape, checkStopsShape } from './shape.js';
 import './index-registrations.js';
@@ -194,7 +195,7 @@ export class GameImpl implements Game {
     const atPriority = p.decision.kind === 'priority';
     const g = this.g;
     const run = function* (): Gen<void> {
-      yield* execManual(g, player, op, perm.consent);
+      yield* during(g, { stage: 'table', name: '' }, execManual(g, player, op, perm.consent));
       if (atPriority && !g.finished()) yield* checkpoint(g);
     };
     this.sub = run();

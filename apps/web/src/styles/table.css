@@ -436,3 +436,13 @@ button.mcell:hover { filter: brightness(1.15); outline: 1px solid var(--accent);
 .mpick-compact .mtile { padding: 3px 2px 2px; }
 .mpick-compact .mbar { height: 8px; }
 .mpick-note .storage-tag { display: inline-block; border-radius: 8px; line-height: 1.35; padding: 3px 8px; }
+
+/* What a choice is for */
+.why-row { display: flex; gap: 10px; align-items: flex-start; border-left: 3px solid var(--accent); padding: 1px 0 1px 10px; }
+.why-say { min-width: 0; flex: 1; }
+.why-line { margin: 0; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.why-name { font: inherit; font-weight: 700; text-align: left; }
+.why-text { margin-top: 3px; font-size: 14px; line-height: 1.4; max-height: 5.7em; overflow-y: auto; white-space: pre-line; scrollbar-width: thin; }
+.modal .why-row { margin-bottom: 12px; }
+.modal .why-text { max-height: 7.2em; }
+.decision-peek .why-text { font-size: 13px; max-height: 2.8em; }

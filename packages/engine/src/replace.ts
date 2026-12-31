@@ -3,7 +3,9 @@ import type { ScriptAbility } from '@commandery/shared';
 import type { GameEvent, GameObject } from './state.js';
 import type { Gen } from './util.js';
 import { chars } from './characteristics.js';
-import { getReplacement } from './registry.js';
+import { getReplacement, type ReplacementCtx } from './registry.js';
+import { cleanText } from './sanitize.js';
+import { during, type AskFrame } from './why.js';
 import { svarAbility } from './abilities.js';
 import { removeEffects } from './effectsUtil.js';
 import { ctxFor, runChain } from './resolve.js';
@@ -67,7 +69,7 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
           const rc = { g, source: o, controller: o.controller, repl: r, svars: c.svars, ...(o.remembered.length ? { remembered: o.remembered } : {}) };
           try { if (!conditionOk(ctxForSource(g, o, c.svars), r.params) || !h.applies(rc, ev)) continue; } catch (e) { if (e instanceof UnsupportedValue || e instanceof UnsupportedDefined) continue; throw e; }
           used.add(key);
-          const res = yield* h.apply(rc, ev);
+          const res = yield* during(g, frameOf(g, rc, ev), h.apply(rc, ev));
           if (res.prevented) return { ev: res.ev, prevented: true };
           ev = res.ev;
           applied = true;
@@ -89,7 +91,7 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
         const rc = { g, source: src, controller: e.controller, repl: e.repl.line, svars: e.repl.svars, remembered: e.repl.remembered, effect: e.repl };
         if (!h.applies(rc, ev)) continue;
         used.add(key);
-        const res = yield* h.apply(rc, ev);
+        const res = yield* during(g, frameOf(g, rc, ev), h.apply(rc, ev));
         if (e.repl.left === 0 || exilesItself(e.repl.svars, e.repl.line.params.ReplaceWith)) removeEffects(g, (x) => x.id === e.id);
         if (res.prevented) return { ev: res.ev, prevented: true };
         ev = res.ev;
@@ -123,6 +125,14 @@ export function* applyReplacements(g: G, ev0: GameEvent): Gen<ReplOutcome> {
     if (!applied) break;
   }
   return { ev, prevented: false };
+}
+
+function frameOf(g: G, rc: ReplacementCtx, ev: GameEvent): AskFrame {
+  const o = rc.source;
+  let name = '';
+  try { name = g.nameOf(o); } catch {}
+  const enters = ev.type === 'Moved' && ev.to === 'battlefield' && ev.card === o.id;
+  return { stage: enters ? 'entering' : 'replacing', id: o.id, name, by: rc.controller, text: cleanText(rc.repl.params.Description, { name }) };
 }
 
 function firstObject(g: G): GameObject | undefined {

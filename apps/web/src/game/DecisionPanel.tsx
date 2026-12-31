@@ -17,6 +17,7 @@ import { arrangeResponse, initArrange, mustPlaceAll, moveCard, shiftCard, valida
 import { blocksAreIn } from './combatBeat';
 import { distributeResponse, initDistribute, refKey, sameAmounts, setAmount, type Amounts, type DistributeDecision } from './distribute';
 import { useGame } from './ctx';
+import { WhyRow } from './WhyRow';
 import { CardsByType } from './DeckStats';
 import { ManaPicker } from './ManaPicker';
 import { handChoice } from './handPick';
@@ -124,7 +125,7 @@ function CombatCostRow({ cost }: { cost: CombatCost }) {
   );
 }
 
-function Shell({ title, hint, children, kind, peek = true }: { title: string; hint?: string; children?: React.ReactNode; kind: string; peek?: boolean }) {
+function Shell({ title, hint, children, kind, peek = true, windowed }: { title: string; hint?: string; children?: React.ReactNode; kind: string; peek?: boolean; windowed?: boolean }) {
   const g = useGame();
   const compactDefault = g.phone && !g.landscape && peek;
   const did = g.view.pending?.mine ? g.view.pending.decision.id : null;
@@ -134,7 +135,8 @@ function Shell({ title, hint, children, kind, peek = true }: { title: string; hi
   const cost = g.view.pending?.mine ? g.view.pending.decision.combatCost : undefined;
   const payFor = cost?.creatures.filter((c) => c.state === 'now') ?? [];
   const srcId = payFor.length === 1 ? payFor[0]!.id : g.view.pending?.mine && !SRC_SKIP.has(kind) ? g.view.pending.decision.sourceId : undefined;
-  const srcObj = srcId ? g.view.objects[srcId] : undefined;
+  const why = g.view.pending?.mine ? g.view.pending.decision.why : undefined;
+  const srcObj = (payFor.length !== 1 && why?.card) || (srcId ? g.view.objects[srcId] : undefined);
   const srcCard = srcObj ? g.cardOf(srcObj) : null;
   return (
     <div className={cx('decision', `decision-${kind}`, !open && !compactDefault && 'decision-collapsed', peeking && 'decision-peek')} role="region" aria-label="Decision">
@@ -155,6 +157,7 @@ function Shell({ title, hint, children, kind, peek = true }: { title: string; hi
       {open && hint && <div className="muted small decision-hint"><GameText text={hint} /></div>}
       <div className="decision-body" hidden={!open && !compactDefault}>
         {cost && kind !== 'payfor' && <CombatCostRow cost={cost} />}
+        {!windowed && <WhyRow title={title} />}
         {children}
       </div>
     </div>
@@ -171,6 +174,7 @@ export function DecisionPanel({ view, ix, respond, openHand }: { view: GameView;
     return (
       <div className="decision decision-wait">
         <span className="spinner" /> <span>{p.mine ? 'Working...' : <GameText text={readablePrompt(p.prompt)} />}</span>
+        {!p.mine && view.resolving && <span>for <b>{view.resolving.name}</b></span>}
         {!p.mine && !p.prompt.includes(playerName(view, p.player)) && <span className="muted small">&nbsp;({playerName(view, p.player)})</span>}
       </div>
     );
@@ -751,7 +755,7 @@ function CardsPanel({ d, title, ix, respond, openHand }: { d: DecisionOf<'choose
   }
   return (
     <>
-      <Shell kind="cards" peek={!hidden} title={ttl} hint={hidden ? 'Your picks are kept while you look around.' : 'Choose cards in the window.'}>
+      <Shell kind="cards" peek={!hidden} windowed={!hidden} title={ttl} hint={hidden ? 'Your picks are kept while you look around.' : 'Choose cards in the window.'}>
         <Keys ownModal={!hidden} onPrimary={confirm} onCancel={cancel} />
         {hidden ? (
           actions
@@ -766,6 +770,7 @@ function CardsPanel({ d, title, ix, respond, openHand }: { d: DecisionOf<'choose
       </Shell>
       {!hidden && (
         <Modal title={`${ttl} - choose ${need}`} footer={<div className="row gap wrap">{actions}<TableToggle hidden={false} set={setHidden} /></div>} wide>
+          <WhyRow title={ttl} picture />
           {rule}
           <CardPicker ids={d.from} onPick={(id) => ix.onObjectClick(id)} />
         </Modal>
@@ -916,11 +921,12 @@ function ArrangePanel({ d, title, respond }: { d: ArrangeDecision; title: string
   );
   return (
     <>
-      <Shell kind="arrange" peek={!hidden} title={title || 'Arrange cards'} hint="Drag cards between piles, or click a card to move it to the next pile.">
+      <Shell kind="arrange" peek={!hidden} windowed={!hidden} title={title || 'Arrange cards'} hint="Drag cards between piles, or click a card to move it to the next pile.">
         <Keys ownModal={!hidden} onPrimary={confirm} />
         {footer}
       </Shell>
       {!hidden && <Modal title={<GameText text={title || 'Arrange cards'} />} footer={footer} wide>
+        <WhyRow title={title} picture />
         <div className="piles">
           {!mustPlaceAll(d) && col(null, 'Unassigned', st.pool, false)}
           {d.piles.map((p) => col(p.id, p.label, st.piles[p.id] ?? [], p.ordered, p.id === 'order' ? '' : `${p.min === p.max ? p.min : `${p.min}-${p.max}`}${p.ordered ? ', first = top' : ''}`))}
