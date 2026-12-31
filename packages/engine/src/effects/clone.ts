@@ -96,6 +96,7 @@ registerEffect('Clone', {
       }
     }
     const name = g.nameOf(from);
+    const was = !p.CloneTarget || live.id === ctx.source?.id ? ctx.sourceName : g.nameOf(live);
     if (p.Duration && p.Duration !== 'Permanent') {
       addEffect(g, { controller: ctx.controller, source: ctx.source?.id, ...cloneLasts(p.Duration), objs: [live.id], mods: { copyFace: face }, untilPlayer: ctx.controller });
     } else {
@@ -104,7 +105,7 @@ registerEffect('Clone', {
     }
     // "may enter tapped as a copy" (Vesuva)
     if (p.IntoPlayTapped === 'True') { live.tapped = true; const rx = ctx.scratch.replacedEvent as Record<string, unknown> | undefined; if (rx) rx.tapped = true; }
-    g.log(`${ctx.sourceName} ${live.zone === 'battlefield' ? 'becomes' : 'enters as'} a copy of ${name}.`);
+    g.log(`${was} ${live.zone === 'battlefield' ? 'becomes' : 'enters as'} a copy of ${name}.`);
     }
   },
 });

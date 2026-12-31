@@ -101,3 +101,20 @@ it('Realmbreaker is described in proper words', () => {
   p.activate('Realmbreaker, the Invasion Tree', /./, { targets: ['opp'], cards: ['Forest'] });
   expect(p.log().join('\n')).not.toMatch(/you puts|you's/);
 });
+
+it('cards that count colors are paid with as many colors as possible', () => {
+  const lib = { library };
+  const oracle = new Play({ hand: ['Etched Oracle'], ...lib }).cast('Etched Oracle');
+  expect(oracle.find('Etched Oracle').counters.P1P1).toBe(4);
+  const prism = new Play({ hand: ['Pentad Prism'], ...lib }).cast('Pentad Prism');
+  expect(prism.find('Pentad Prism').counters.CHARGE).toBe(2);
+  const omens = new Play({ hand: ['Painful Truths'], ...lib }).cast('Painful Truths');
+  expect([omens.zone('hand').length, omens.life(omens.me)]).toEqual([3, 37]);
+  const plain = new Play({ hand: ['Mind Stone'], ...lib }).cast('Mind Stone');
+  expect(plain.find('Mind Stone').cast?.colorsSpent).toEqual([]);
+});
+it('Masterful Replication names the artifact that changed', () => {
+  const p = new Play({ mine: ['Sol Ring', 'Memnite'], hand: ['Masterful Replication'], library });
+  p.cast('Masterful Replication', { option: /becomes a copy/i, targets: ['Sol Ring'] });
+  expect(p.log().some((l) => /Memnite becomes a copy of Sol Ring/.test(l))).toBe(true);
+});

@@ -26,6 +26,7 @@ Found by playing the most popular Commander combos through the game.
 - **Moving counters** counts as putting them, so doublers apply, and you type how many.
 - **Primal Amulet** transforms, and **Estrid's Invocation** comes back after its exile.
 - **Tombstone Stairwell, Faerie Artisans and Tetravus** keep track of the tokens they made.
+- **Automatic payment** uses as many colors as it can for cards that count them, such as Pentad Prism, Engineered Explosives, Prismatic Ending and Bring to Light. Etched Oracle could die at once.
 - **Costs in questions** are written in words: "remove X +1/+1 counters" instead of "SubCounter<X/P1P1>".
 - **The game log** says "from graveyard" or "without paying its mana cost" instead of "(mayplay)" and "(free)".
 
