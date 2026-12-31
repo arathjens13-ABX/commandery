@@ -86,7 +86,9 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
     const targets = ownTargets ?? ctx.targets;
     switch (d) {
       case 'Self': case 'Parent': case 'CorrectedSelf': {
-        const o = ctx.source ?? (ctx.sourceLki?.obj);
+        let o = ctx.source ?? (ctx.sourceLki?.obj);
+        // Estrid's Invocation
+        if (o && d === 'CorrectedSelf') for (let e; (e = g.s.turnInfo.entered.find((x) => x.oldId === o!.id)) && g.obj(e.id);) o = g.obj(e.id)!;
         if (o) out.objects.push(o);
         break;
       }
