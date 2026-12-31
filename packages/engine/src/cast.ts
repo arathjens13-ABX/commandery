@@ -2607,6 +2607,8 @@ export function powerUpSlots(g: G, o: GameObject, ab: ScriptAbility, slots: Cost
   if (!printed && g.face(o).statics.some((st) => st.params.ManaConversion === 'AnyType->AnyColor' && (st.params.GainsAbilitiesOf || st.params.GainsAbilitiesOfDefined))) {
     slots = slots.map((x): CostSlot => (x.t === 'color' ? { t: 'generic', n: 1 } : x));
   }
+  // Grell Philosopher
+  if (ab.params.ManaConversion === 'Blue->AnyColor') slots = slots.map((x): CostSlot => (x.t === 'color' && x.c !== 'U' ? { t: 'hybrid', opts: [x.c, 'U'] } : x));
   // Throne of Eldraine
   const only = ab.params.ManaRestriction === 'ChosenColor' ? o.chosen.color : undefined;
   if (only) slots = slots.flatMap((x): CostSlot[] => (x.t === 'generic' ? Array.from({ length: x.n }, (): CostSlot => ({ t: 'color', c: only })) : [x]));

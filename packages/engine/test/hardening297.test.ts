@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Play } from './play.js';
 import { queryStatic } from '../src/statics.js';
 import { planeswalk } from '../src/variant.js';
+import { chars } from '../src/characteristics.js';
+import { powerUpSlots } from '../src/cast.js';
 
 const down = (p: Play) => Object.values(p.game.g.s.objects).filter((o) => o.zone === 'battlefield' && o.faceDown);
 
@@ -56,5 +58,16 @@ describe('precon cards, third pass', () => {
     while (!r.done) r = walk.next({ kind: 'options', ids: ['no'] });
     expect(g.s.objects[g.s.variant.plane!].cardId).toBe(planes[1]);
     expect(g.s.variant.deck.at(-1)).toBe(planes[0]);
+  });
+});
+
+describe('Grell Philosopher', () => {
+  it('lets blue mana pay another colour for a borrowed ability', () => {
+    const p = new Play({ hand: ['Grell Philosopher'], theirs: ['Darksteel Ingot', 'Dragon Blood'] });
+    p.cast('Grell Philosopher', { targets: ['Dragon Blood'] });
+    const o = p.game.g.s.objects[p.find('Grell Philosopher').id];
+    const got = chars(p.game.g, o).abilities.find((x) => x.params.ManaConversion === 'Blue->AnyColor')!;
+    expect(got).toBeTruthy();
+    expect(powerUpSlots(p.game.g, o, got, [{ t: 'color', c: 'R' }])).toEqual([{ t: 'hybrid', opts: ['R', 'U'] }]);
   });
 });

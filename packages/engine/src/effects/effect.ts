@@ -15,6 +15,8 @@ import { EngineUnsupported } from '../resolve.js';
 import { resolveDefined } from '../defined.js';
 import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 
+// Quicksilver Elemental, Grell Philosopher
+export const GAIN_PARAMS = ['Mode', 'Affected', 'AffectedDefined', 'GainsAbilitiesOfDefined', 'ManaConversion', 'Description', 'EffectZone'];
 export const EFFECT_STATIC_PARAMS = ['RemoveLandTypes', 'Mode', 'Affected', 'AffectedDefined', 'AddPower', 'AddToughness', 'SetPower', 'SetToughness', 'AddKeyword', 'RemoveKeyword', 'RemoveAllAbilities', 'Description', 'EffectZone', 'AdjustLandPlays', 'AffectedZone', 'AddHiddenKeyword', 'SetMaxHandSize', 'RaiseMaxHandSize', 'AddType', 'RemoveCardTypes', 'Goad', 'AddTrigger', 'AddAbility', 'AddStaticAbility', 'AddSVar', 'GainControl', 'ControlVote', 'RemoveCreatureTypes', 'SetColor'];
 
 export const EFFECT_ABILITY_APIS = ['Mana', 'PreventDamage', 'ChangeZone', 'DealDamage', 'GainLife'];
@@ -192,7 +194,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           continue;
         }
         // Quicksilver Elemental, Grell Philosopher
-        if (sp.GainsAbilitiesOfDefined === 'RememberedLKI' && (p.RememberLKI ?? p.RememberObjects) && Object.keys(sp).every((k) => ['Mode', 'Affected', 'AffectedDefined', 'GainsAbilitiesOfDefined', 'ManaConversion', 'Description', 'EffectZone'].includes(k))) {
+        if (sp.GainsAbilitiesOfDefined === 'RememberedLKI' && (p.RememberLKI ?? p.RememberObjects) && Object.keys(sp).every((k) => GAIN_PARAMS.includes(k))) {
           const abilities: ScriptAbility[] = [];
           const svars: Record<string, string> = {};
           for (const ref of resolveDefined(ctx, (p.RememberLKI ?? p.RememberObjects)!).objects) {
@@ -206,7 +208,9 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
             : sp.Affected === 'Card.IsImprinted' ? (p.ImprintCards ?? '').split(',').flatMap((n) => resolveDefined(ctx, n.trim()).objects.map((o) => o.id)) : null;
           if (!objs) throw new EngineUnsupported('Effect static param GainsAbilitiesOfDefined');
           if (objs.length && abilities.length) {
-            addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs, mods: { gainedAbilities: { abilities, svars } }, untilPlayer: ctx.controller });
+            // Grell Philosopher
+            const got = sp.ManaConversion === 'Blue->AnyColor' ? abilities.map((a) => ({ ...a, params: { ...a.params, ManaConversion: sp.ManaConversion! } })) : abilities;
+            addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs, mods: { gainedAbilities: { abilities: got, svars } }, untilPlayer: ctx.controller });
             g.log(`${objs.map((id) => g.r(g.obj(id)!)).join(', ')} ${objs.length > 1 ? 'gain' : 'gains'} those abilities.`);
           }
           continue;
