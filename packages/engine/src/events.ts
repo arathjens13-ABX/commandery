@@ -13,6 +13,8 @@ import { extraTriggerSources, staticAmount } from './statics.js';
 
 const otherZoneCache = new Map<string, boolean>();
 function usesOtherZones(g: G, o: GameObject): boolean {
+  // The Tenth Doctor
+  if (o.zone === 'exile' && (o.counters.TIME ?? 0) > 0) return true;
   if (!o.cardId) return false;
   let r = otherZoneCache.get(o.cardId);
   if (r === undefined) {

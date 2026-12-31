@@ -36,6 +36,7 @@ export function ctxFor(g: G, opts: { controller: PlayerId; source?: GameObject; 
 
 export function describe(ctx: Ctx, ab: ScriptAbility): string {
   const d = ab.params.StackDescription && ab.params.StackDescription !== 'SpellDescription' && ab.params.StackDescription !== 'None'
+    && !(ab.params.SpellDescription && ab.params.StackDescription.includes('{p:You}'))
     ? ab.params.StackDescription : ab.params.SpellDescription ?? ab.params.TriggerDescription ?? '';
   return cleanText(d, { name: ctx.sourceName, base: ab.params.SpellDescription });
 }
@@ -249,7 +250,7 @@ function* offerAnyAmount(ctx: Ctx, cost: string, color: ReturnType<typeof xColor
 
 function plainCost(cost: string, willing: boolean, name: string): string {
   const parts = cost.match(/[A-Za-z]+<[^>]*>|[^\s<]+/g) ?? [];
-  if (!parts.some((t) => /^(Sac|Discard)</.test(t)) || !parts.every((t) => !t.includes('<') || /^(Sac|Discard|PayLife)</.test(t))) return `${willing ? 'you may pay' : 'pay'} ${cost.replace(/ /g, '')}`;
+  if (!parts.some((t) => t.includes('<')) || parts.some((t) => t.includes('<') && costWords(t, name).includes('<'))) return `${willing ? 'you may pay' : 'pay'} ${cost.replace(/ /g, '')}`;
   const mana = parts.filter((t) => !t.includes('<')).join('');
   const acts = [...(mana ? [`pay ${mana}`] : []), ...parts.filter((t) => t.includes('<')).map((t) => costWords(t, name).replace(/^./, (c) => c.toLowerCase()))];
   return `${willing ? 'you may ' : ''}${acts.join(' and ')}`;
@@ -305,7 +306,7 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
     if (!most) return false;
     const resp = yield {
       kind: 'chooseOption', purpose: 'optional', player: payer, sourceId: ctx.source?.id,
-      prompt: `${ctx.sourceName}: ${cs.replace(/ /g, '')}. How much is X?`, options: Array.from({ length: most + 1 }, (_, i) => ({ id: String(most - i), label: most - i ? `X = ${most - i}` : "Don't pay" })), min: 1, max: 1, cancellable: false,
+      prompt: `${ctx.sourceName}: you may ${plainCost(cs, false, ctx.sourceName)}. How much is X?`, options: Array.from({ length: most + 1 }, (_, i) => ({ id: String(most - i), label: most - i ? `X = ${most - i}` : "Don't pay" })), min: 1, max: 1, cancellable: false,
     };
     x = resp.kind === 'options' ? Math.max(0, Math.min(most, Number(resp.ids[0]) || 0)) : 0;
     if (!x) return false;

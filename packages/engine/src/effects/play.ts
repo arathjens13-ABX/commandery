@@ -175,13 +175,16 @@ export function* castSpecial(g: Ctx['g'], who: PlayerId, card: GameObject, o: { 
   try { return yield* castSpell(g, who, card.id, 0); } finally { clear(); }
 }
 
+// CR 702.62b
+const isSuspended = (g: Ctx['g'], o: GameObject) => o.zone === 'exile' && (o.counters.TIME ?? 0) > 0 && (!!o.suspended || chars(g, o).keywords.some((k) => /^Suspend\b/.test(k)));
+
 // CR 702.62
 registerEffect('SuspendTick', {
   handledParams: [],
   *resolve(ctx) {
     const g = ctx.g;
     const card = ctx.source ? g.obj(ctx.source.id) : undefined;
-    if (!card || card.zone !== 'exile' || !card.suspended) return;
+    if (!card || !isSuspended(g, card)) return;
     const n = card.counters.TIME ?? 0;
     if (n <= 0) return;
     removeCounters(g, { kind: 'object', id: card.id }, 'TIME', 1);
@@ -232,13 +235,13 @@ registerEffect('TimeTravel', {
     const times = Math.max(1, num(ctx, ab, 'Amount', 1));
     for (let k = 0; k < times; k++) {
       const cands = [
-        ...g.inZone('exile', me).filter((o) => o.suspended && (o.counters.TIME ?? 0) > 0 && o.owner === me),
+        ...g.inZone('exile', me).filter((o) => o.owner === me && isSuspended(g, o)),
         ...g.battlefieldOf(me).filter((o) => (o.counters.TIME ?? 0) > 0),
       ];
       for (const o of cands) {
         const cur = g.obj(o.id);
         if (!cur) continue;
-        const n = cur.counters.TIME ?? 0;
+        const n = cur.counters.TIME ?? 0, waits = isSuspended(g, cur);
         const resp = yield {
           kind: 'chooseOption', purpose: 'other', player: me, sourceId: cur.id, prompt: `Time travel: ${g.nameOf(cur)} has ${n} time counter${n === 1 ? '' : 's'}`,
           options: [{ id: 'remove', label: 'Remove one' }, { id: 'add', label: 'Add one' }, { id: 'leave', label: 'Leave it' }], min: 1, max: 1, cancellable: false,
@@ -248,7 +251,7 @@ registerEffect('TimeTravel', {
         else if (pick === 'remove') {
           removeCounters(g, { kind: 'object', id: cur.id }, 'TIME', 1);
           g.log(`${g.pn(me)} removes a time counter from ${g.r(cur)}.`);
-          if (cur.zone === 'exile' && cur.suspended && n - 1 === 0) {
+          if (waits && n - 1 === 0) {
             const ok = yield* castSpecial(g, cur.owner, cur, { free: true, alt: 'suspend' });
             if (!ok) g.log(`${g.pn(cur.owner)} can't cast ${g.nameOf(cur)}; it stays exiled.`);
           }

@@ -15,7 +15,7 @@ import type { GameObject } from './state.js';
 import type { Gen } from './util.js';
 import { emit } from './events.js';
 import { chars, hasKeyword, isLegendary } from './characteristics.js';
-import { simultaneous, moveObject, destroyObject, protectedFromEverything, unattached } from './ops.js';
+import { simultaneous, moveObject, releaseHeld, destroyObject, protectedFromEverything, unattached } from './ops.js';
 import { queryStatic } from './statics.js';
 import { keywordName, keywordArg } from './registry.js';
 import { replaceGameLoss, replaceLifeAtZero } from './replacements/lifeGain.js';
@@ -88,6 +88,12 @@ export function* performSBA(g: G): Gen<boolean> {
       eliminate(g, [...losing.keys()], 'lost', losing);
       changed = true;
       if (isFinished(g)) return true;
+    }
+    // Banishing Light
+    while (g.s.heldReturns?.length) {
+      const r = g.s.heldReturns.shift()!;
+      yield* releaseHeld(g, r.holds, r.counters, r.host);
+      changed = true;
     }
     // ---- 704.5t: completed dungeons leave the command zone
     if (dungeonSBA(g)) changed = true;
@@ -359,6 +365,8 @@ function playerLeaves(g: G, pid: PlayerId): void {
   const lists = s.lists[pid];
   lists.library = []; lists.hand = []; lists.graveyard = []; lists.exile = []; lists.command = [];
   s.battlefield = s.battlefield.filter((id) => !gone.has(id));
+  // Banishing Light
+  for (const o of leaving) if (o.special?.holds) (s.heldReturns ??= []).push({ holds: String(o.special.holds), counters: String(o.special.returnCounters ?? ''), host: o.controller });
   s.stack = s.stack.filter((it) => it.kind !== 'spell' || !gone.has(it.id));
   s.cmdrZoneCheck = s.cmdrZoneCheck.filter((id) => !gone.has(id));
   if (s.combat) {

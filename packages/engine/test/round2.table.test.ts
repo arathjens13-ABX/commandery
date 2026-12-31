@@ -216,7 +216,7 @@ describe('sanitizer', () => {
     expect(cleanText('Whenever NICKNAME enters, attach to CARDNAME.', { name: 'Cloud, Ex-SOLDIER' })).toBe('Whenever Cloud enters, attach to Cloud, Ex-SOLDIER.');
     expect(cleanText('{c:Targeted} can\'t be blocked this turn.', { name: 'X' })).toBe("the target can't be blocked this turn.");
     expect(cleanText('Destroy target [attacking] creature.')).toBe('Destroy target attacking creature.');
-    expect(cleanText('REP target attacking creature token_{c:Targeted} & put_{p:You} puts', { base: 'Destroy target attacking creature token, then put a counter.' })).toBe('Destroy the target, then you puts a counter.');
+    expect(cleanText('REP target attacking creature token_{c:Targeted} & put_{p:You} puts', { base: 'Destroy target attacking creature token, then put a counter.' })).toBe('Destroy the target, then you put a counter.');
     expect(cleanText('When CARDNAME enters, ABILITY', { name: 'Foo', ability: 'draw a card' })).toBe('When Foo enters, draw a card.');
     expect(cleanText('Loyalty [+1]: x')).toBe('Loyalty [+1]: x');
     expect(nicknameOf('Cloud, Ex-SOLDIER')).toBe('Cloud');

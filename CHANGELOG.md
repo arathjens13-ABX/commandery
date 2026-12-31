@@ -26,6 +26,14 @@ Found by playing the most popular Commander combos through the game.
 - **Quicksilver Elemental** can gain a once-a-turn ability again and use it again (Vivi Ornitier).
 - **Stuffy Doll with Pariah** is a draw. It ran on and on.
 - **Tovolar, Dire Overlord, Squall, Gunblade Duelist, Dalkovan Outrider, Thorna and Twigtooth, Vigorous Farming, Shape of the Wiitigo and Animal Friend** find the right cards.
+- **Suspended cards** given suspend by another card are cast when the last counter comes off (The Tenth Doctor, Jhoira of the Ghitu, Delay, Taigam and about 14 more). They stayed in exile.
+- **Abdel Adrian, First Responder, Arid Archway, Stitcher Geralf and Yannik** remember what they moved, so Abdel makes his Soldiers.
+- **Deepglow Skate, Vorel of the Hull Clade, Aetheric Amplifier, Gilder Bairn and Zimone** double every kind of counter.
+- **Moving counters** counts as putting them, so doublers apply, and you type how many.
+- **Primal Amulet** transforms, and **Estrid's Invocation** comes back after its exile.
+- **Tombstone Stairwell, Faerie Artisans and Tetravus** keep track of the tokens they made.
+- **Automatic payment** uses as many colors as it can for cards that count them, such as Pentad Prism, Engineered Explosives, Prismatic Ending and Bring to Light. Etched Oracle could die at once.
+- **Costs in questions** are written in words: "remove X +1/+1 counters" instead of "SubCounter<X/P1P1>".
 - **The game log** says "from graveyard" or "without paying its mana cost" instead of "(mayplay)" and "(free)".
 
 ### Endless loops

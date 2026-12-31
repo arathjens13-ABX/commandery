@@ -91,7 +91,7 @@ describe('card settings that used to be skipped', () => {
   });
   it('Forgotten Ancient moves its counters onto other creatures', () => {
     const p = new Play({ mine: ['Forgotten Ancient', 'Hill Giant', 'Memnite'] }).counters('Forgotten Ancient', { P1P1: 3 });
-    p.toMyNextTurn({ cards: ['Hill Giant'], option: /yes|^2$/i });
+    p.toMyNextTurn({ cards: ['Hill Giant'], option: /yes/i, number: 2 });
     expect(p.find('Hill Giant').counters.P1P1).toBe(2);
     expect(p.find('Forgotten Ancient').counters.P1P1).toBe(1);
   });

@@ -148,10 +148,10 @@ describe('Batch 232', () => {
     const { game, me } = bare(['Goldberry, River-Daughter', 'Grizzly Bears'], [], ['Forest', 'Forest']);
     const gb = ready(game, find(game, 'Goldberry, River-Daughter', me)), a = find(game, 'Grizzly Bears', me);
     objOf(game, gb).counters.P1P1 = 2;
-    let offered: string[] = [];
+    let offered: number[] = [];
     addMana(game, me, { U: 1 }); game.refreshPending();
-    act(game, (x) => x.type === 'activate' && x.card === gb && /one or more/i.test(x.label), both(targetIs({ kind: 'object', id: a }), (d) => { if (d.kind === 'chooseOption' && /Move how many/.test(d.prompt)) offered = d.options.map((o) => o.id); return undefined; }));
-    expect(offered).toEqual(['1', '2']);
+    act(game, (x) => x.type === 'activate' && x.card === gb && /one or more/i.test(x.label), both(targetIs({ kind: 'object', id: a }), (d) => { if (d.kind === 'chooseNumber' && /Move how many/.test(d.prompt)) offered = [d.min, d.max]; return undefined; }));
+    expect(offered).toEqual([1, 2]);
   });
   it('All-Out Assault untaps your creatures when you next attack', () => {
     const { game, me, opp } = bare(['Grizzly Bears'], [], ['Forest', 'Forest']);
@@ -234,7 +234,7 @@ describe('Batch 232: moving counters of any or every kind', () => {
     const ctx = { g: game.g, controller: me, source: objOf(game, from), sourceName: 'move', svars: {}, targets: [{ kind: 'object', id: to }], allTargets: {}, x: 0, remembered: [], imprinted: [], abKey: '', scratch: {}, depth: 0 } as never;
     const gen = getEffect('MoveCounter')!.resolve(ctx, { kind: 'DB', api: 'MoveCounter', params: { Source: 'Self', CounterType: type, ...(num ? { CounterNum: num } : {}) }, raw: '' });
     let r = gen.next();
-    while (!r.done) { const d = r.value as { options: { id: string }[] }; r = gen.next({ kind: 'options', ids: [d.options[d.options.length - 1].id] } as never); }
+    while (!r.done) { const d = r.value as { kind: string; max: number; options: { id: string }[] }; r = gen.next((d.kind === 'chooseNumber' ? { kind: 'number', value: d.max } : { kind: 'options', ids: [d.options[d.options.length - 1].id] }) as never); }
   };
   const two = () => {
     const { game, me } = bare(['Grizzly Bears', 'Runeclaw Bear'], [], []);

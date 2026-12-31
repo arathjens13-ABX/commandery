@@ -120,7 +120,7 @@ function* triggerToItemInner(g: G, t: PendingTrigger, run: TargetRun): Gen<Stack
     if (linked?.length) { remembered = [...linked]; ctx.remembered = [...linked]; }
   }
   // Living Lore
-  if (!remembered?.length && srcObj?.remembered.length && /Defined\$ (Remembered|Player\.IsRemembered)\b|ValidCards\$ [^|]*\.IsRemembered/.test(t.ability.raw)) { remembered = [...srcObj.remembered]; ctx.remembered = [...srcObj.remembered]; }
+  if (!remembered?.length && srcObj?.remembered.length && (/Remembered/.test(t.trigger.params.ValidCard ?? '') || /(Defined|ImprintCards)\$ (Remembered|Player\.IsRemembered)\b|(ValidCards|ChangeType|Cost)\$ [^|]*\.IsRemembered/.test(t.ability.raw))) { remembered = [...srcObj.remembered]; ctx.remembered = [...srcObj.remembered]; }
   let modes: string[] = [];
   const h = getEffect(t.ability.api);
   if (h?.castTimeAbilities) {
@@ -190,7 +190,8 @@ function* runLogged(g: G, ctx: ReturnType<typeof ctxFromItem>, root: ScriptAbili
     g.log(`${g.pn(declined)} chooses not to use ${ctx.sourceName}'s ability.`);
     return;
   }
-  const what = text ? text.replace(/[.\s]+$/, '') : root.api;
+  const picked = root.api === 'Charm' ? (ctx.modes ?? []).map((n) => svarAbility(ctx.svars, n)).map((m) => (m ? describe(ctx, m) : '')).filter(Boolean).join(' ') : '';
+  const what = (text && text !== 'Charm' ? text : picked || text || root.api).replace(/[.\s]+$/, '');
   if (g.s.ver === ver) {
     g.log(`${srcRef} resolves, but nothing happens (${what}).`);
     g.noops.push({ source: ctx.sourceName, api: root.api, text: what, turn: g.s.turn });
@@ -199,10 +200,10 @@ function* runLogged(g: G, ctx: ReturnType<typeof ctxFromItem>, root: ScriptAbili
 }
 
 /** Gelatinous Cube */
-function keepMemory(g: G, sourceId: string, added: string[]): void {
+function keepMemory(g: G, sourceId: string, added: string[], gone: string[]): void {
   const source = g.obj(sourceId);
-  if (!added.length || !source || source.zone !== 'battlefield' || !(asksForMemory(g, source) || asksOnLeaving(g, source))) return;
-  source.remembered = [...new Set([...source.remembered, ...added])];
+  if (!(added.length || gone.length) || !source || source.zone !== 'battlefield' || !(asksForMemory(g, source) || asksOnLeaving(g, source))) return;
+  source.remembered = [...new Set([...source.remembered.filter((id) => !gone.includes(id)), ...added])];
   g.touch();
 }
 /** Soul Scourge */
@@ -215,6 +216,8 @@ function asksOnLeaving(g: G, source: GameObject): boolean {
 export function asksForMemory(g: G, source: GameObject): boolean {
   let face;
   try { face = g.face(source); } catch { return false; }
+  // Tombstone Stairwell
+  if (face.triggers.some((t) => /Remembered/.test(t.params.ValidCard ?? '') || /IsRemembered|ImprintCards\$ Remembered/.test(face.svars[t.params.Execute ?? ''] ?? ''))) return true;
   return face.abilities.some((a) => {
     if (a.kind !== 'AB') return false;
     let text = a.raw;
@@ -286,7 +289,7 @@ function* resolveTopInner(g: G): Gen<void> {
   { const k = resolvedKey(g.s.turn, item.sourceId, item.trigger?.raw || item.ability.raw); g.s.abilityUses[k] = (g.s.abilityUses[k] ?? 0) + 1; }
   const had = [...ctx.remembered];
   yield* runLogged(g, ctx, item.ability, g.obj(item.sourceId) ? g.r(item.sourceId) : item.sourceName, item.text || describe(ctx, item.ability), item.kind);
-  keepMemory(g, item.sourceId, ctx.remembered.filter((id) => !had.includes(id)));
+  keepMemory(g, item.sourceId, ctx.remembered.filter((id) => !had.includes(id)), had.filter((id) => !ctx.remembered.includes(id)));
   if (item.trigger?.params.Execute === 'KWFirebend') bent(g, item.controller, 'fire');
   if (item.trigger?.params.Execute === 'GiftAbility') emit(g, { type: 'GiveGift', card: item.sourceId, player: item.controller });
   // Tom Bombadil

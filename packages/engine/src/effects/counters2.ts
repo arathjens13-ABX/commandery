@@ -7,6 +7,7 @@ import type { GameObject } from '../state.js';
 import { resolveDefined } from '../defined.js';
 import { filterCtxOf, matchesFilter } from '../filters.js';
 import { addCounters, removeCounters, createToken, moveObject } from '../ops.js';
+import { putCountersOn } from './putCounter.js';
 import { counterKey } from '../values.js';
 import { EngineUnsupported } from '../resolve.js';
 import { chooseCards, num, playersOf, rememberNumber } from './util.js';
@@ -57,13 +58,13 @@ registerEffect('MoveCounter', {
         if (p.CounterNum === 'All' || (raw === 'All' && !p.CounterNum)) n = avail;
         else if (p.CounterNum === 'Any') {
           const least = p.NonZero === 'True' && total === 0 && i === kinds.length - 1 ? 1 : 0;
-          const opts = Array.from({ length: avail + 1 - least }, (_, k) => ({ id: String(k + least), label: String(k + least) }));
-          const resp = yield { kind: 'chooseOption', purpose: 'other', player: ctx.controller, prompt: `Move how many ${type} counters from ${g.nameOf(src)} to ${g.nameOf(dest)}?`, sourceId: ctx.source?.id, options: opts, min: 1, max: 1, cancellable: false };
-          n = resp.kind === 'options' ? parseInt(resp.ids[0], 10) || 0 : avail;
+          const resp = yield { kind: 'chooseNumber', purpose: 'other', player: ctx.controller, prompt: `Move how many ${type} counters from ${g.nameOf(src)} to ${g.nameOf(dest)}?`, sourceId: ctx.source?.id, min: least, max: avail, cancellable: false };
+          n = resp.kind === 'number' ? Math.max(least, Math.min(avail, resp.value)) : avail;
         } else n = Math.min(avail, num(ctx, ab, 'CounterNum', 1));
         if (n <= 0) continue;
         const removed = removeCounters(g, { kind: 'object', id: src.id }, type, n);
-        const added = addCounters(g, { kind: 'object', id: dest.id }, type, removed);
+        // CR 122.5
+        const added = yield* putCountersOn(ctx, { kind: 'object', id: dest.id }, type, removed);
         total += removed;
         rememberNumber(ctx, ab, added);
         if (added) g.log(`${g.pn(ctx.controller)} moves ${added} ${type} counter${added > 1 ? 's' : ''} from ${g.r(src)} to ${g.r(dest)}.`);

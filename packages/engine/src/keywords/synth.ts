@@ -232,7 +232,7 @@ registerKeyword('Suspend', {
     return [ab(`AB$ ChangeZone | Cost$ ${cost} | ActivationZone$ Hand |${fast ? '' : ' SorcerySpeed$ True |'} Origin$ Hand | Destination$ Exile | Defined$ Self | Suspend$ ${n} | SpellDescription$ Suspend ${n} (exile it with ${n} time counters; at your upkeep remove one, and cast it for free when the last is removed)`)];
   },
   triggers(_g, _o, arg) {
-    if (!/^(\d+|X)$/.test(arg.split(':')[0] ?? '')) return [];
+    if (arg && !/^(\d+|X)$/.test(arg.split(':')[0] ?? '')) return [];
     return [{
       trigger: t('Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Exile | Execute$ KWSuspendTick | TriggerDescription$ Suspend: remove a time counter'),
       svars: { KWSuspendTick: 'DB$ SuspendTick' },

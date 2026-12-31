@@ -418,6 +418,8 @@ export interface GameState {
   nextReveal: number;
   /** CR 903.9a */
   cmdrZoneCheck: ObjectId[];
+  /** CR 610.3, 800.4a */
+  heldReturns?: { holds: string; counters: string; host: PlayerId }[];
   turnInfo: TurnInfo;
   turnStartTs: Record<PlayerId, number>;
   turnEndTs?: Record<PlayerId, number>;

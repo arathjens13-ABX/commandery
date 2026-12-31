@@ -50,6 +50,8 @@ function substitute(text: string, ctx: TextCtx): string {
   t = t.replace(/\bABILITY\b/g, ctx.ability ? ctx.ability.replace(/[.\s]+$/, '') + '.' : 'do this.');
   t = t.replace(/\{c:Self\}|\{c:OriginalHost\}/g, name);
   t = t.replace(/\{c:([A-Za-z]+)\}/g, (_m, k: string) => C_REF[k] ?? 'that card');
+  // Realmbreaker, the Invasion Tree
+  t = t.replace(/\{p:You\}'s/g, 'your').replace(/\{p:You\} ([a-z]+(?:ch|sh|x|ss|o))es\b/g, 'you $1').replace(/\{p:You\} ([a-z]*[^s\W])s\b/g, 'you $1');
   t = t.replace(/\{p:([A-Za-z]+)\}/g, (_m, k: string) => P_REF[k] ?? 'that player');
   t = t.replace(/\{s:([A-Za-z]+)\}/g, (_m, k: string) => S_REF[k] ?? 'that spell');
   t = t.replace(/\{n:[A-Za-z0-9]+\}/g, 'that many');
