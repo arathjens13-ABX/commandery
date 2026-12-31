@@ -167,19 +167,24 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   }
   if (moved && from === 'battlefield' && dest !== 'battlefield' && old.special?.holds) {
     if (moved.special) delete moved.special.holds;
-    for (const ent of String(old.special.holds).split(',')) {
-      const [hid, origin] = ent.split(':');
-      const h = g.s.objects[hid];
-      if (!h || h.zone !== 'exile') continue;
-      const back = yield* moveObject(g, hid as ObjectId, (origin || 'battlefield') as ZoneName, {});
-      // Lagrella, the Magpie
-      const [kind, n] = String(old.special.returnCounters ?? '').split(':');
-      if (kind && back?.zone === 'battlefield' && back.controller === old.controller) addCounters(g, { kind: 'object', id: back.id }, kind, Number(n));
-    }
+    yield* releaseHeld(g, String(old.special.holds), String(old.special.returnCounters ?? ''), old.controller);
   }
   if (evx.shuffleIn && dest === 'library' && moved && g.player(old.owner).status === 'playing') shuffleLibrary(g, old.owner);
   if (after && moved) yield* runAfterMove(g, after, old, moved);
   return moved;
+}
+
+/** CR 610.3 */
+export function* releaseHeld(g: G, holds: string, counters: string, host: PlayerId): Gen<void> {
+  for (const ent of holds.split(',')) {
+    const [hid, origin] = ent.split(':');
+    const h = g.s.objects[hid];
+    if (!h || h.zone !== 'exile') continue;
+    const back = yield* moveObject(g, hid as ObjectId, (origin || 'battlefield') as ZoneName, {});
+    // Lagrella, the Magpie
+    const [kind, n] = counters.split(':');
+    if (kind && back?.zone === 'battlefield' && back.controller === host) addCounters(g, { kind: 'object', id: back.id }, kind, Number(n));
+  }
 }
 
 type Entering = { tapped?: boolean; prepared?: boolean; counters?: Record<string, number> };
