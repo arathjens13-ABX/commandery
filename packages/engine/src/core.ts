@@ -15,6 +15,7 @@ export class G {
   /** Zabaz, the Glimmerwasp */
   resolvingKeyword?: string;
   resolvingTargets: string[] = [];
+  asking: import('./why.js').AskFrame[] = [];
   s!: GameState;
   readonly db: CardDatabase;
   readonly cfg: GameConfig;

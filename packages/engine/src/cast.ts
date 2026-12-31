@@ -1,3 +1,4 @@
+import { during } from './why.js';
 import { addEffect } from './effectsUtil.js';
 import { manaKindsOf, spendKinds, tagMana } from './manaKinds.js';
 import { effectAbilityActions, performEffectAbility } from './effectAbilities.js';
@@ -1678,6 +1679,12 @@ function faceUpCosts(g: G, o: GameObject, player: PlayerId): FaceUpOption[] {
 }
 
 export function* performSpecial(g: G, player: PlayerId, act: ActionAux): Gen<boolean> {
+  const o = act.objId ? g.obj(act.objId) : undefined;
+  if (!o) return yield* performSpecialInner(g, player, act);
+  const name = (o.faceDown ? g.def(o)?.faces[0]?.name : undefined) ?? g.nameOf(o);
+  return yield* during(g, { stage: 'using', id: o.id, name, by: player }, performSpecialInner(g, player, act));
+}
+function* performSpecialInner(g: G, player: PlayerId, act: ActionAux): Gen<boolean> {
   if (act.effectId !== undefined) return yield* performEffectAbility(g, player, act.effectId, act.abIdx ?? 0);
   if (act.abIdx === -1) {
     if (!canRollPlanarDie(g, player)) return false;
@@ -1909,6 +1916,11 @@ export function overloadAbility(root: ScriptAbility, svars: Record<string, strin
 // Casting a spell (601.2)
 // ---------------------------------------------------------------------------------------------------------------
 export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: number): Gen<boolean> {
+  const o = g.mustObj(objId);
+  const face = signatureWaits(g, player, o) ? undefined : g.def(o)?.faces[castOptionsFor(g, player, o)[optionKey]?.faceIndex ?? o.faceIndex];
+  return yield* during(g, { stage: 'casting', id: objId, name: face?.name ?? g.nameOf(o), by: player, text: face?.oracle }, castSpellInner(g, player, objId, optionKey));
+}
+function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: number): Gen<boolean> {
   const obj0 = g.mustObj(objId);
   const opts = signatureWaits(g, player, obj0) ? [] : castOptionsFor(g, player, obj0);
   const opt = opts[optionKey];
@@ -2417,6 +2429,12 @@ function mostX(g: G, player: PlayerId, obj: GameObject, pc: ParsedCosts, ctx: Ct
 // Activating an ability (602.2)
 // ---------------------------------------------------------------------------------------------------------------
 export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx: number): Gen<boolean> {
+  const o = g.mustObj(objId);
+  const name = g.nameOf(o);
+  const ab = activatedAbilities(chars(g, o))[abIdx];
+  return yield* during(g, { stage: 'using', id: objId, name, by: player, text: cleanText(ab?.params.SpellDescription, { name }) }, activateAbilityInner(g, player, objId, abIdx));
+}
+function* activateAbilityInner(g: G, player: PlayerId, objId: ObjectId, abIdx: number): Gen<boolean> {
   const obj = g.mustObj(objId);
   const c = chars(g, obj);
   const ab = activatedAbilities(c)[abIdx];

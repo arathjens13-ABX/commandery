@@ -12,6 +12,10 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 - **Adventures and back faces:** discounts look at the half you cast, so Goblin Electromancer makes Stomp cheaper.
 - **When combat goes by without asking you to attack**, the game says why: which creatures are tapped and which came in this turn.
 - **A blocked attacker that hits nothing** now says why, also for the second strike of double strike: blocked, no blocker left, no trample.
+### See why you're asked to pick
+- **Every choice a card asks for names that card** and shows its picture and what it says: "Clone is entering the battlefield", "You're casting Rite of Replication", "Bo's Diabolic Edict is resolving". Pictures and names open the whole card. This also holds in the search, scry and hand windows, and on phones without opening "More".
+- **A copy that asks something as it enters** says what made it: "because of Rite of Replication".
+- **The stack keeps showing a spell or ability while it resolves**, marked "Resolving now". It used to vanish before its questions were asked, so nothing on the table explained them. Opponents see it too while they wait.
 
 ### Small table annoyances
 - **Buttons for abilities say what they cost:** "Cost: Sacrifice a creature" on Ashnod's Altar, life, counters, cards to discard, and +1 or -3 on planeswalkers. The pay window uses the same words.

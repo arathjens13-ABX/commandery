@@ -1,4 +1,5 @@
 // CR 603.3, 608.2b
+import { during } from './why.js';
 import { bent } from './bend.js';
 import type { PlayerId, ScriptAbility, TargetRef } from '@commandery/shared';
 import type { G } from './core.js';
@@ -94,7 +95,14 @@ function* orderTriggers(g: G, pid: string, ts: PendingTrigger[]): Gen<PendingTri
   return [...wanted].reverse().flatMap((id) => ts.filter((t) => t.source === id));
 }
 
-function* triggerToItem(g: G, t: PendingTrigger, run: TargetRun): Gen<StackItem | null> {
+function triggerToItem(g: G, t: PendingTrigger, run: TargetRun): Gen<StackItem | null> {
+  const src = g.obj(t.source) ?? g.s.lki[t.source]?.obj;
+  const name = src ? safeName(g, src) : '?';
+  const does = cleanText(t.ability.params.SpellDescription, { name });
+  const text = t.desc ? keywordTriggerText(cleanText(t.desc, { name, ability: does, base: t.ability.params.SpellDescription })) : does;
+  return during(g, { stage: 'trigger', id: t.source, name, by: t.controller, text }, triggerToItemInner(g, t, run));
+}
+function* triggerToItemInner(g: G, t: PendingTrigger, run: TargetRun): Gen<StackItem | null> {
   // Wall of Stolen Identity
   if (t.trigger.api === 'Immediate' && !g.obj(t.source)) {
     const became = g.s.turnInfo.entered.find((x) => x.oldId === t.source && x.from === 'stack' && x.to === 'battlefield');
@@ -229,7 +237,7 @@ export function* resolveTop(g: G): Gen<void> {
   const prevTargets = g.resolvingTargets;
   g.resolvingTargets = [...new Set(Object.values(item.targets ?? {}).flat().map((t) => t.id))];
   g.watch?.before(item);
-  try { yield* resolveTopInner(g); } finally { g.resolvingTargets = prevTargets; g.resolvingCtrl = prev; g.resolvingSource = prevSource; g.resolvingCycling = prevCycling; g.resolvingKeyword = prevKeyword; }
+  try { yield* during(g, { stage: 'resolving', id: item.sourceId, name: item.sourceName, by: item.controller, text: item.text, item }, resolveTopInner(g)); } finally { g.resolvingTargets = prevTargets; g.resolvingCtrl = prev; g.resolvingSource = prevSource; g.resolvingCycling = prevCycling; g.resolvingKeyword = prevKeyword; }
   g.watch?.after(item);
 }
 function* resolveTopInner(g: G): Gen<void> {
