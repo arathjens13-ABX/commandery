@@ -569,7 +569,7 @@ export function registerCoreValues(): void {
   });
   rv('Count$TimesKicked', (ctx) => ctx.item?.kicked || ctx.source?.cast?.kicked || 0);
   rv('Count$ChosenNumber', (ctx) => ctx.source?.chosen.number ?? 0);
-  rv('Count$RememberedSize', (ctx) => ctx.remembered.length);
+  rv('Count$RememberedSize', (ctx) => ctx.remembered.length + (Number(ctx.scratch.rememberedNumber) ? 1 : 0)); // Primal Amulet
   rv('Count$TriggerRememberAmount', (ctx) => Number(ctx.svars.__TriggerRememberAmount) || 0);
   registerBoolValue('Count$Escaped', (ctx) => ctx.source?.cast?.alt === 'escape');
   for (const [k, z] of [['Graveyard', 'graveyard'], ['Exile', 'exile'], ['YourHand', 'hand'], ['YourHandByYou', 'hand'], ['YourLibrary', 'library']] as const) {

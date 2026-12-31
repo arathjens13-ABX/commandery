@@ -424,6 +424,8 @@ registerEffect('ChangeZone', {
           if (dest === 'battlefield' && p.AttachedTo && mo.attachTo === undefined) { const host = resolveDefined(ctx, p.AttachedTo).objects.map((x) => g.obj(x.id)).find((x) => x?.zone === 'battlefield'); if (host) mo.attachTo = host.id; }
           const fromZone = o.zone;
           const m = yield* moveObject(g, o.id, dest, mo);
+          // Abdel Adrian
+          if (p.RememberLKI === 'True' && fromZone === 'battlefield' && g.obj(o.id)?.zone !== fromZone && g.s.lki[o.id]) ctx.remembered.push(o.id);
           if (m && dest === 'exile' && m.zone === 'exile' && ctx.source && ctx.source.zone === 'battlefield') { const L = (ctx.source.linked ??= []); if (!L.includes(m.id)) L.push(m.id); }
           if (m && dest === 'battlefield' && m.zone === 'battlefield') {
             // Kaalia, Zenith Seeker, Preeminent Captain

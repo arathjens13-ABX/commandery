@@ -1,6 +1,6 @@
 // Assorted effects
 import { applyReplacements } from '../replace.js';
-import type { PlayerId } from '@commandery/shared';
+import type { TargetRef, PlayerId } from '@commandery/shared';
 import { registerEffect, registerReplacement } from '../registry.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 import { drawCards, createToken, gainLifeOrInstead, loseLife, moveObject, shuffleLibrary, tapObject } from '../ops.js';
@@ -204,14 +204,15 @@ registerEffect('SetLife', {
 registerEffect('MultiplyCounter', {
   handledParams: ['CounterType', 'Multiplier'],
   *resolve(ctx, ab) {
-    const type = counterKey(ab.params.CounterType ?? 'P1P1');
+    // Deepglow Skate: every kind
+    const kinds = (have: Record<string, number>) => Object.entries(have).filter(([k]) => !ab.params.CounterType || k === counterKey(ab.params.CounterType));
     const mult = num(ctx, ab, 'Multiplier', 2);
-    for (const o of subjects(ctx, ab, 'Self').objects) {
-      const cur = ctx.g.obj(o.id);
-      if (!cur) continue;
-      const have = cur.counters[type] ?? 0;
-      if (have > 0 && mult > 1) yield* putCountersOn(ctx, { kind: 'object', id: cur.id }, type, have * (mult - 1));
-    }
+    const { objects, players } = subjects(ctx, ab, 'Self');
+    const all: [TargetRef, Record<string, number>][] = [
+      ...objects.flatMap((o) => { const cur = ctx.g.obj(o.id); return cur ? [[{ kind: 'object', id: cur.id }, cur.counters] as [TargetRef, Record<string, number>]] : []; }),
+      ...players.map((id): [TargetRef, Record<string, number>] => { const p = ctx.g.player(id); return [{ kind: 'player', id }, { ...p.counters, ...(p.poison ? { POISON: p.poison } : {}) }]; }),
+    ];
+    for (const [ref, have] of all) for (const [type, n] of kinds(have)) if (n > 0 && mult > 1) yield* putCountersOn(ctx, ref, type, n * (mult - 1));
   },
 });
 

@@ -452,12 +452,33 @@ export function paymentIsUnambiguous(g: G, player: PlayerId, slots: CostSlot[], 
 const untapsAlone = (c: Chars): boolean => !c.replacements.some((r) => r.api === 'Untap');
 
 /** Sol Ring: the plan that makes the least spare mana, then the one using the plainest sources */
-function planPayment(g: G, player: PlayerId, slots: CostSlot[], srcs: ManaSource[]): Solution | null {
+// CR 702.44a
+function wantsColors(g: G, spell: GameObject | undefined): boolean {
+  if (!spell) return false;
+  const c = chars(g, spell);
+  return c.keywords.some((k) => /sunburst/i.test(k)) || Object.values(c.svars).some((v) => /^Count\$(Converge|ManaColorsPaid)\b/.test(v));
+}
+
+function solveColorful(slots: CostSlot[], pool: ManaPool, sources: SolverSource[], opts: Parameters<typeof solveCost>[3]): Solution | null {
+  const free = slots.reduce((n, s) => n + (s.t === 'generic' ? s.n : 0), 0);
+  const has = new Set(slots.flatMap((s) => (s.t === 'color' ? [s.c as string] : [])));
+  const more = (['W', 'U', 'B', 'R', 'G'] as Color[]).filter((c) => !has.has(c) && (pool[c] > 0 || sources.some((s) => s.options.some((o) => o.includes(c)))));
+  const sets = Array.from({ length: 1 << more.length }, (_, i) => more.filter((_c, k) => i & (1 << k))).filter((x) => x.length && x.length <= free).sort((a, b) => b.length - a.length);
+  for (const set of sets) {
+    const sol = solveCost([...slots.filter((s) => s.t !== 'generic'), ...set.map((c) => ({ t: 'color' as const, c })), { t: 'generic', n: free - set.length }], pool, sources, opts);
+    if (sol && !sol.phyLife) return sol;
+  }
+  return null;
+}
+
+function planPayment(g: G, player: PlayerId, slots: CostSlot[], srcs: ManaSource[], colorful = false): Solution | null {
   const p = g.player(player);
   const opts = { life: p.life, allowLife: !cantPayLife(g, player) };
   const plain = solverSources(srcs);
   const base = solveCost(slots, p.mana, plain, opts);
   if (!base) return null;
+  const bright = colorful && solveColorful(slots, p.mana, plain, opts);
+  if (bright) return bright;
   const big = srcs.flatMap((s, i) => (!s.inputs && !s.unit && s.options.every((o) => o.length > 1) && !s.ab.params.SubAbility && !s.ab.params.RestrictValid
     && tapOnly(s.ab) && untapsAlone(chars(g, s.obj)) ? [i] : []));
   if (!big.length) return base;
@@ -501,7 +522,8 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
   const srcs = manaSources(g, player, exclude, spell);
   const p = g.player(player);
   const phyCount = slots.filter((s) => s.t === 'phyrexian').length;
-  const plan = planPayment(g, player, slots, srcs);
+  const colorful = wantsColors(g, spell);
+  const plan = planPayment(g, player, slots, srcs, colorful);
   const canAuto = plan !== null;
   const aux: PaymentAux = { slots, sources: srcs, phyCount };
   const policy = p.stops.autoPay ?? 'whenUnambiguous';
@@ -526,7 +548,7 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
   let poolAvail: ManaPool = { ...p.mana };
   let forcedLife = -1;
   if (resp.auto) {
-    const sol = planPayment(g, player, slots, srcs);
+    const sol = planPayment(g, player, slots, srcs, colorful);
     if (!sol) return null;
     useTaps = sol.taps.map((t) => ({ src: srcs[t.src], option: t.option, feed: t.feed }));
   } else {
@@ -597,7 +619,8 @@ export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source:
   for (const sy of MANA_SYMBOLS) added[sy] = pnow[sy] - before[sy];
   if (!resp.auto) for (const sy of MANA_SYMBOLS) poolAvail[sy] = Math.max(0, Math.min(pnow[sy], poolAvail[sy] + Math.max(0, added[sy])));
   else for (const sy of MANA_SYMBOLS) poolAvail[sy] = pnow[sy];
-  const sol2 = solveCost(slots, poolAvail, [], { life: p.life, allowLife: forcedLife !== 0 });
+  const lastly = { life: p.life, allowLife: forcedLife !== 0 };
+  const sol2 = (colorful && solveColorful(slots, poolAvail, [], lastly)) || solveCost(slots, poolAvail, [], lastly);
   if (!sol2) return null;
   const kinds = spendKinds(g, player, pnow, sol2.poolUse);
   let total = 0;
