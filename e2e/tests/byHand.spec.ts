@@ -97,6 +97,11 @@ test('a file, a link, a share link and replacing a deck warn too; a clean list d
 
 test('a ready-made deck with such a card says so on its page', async ({ page }) => {
   await mockArt(page);
+  // Susan Foreman: every ready-made card is automatic, so flag one here
+  await page.context().route('**/data/support.json', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), 'susan-foreman': { level: 'partial', unsupported: [] } } });
+  });
   await openImport(page);
   await dialog(page).getByRole('tab', { name: /^Official precons/ }).click();
   await dialog(page).getByPlaceholder(/^Search precons/).fill('Blast from the Past');

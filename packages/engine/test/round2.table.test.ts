@@ -175,8 +175,11 @@ describe('engine suspect 3: Explore', () => {
     expect(again.length).toBeGreaterThan(0);
   });
   it('coverage: an Effect whose embedded static uses an unhandled param is Partial, not Full (static analysis matches runtime)', () => {
-    // Grell Philosopher, Master Warcraft, Sen Triplets
-    expect(cardSupport(c('Grell Philosopher')).level).not.toBe('full');
+    // Osteomancer Adept
+    expect(cardSupport(c('Osteomancer Adept')).level).not.toBe('full');
+  });
+  it('Grell Philosopher counts as automatic', () => {
+    expect(cardSupport(c('Grell Philosopher')).level).toBe('full');
   });
 });
 
