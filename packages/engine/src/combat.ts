@@ -234,6 +234,8 @@ export function* declareAttackers(g: G): Gen<void> {
     g.log(`${g.pn(ap)} ${clauses.join('; ')}.`, { kind: 'action', player: ap });
     for (const a of declared) emit(g, { type: 'Attacks', card: a.id, player: ap, defender: a.target, attackers: declared.map((x) => x.id) });
     emit(g, { type: 'AttackersDeclared', player: ap, attackers: declared.map((x) => x.id) });
+    // Once per attacked player or planeswalker
+    for (const grp of groups.values()) emit(g, { type: 'AttackersDeclaredOneTarget', player: ap, attackers: grp.ids, defender: declared.find((x) => x.id === grp.ids[0])!.target });
   }
 }
 

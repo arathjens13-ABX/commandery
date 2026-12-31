@@ -113,7 +113,7 @@ registerTrigger('CounterRemoved', {
 
 registerTrigger('AttackersDeclaredOneTarget', {
   handledParams: ['AttackedTarget', 'ValidAttackers', 'AttackingPlayer', 'ValidAttackersAmount'],
-  events: ['AttackersDeclared'],
+  events: ['AttackersDeclaredOneTarget'],
   matches(tc, ev) {
     const p = tc.trig.params;
     if (!validPlayer(tc, ev, 'AttackingPlayer', ev.player)) return false;
@@ -122,8 +122,6 @@ registerTrigger('AttackersDeclaredOneTarget', {
     const fc = trigFc(tc, ev);
     const ids = (ev.attackers ?? []).filter((id) => { const o = tc.g.obj(id); return o && (!p.ValidAttackers || matchesFilter(fc, p.ValidAttackers, o)); });
     if (!ids.length) return false;
-    const targets = new Set(ids.map((id) => { const a = combat.attackers.find((x) => x.id === id); return a ? `${a.target.kind}:${a.target.id}` : ''; }));
-    if (targets.size !== 1) return false;
     const a0 = combat.attackers.find((x) => x.id === ids[0])!;
     const m = /^(EQ|GE)(\d+)$/.exec(p.ValidAttackersAmount ?? '');
     if (m && !(m[1] === 'EQ' ? ids.length === +m[2] : ids.length >= +m[2])) return false;
