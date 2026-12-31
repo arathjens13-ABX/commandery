@@ -311,6 +311,9 @@ function shouldSkip(g: G, step: Step): boolean {
 function beginTurn(g: G): void {
   const s = g.s;
   s.turn++;
+  // Shape of the Wiitigo
+  s.abilityUses[`turnwas:${s.activePlayer}`] = s.abilityUses[`turnat:${s.activePlayer}`] ?? 0;
+  s.abilityUses[`turnat:${s.activePlayer}`] = s.turn;
   s.turnAborted = false;
   s.endTurnNow = false; s.endCombatNow = false;
   let pendingDayNight: 'day' | 'night' | undefined;

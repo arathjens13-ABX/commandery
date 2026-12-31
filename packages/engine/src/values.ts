@@ -467,7 +467,9 @@ export function registerCoreValues(): void {
   registerBoolValue('Count$Landfall', (ctx) => ctx.g.s.turnInfo.entered.some((e) => e.to === 'battlefield' && e.controller === ctx.controller && e.types.includes('land')));
   rv('Count$ValidGraveyard', countZone('graveyard'));
   rv('Count$ValidBattlefield,Command', countZone(['battlefield', 'command']));
-  rv('Count$ValidCommand', countZone('command'));
+  // Approach of the Second Sun
+  const inCommand = countZone('command');
+  rv('Count$ValidCommand', (ctx, arg) => { const mark = /^ ?Effect\.YouCtrl\+named(\w+)$/.exec(arg ?? ''); return mark ? ctx.g.s.abilityUses[`mark:${ctx.controller}:${mark[1]}`] ?? 0 : inCommand(ctx, arg); });
   rv('Count$ValidHand,Graveyard', countZone(['hand', 'graveyard']));
   rv('Count$ValidGraveyard,Hand,Library', countZone(['graveyard', 'hand', 'library']));
   rv('Count$ValidGraveyard,Library,Hand', countZone(['graveyard', 'library', 'hand']));
@@ -496,7 +498,12 @@ export function registerCoreValues(): void {
   rv('Count$ValidLibrary', countZone('library'));
   rv('Count$ValidExile', countZone('exile'));
   rv('Count$ValidAll', countZone('any'));
-  rv('Count$ValidStack', countZone('stack'));
+  // CR 608.2n: a spell that resolves is still on the stack
+  const onStack = countZone('stack');
+  rv('Count$ValidStack', (ctx, arg) => {
+    const g = ctx.g, o = ctx.source && g.obj(ctx.source.id), self = !!o && o.zone === 'stack' && !g.inZone('stack').some((x) => x.id === o.id);
+    return onStack(ctx, arg) + (self && !arg.includes('$') && matchesFilter(filterCtxFor(g, ctx.controller, o, ctx.svars), arg.split(' ')[0] === '' ? 'Card' : arg, o) ? 1 : 0);
+  });
   // CR 107.3m
   rv('Count$xPaid', (ctx) => xPaidOf(ctx));
   // dungeons (309.7) and the initiative (725)

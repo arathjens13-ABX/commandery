@@ -105,6 +105,14 @@ registerReplacement('DamageDone', {
     return true;
   },
   *apply(rc, ev) {
+    // Gatta and Luzzu, Sokrates
+    const also = rc.repl.params.Prevent === 'True' ? svarAbility(rc.svars, rc.repl.params.ReplaceWith) : undefined;
+    if (also) {
+      const ctx = ctxForSource(rc.g, rc.source, rc.svars);
+      ctx.event = ev; ctx.controller = rc.controller;
+      if (rc.remembered) ctx.remembered = rc.remembered;
+      yield* runChain(ctx, also, rc.repl.params.ReplaceWith);
+    }
     if (rc.repl.params.Prevent === 'True') return { ev, prevented: true };
     const redirect = redirectReplacer(rc.svars, rc.repl.params.ReplaceWith);
     if (redirect) {

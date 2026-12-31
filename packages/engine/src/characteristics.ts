@@ -333,6 +333,9 @@ function affects(g: G, e: EffInst, o: GameObject): boolean {
   return matchesFilter(fc, spec, o);
 }
 
+/** Quicksilver Elemental and Vivi Ornitier: each gained copy has its own limit */
+const limited = (ab: ScriptAbility) => !!(ab.params.ActivationLimit ?? ab.params.GameActivationLimit ?? ab.params.Exhaust ?? ab.params.Boast);
+
 /** GainsValidAbilities$ */
 function gainable(ab: ScriptAbility, spec: string | undefined): boolean {
   const want = /^Activated\.(!)?(Loyalty|ManaAbility)$/.exec(spec ?? '');
@@ -361,7 +364,7 @@ function gainAbilitiesOf(g: G, e: EffInst, o: GameObject, c: Chars, p: Record<st
   }
   for (const x of pool) {
     const f = g.face(x);
-    if (p.GainsAbilitiesOf || p.GainsAbilitiesOfDefined) for (const ab of f.abilities) if (ab.kind === 'AB' && gainable(ab, p.GainsValidAbilities) && !c.abilities.some((a) => a.raw === ab.raw)) {
+    if (p.GainsAbilitiesOf || p.GainsAbilitiesOfDefined) for (const ab of f.abilities) if (ab.kind === 'AB' && gainable(ab, p.GainsValidAbilities) && (limited(ab) || !c.abilities.some((a) => a.raw === ab.raw))) {
       const got = grant(c, ab, f.svars, x.id);
       // Mairsil, the Pretender
       c.abilities.push(p.GainsAbilitiesLimitPerTurn ? { ...got, params: { ...got.params, ActivationLimit: p.GainsAbilitiesLimitPerTurn } } : got);
@@ -432,7 +435,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       const kwList = addKw && picked ? addKw.map((k) => k.replaceAll('Card.ChosenColor', `Card.${COLOR_WORD[picked]}`)) : addKw;
       if (kwList) for (const k of kwList) if (k === 'Cascade' || !c.keywords.some((x) => x.toLowerCase() === k.toLowerCase())) c.keywords.push(k);
       if (m.gainedAbilities) {
-        for (const ab of m.gainedAbilities.abilities) if (!c.abilities.some((a) => a.raw === ab.raw)) c.abilities.push(grant(c, ab, m.gainedAbilities.svars, e.source?.id));
+        for (const ab of m.gainedAbilities.abilities) if (limited(ab) || !c.abilities.some((a) => a.raw === ab.raw)) c.abilities.push(grant(c, ab, m.gainedAbilities.svars, e.source?.id));
       }
       if (m.addScripts) {
         for (const scr of m.addScripts) {

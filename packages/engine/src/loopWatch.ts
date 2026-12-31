@@ -1,6 +1,7 @@
 import type { Decision, DecisionResponse, PlayerId } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject, StackItem } from './state.js';
+import { chars, hasKeyword } from './characteristics.js';
 
 /** Loops that go on by themselves, CR 104.4b */
 const START = 12;
@@ -51,7 +52,8 @@ function snapshot(g: G): Snap {
     const name = objName(g, o);
     const host = o.attachedTo ? s.objects[o.attachedTo] : undefined;
     add(`bf|${o.controller}|${name}|${o.tapped ? 't' : ''}${o.phasedOut ? 'p' : ''}${o.faceDown ? 'd' : ''}|${host ? objName(g, host) : o.attachedTo ?? ''}`);
-    if (o.damage) { const k = `worst|${o.controller}|${name}`; m.set(k, Math.max(m.get(k) ?? 0, o.damage)); }
+    // Stuffy Doll and Pariah
+    if (o.damage && !hasKeyword(chars(g, o), 'Indestructible')) { const k = `worst|${o.controller}|${name}`; m.set(k, Math.max(m.get(k) ?? 0, o.damage)); }
     for (const [c, n] of Object.entries(o.counters)) add(`${c === 'M1M1' ? 'shrink' : 'counter'}|${o.controller}|${name}|${c}`, n);
   }
   for (const e of s.effects) if ((e.mods.addToughness ?? 0) < 0) add('shrink|effects');

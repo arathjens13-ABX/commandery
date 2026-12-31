@@ -502,7 +502,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         }
         break;
       }
-      case 'mill': yield* millCards(g, ctrl, n); break;
+      case 'mill': scratch['milled'] = yield* millCards(g, ctrl, n); break;
       case 'addMana': {
         const color = (p.filter ?? 'C') as keyof ReturnType<G['player']>['mana'];
         g.player(ctrl).mana[color] += n;

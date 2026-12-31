@@ -122,6 +122,9 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
       continue;
     }
     const opts = moveOptsFor(ctx, ab, chooser);
+    // Teferi, Hero of Dominaria: third from the top
+    const depth = (at: string | undefined) => (at === undefined ? 0 : evalNum(ctx, at));
+    let deep = opts.position === 'bottom' ? -1 : depth(ab.params.LibraryPosition);
     let to = dest;
     // Emeria Shepherd
     let altGate = true;
@@ -136,17 +139,17 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
     }
     if (ab.params.DestinationAlternative && altGate && altForced) {
       to = zoneOf(ab.params.DestinationAlternative, dest);
-      if (ab.params.LibraryPositionAlternative !== undefined) opts.position = parseInt(ab.params.LibraryPositionAlternative, 10) < 0 ? 'bottom' : 'top';
+      if (ab.params.LibraryPositionAlternative !== undefined) { opts.position = parseInt(ab.params.LibraryPositionAlternative, 10) < 0 ? 'bottom' : 'top'; deep = depth(ab.params.LibraryPositionAlternative); }
     } else if (ab.params.DestinationAlternative && altGate) {
       const dec = ab.params.AlternativeDecider === 'TargetedOwner' || ab.params.AlternativeDecider === 'ThisTargetedOwner' || ab.params.AlternativeDecider === 'Owner' ? cur.owner : ab.params.AlternativeDecider === 'TargetedController' ? cur.controller : (resolveDefined(ctx, ab.params.AlternativeDecider ?? 'You').players[0] ?? ctx.controller);
       const altZone = zoneOf(ab.params.DestinationAlternative, dest);
       const altPos = ab.params.LibraryPositionAlternative !== undefined ? (parseInt(ab.params.LibraryPositionAlternative, 10) < 0 ? 'bottom' : 'top') : undefined;
-      const describe = (z: ZoneName, pos?: string) => (z === 'library' ? `${pos ?? 'top'} of library` : z);
+      const describe = (z: ZoneName, pos?: string) => (z === 'library' ? (pos !== 'bottom' && z === dest && deep > 0 ? `${['', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'][deep] ?? `${deep + 1}th`} from the top` : `${pos ?? 'top'} of library`) : z);
       const primary = describe(dest, opts.position);
       const second = describe(altZone, altPos);
       if (primary !== second) {
         const resp = yield { kind: 'chooseOption', purpose: 'other', player: dec, prompt: `${ctx.sourceName}: put ${g.nameOf(cur)} on the ${primary} or the ${second}?`, sourceId: cur.id, options: [{ id: 'a', label: `The ${primary}` }, { id: 'b', label: `The ${second}` }], min: 1, max: 1, cancellable: false };
-        if (resp.kind === 'options' && resp.ids[0] === 'b') { to = altZone; opts.position = altPos as typeof opts.position; }
+        if (resp.kind === 'options' && resp.ids[0] === 'b') { to = altZone; opts.position = altPos as typeof opts.position; deep = depth(ab.params.LibraryPositionAlternative); }
       }
     }
     if (to === 'battlefield' && ab.params.AttachedTo) {
@@ -168,6 +171,7 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
     // Ertai's Meddling
     const spell = fromZone === 'stack' && ab.params.Imprint === 'True' && ab.params.WithCountersType ? structuredClone(g.s.stack.find((i) => i.id === cur.id && i.kind === 'spell')) : undefined;
     const moved = yield* moveObject(g, cur.id, to, opts);
+    if (moved && to === 'library' && (ab.params.LibraryPosition !== undefined || opts.position)) placeInLibrary(g, moved.owner, [moved.id], deep);
     if (moved && spell) moved.heldSpell = spell;
     // Jadeheart Attendant: CR 702.167c
     if (moved && ab.params.Craft === 'True') moved.linked = ((ctx.scratch.exiled ?? []) as GameObject[]).map((x) => g.s.turnInfo.entered.find((e) => e.oldId === x.id)?.id).filter((id): id is string => !!id && id !== cur.id && g.obj(id)?.zone === 'exile');
@@ -451,7 +455,7 @@ registerEffect('ChangeZone', {
       }
       // Vampiric Tutor, Mystical Tutor, Sterling Grove
       const onTop = p.LibraryPosition === undefined && fromLibrary && dest === 'library' && p.SubAbility === undefined && p.RememberChanged === undefined && p.Imprint === undefined;
-      if ((p.LibraryPosition !== undefined || onTop) && placed.length) placeInLibrary(g, owner, placed, parseInt(p.LibraryPosition ?? '0', 10) || 0);
+      if ((p.LibraryPosition !== undefined || onTop) && placed.length) placeInLibrary(g, owner, placed, p.LibraryPosition === undefined ? 0 : evalNum(ctx, p.LibraryPosition));
     }
   },
 });

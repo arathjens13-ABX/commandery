@@ -7,7 +7,7 @@ import { zoneMatch } from '../triggers/common.js';
 
 const MODE_EVENTS: Record<string, string[]> = {
   ChangesZone: ['ChangesZone'], ChangesZoneAll: ['ChangesZone'], Attacks: ['Attacks'], AttackersDeclared: ['AttackersDeclared'], AttackersDeclaredOneTarget: ['AttackersDeclaredOneTarget'],
-  SpellCast: ['SpellCast'], SpellCopy: ['SpellCast'], SpellCastOrCopy: ['SpellCast'], TurnFaceUp: ['TurnFaceUp'],
+  SpellCast: ['SpellCast'], SpellCopy: ['SpellCopied'], SpellCastOrCopy: ['SpellCast', 'SpellCopied'], TurnFaceUp: ['TurnFaceUp'],
   DamageDone: ['DamageDone'], DamageDoneOnce: ['DamageDone'], DamageDealtOnce: ['DamageDone'], DamageAll: ['DamageDone'],
   LifeGained: ['LifeGained'],
 };

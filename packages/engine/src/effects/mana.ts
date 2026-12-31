@@ -77,6 +77,25 @@ function enchantedCost(ctx: Ctx): ManaSymbol[][] | null {
   return out[0].length ? out : null;
 }
 
+/** Bloom Tender, Doubling Cube, Charmed Pendant, Jeweled Amulet */
+function specialMana(ctx: Ctx, what: string): ManaSymbol[] | null {
+  const g = ctx.g;
+  const among = /^EachColorAmong_(.+)$/.exec(what)?.[1];
+  if (among) {
+    const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars);
+    const objs = among.startsWith('Valid ') ? g.inZone('battlefield').filter((o) => matchesFilter(fc, among.slice(6).trim(), o)) : resolveDefined(ctx, among).objects;
+    const has = new Set(objs.flatMap((o) => chars(g, o).colors as ManaSymbol[]));
+    return COLORS.filter((c) => has.has(c));
+  }
+  if (what === 'EachColoredManaSymbol_Milled') {
+    const costs = ((ctx.scratch.milled ?? []) as GameObject[]).map((o) => g.face(o).manaCost ?? '').join('');
+    return [...costs.matchAll(/\{([^}]+)\}/g)].flatMap((m) => COLORS.filter((c) => m[1]!.split('/').includes(c)).slice(0, 1));
+  }
+  if (what === 'DoubleManaInPool') { const pool = g.player(ctx.controller).mana; return MANA_ORDER.flatMap((c) => Array(pool[c]).fill(c) as ManaSymbol[]); }
+  if (what === 'LastNotedType') return [...String((ctx.source ?? ctx.sourceLki?.obj)?.special?.notedMana ?? '')] as ManaSymbol[];
+  return null;
+}
+
 const MAX_OPTIONS = 260;
 
 function options(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
@@ -86,6 +105,7 @@ function options(ctx: Ctx, ab: ScriptAbility): ManaSymbol[][] | null {
   const repeat = (sy: ManaSymbol[]): ManaSymbol[][] => sy.map((x) => Array(amount).fill(x) as ManaSymbol[]);
   if (!prod) return null;
   if (prod === 'Special EnchantedManaCost') return enchantedCost(ctx);
+  if (prod.startsWith('Special ')) { const made = specialMana(ctx, prod.slice(8).trim()); return made && [made]; }
   if (prod === 'Any') return repeat(COLORS);
   if (prod.startsWith('Combo')) {
     const rest = prod.slice(5).trim();

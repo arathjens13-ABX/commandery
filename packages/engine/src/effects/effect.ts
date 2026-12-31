@@ -29,6 +29,8 @@ registerEffect('Effect', {
     if (ab.params.AtEOT && ctx.source?.zone === 'battlefield') atNextEndStep(ctx, [ctx.source.id], ab.params.AtEOT);
     const g = ctx.g;
     const p = ab.params;
+    // Approach of the Second Sun: only a mark
+    if (p.Name && Object.keys(p).every((k) => ['DB', 'Name', 'Duration'].includes(k))) { const k = `mark:${ctx.controller}:${p.Name}`; g.s.abilityUses[k] = (g.s.abilityUses[k] ?? 0) + 1; return; }
     // Droning Bureaucrats
     if (p.SetChosenNumber !== undefined && ctx.source) ctx.source.chosen.number = evalNum(ctx, p.SetChosenNumber);
     const given = (p.Abilities ?? '').split(',').map((x) => x.trim()).filter(Boolean).map((nm) => {

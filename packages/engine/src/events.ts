@@ -49,6 +49,8 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
   if (ev.type === 'CounterAdded' && ev.card) { ev.extra = { ...ev.extra, firstThisTurn: !s.turnInfo.tally?.[`ctrobj:${ev.card}`] }; bump(s, `ctrobj:${ev.card}`); }
   if (ev.type === 'DamageDone' && ev.target?.kind === 'object') bump(s, `dmgto:${ev.target.id}`, ev.amount ?? 0);
   if (ev.type === 'DamageDone' && ev.target?.kind === 'player' && ev.source) bump(s, `dmgpl:${ev.source}>${ev.target.id}`, ev.amount ?? 0);
+  // Shape of the Wiitigo
+  if ((ev.type === 'Attacks' || ev.type === 'Blocks') && ev.card) s.abilityUses[`fought:${ev.card}`] = s.turn;
   // Gravestorm
   if (ev.type === 'ChangesZone' && ev.from === 'battlefield' && ev.to === 'graveyard') { const t = (s.turnInfo.tally ??= {}); t.bf2gy = (t.bf2gy ?? 0) + 1; }
   const seen = new Set<string>();

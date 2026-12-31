@@ -674,10 +674,14 @@ export function sorceryTiming(g: G, player: PlayerId): boolean {
   return s.activePlayer === player && (s.step === 'main1' || s.step === 'main2') && s.stack.length === 0;
 }
 
-export function canPlayLandNow(g: G, player: PlayerId, card?: GameObject): boolean {
+export function landPlaysLeft(g: G, player: PlayerId): number {
   const p = g.player(player);
+  return 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', player) + extraLandPlays(g, player) - p.landsPlayed;
+}
+
+export function canPlayLandNow(g: G, player: PlayerId, card?: GameObject): boolean {
   if (queryStatic(g, 'CantPlayLand', player, { card })) return false;
-  return sorceryTiming(g, player) && p.landsPlayed < 1 + p.landsPlayableExtra + staticAmount(g, 'AdditionalLandDrop', player) + extraLandPlays(g, player);
+  return sorceryTiming(g, player) && landPlaysLeft(g, player) > 0;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -868,7 +872,7 @@ function staticAlternativeCosts(g: G, player: PlayerId, obj: GameObject): { cost
   for (const st of c0.statics) consider(st, obj, c0.svars);
   for (const id of g.s.battlefield) {
     const src = g.s.objects[id];
-    if (!src || src.id === obj.id || (src.controller !== player && !chars(g, src).statics.some((s) => s.params.MayPlayPlayer))) continue;
+    if (!src || src.id === obj.id || (src.controller !== player && !chars(g, src).statics.some((s) => s.params.MayPlayPlayer || (s.api.split(',').includes('AlternativeCost') && !s.params.ValidPlayer && s.params.ValidSA === 'Spell')))) continue; // Dream Halls
     const c = chars(g, src);
     c.statics.forEach((st, si) => consider(st, src, c.svars, si));
   }
@@ -933,6 +937,14 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
         continue;
       }
       out.push({ obj, faceIndex: fi, alt: grant.free ? 'free' : 'mayplay', label: `${f.name} (from ${obj.zone})`, slots: grant.free ? [] : pc.slots, hasX: !grant.free && pc.hasX, extra: null, castFrom: obj.zone, commander: false });
+    }
+    // Gravecrawler and Rooftop Storm
+    if (!grant.free && !grant.altCost && !d0.faces[0]!.types.cardTypes.includes('Land')) for (const alt of staticAlternativeCosts(g, player, obj)) {
+      if (alt.limitKey && grant.limitKey) continue;
+      const pcs = parseCosts(alt.cost), more = grant.raiseCost ? parseCosts(grant.raiseCost.trim()) : null;
+      if ([pcs, more].some((x) => x && (x.unsupported.length || x.tap || x.untap))) continue;
+      const extra = pcs.parts.length && more?.parts.length ? { ...pcs, parts: [...pcs.parts, ...more.parts] } : pcs.parts.length ? pcs : more?.parts.length ? more : null;
+      out.push({ obj, faceIndex: 0, alt: 'mayplay', label: `${d0.faces[0]!.name} (from ${obj.zone}, ${shortReason(alt.label)})`, slots: [...pcs.slots, ...(more?.slots ?? [])], hasX: pcs.hasX, extra, castFrom: obj.zone, commander: false, ...(alt.limitKey ? { limitKey: alt.limitKey } : {}), ...(alt.flash ? { timing: 'instant' as const } : {}) });
     }
     if (grant.anyMana) for (const o of out.slice(before)) o.anyMana = grant.anyMana;
     if (grant.flash) for (const o of out.slice(before)) o.timing = 'instant';
@@ -1957,6 +1969,13 @@ export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: n
   const face = signatureWaits(g, player, o) ? undefined : g.def(o)?.faces[castOptionsFor(g, player, o)[optionKey]?.faceIndex ?? o.faceIndex];
   return yield* during(g, { stage: 'casting', id: objId, name: face?.name ?? g.nameOf(o), by: player, text: face?.oracle }, castSpellInner(g, player, objId, optionKey));
 }
+const castHow = (alt: string | undefined, from: string): string => {
+  const zone = from === 'hand' || from === 'command' ? '' : ` from ${from}`;
+  if (!alt || alt === 'mayplay') return alt ? zone : '';
+  if (alt === 'free') return `${zone} without paying its mana cost`;
+  if (alt === 'altcost') return `${zone} for a different cost`;
+  return ` (${alt})`;
+};
 function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: number): Gen<boolean> {
   const obj0 = g.mustObj(objId);
   const opts = signatureWaits(g, player, obj0) ? [] : castOptionsFor(g, player, obj0);
@@ -2425,7 +2444,7 @@ function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: num
   const lost = chNow.keywords.filter((k) => !after.includes(k));
   if (lost.length) g.s.effects.push({ id: ++g.s.nextMisc, ts: g.ts(), turn: g.s.turn, controller: player, source: moved.id, duration: 'forever', objs: [moved.id], mods: { addKeywords: lost } });
   if (limKey) { const t = (ti.tally ??= {}); t[limKey] = (t[limKey] ?? 0) + 1; }
-  g.log(`${g.pn(player)} casts ${faceDownCast ? 'a face-down creature spell' : g.r(moved)}${item.alt ? ` (${item.alt})` : ''}${Object.values(item.targets).flat().length ? ' targeting ' + describeTargets(g, Object.values(item.targets).flat()) : ''}.`, { kind: 'action', player });
+  g.log(`${g.pn(player)} casts ${faceDownCast ? 'a face-down creature spell' : g.r(moved)}${castHow(item.alt, fromZone)}${Object.values(item.targets).flat().length ? ' targeting ' + describeTargets(g, Object.values(item.targets).flat()) : ''}.`, { kind: 'action', player });
   g.touch();
   emit(g, { type: 'SpellCast', card: moved.id, player, extra: { from: fromZone, x, stormBefore: g.s.stormCount - 1 } });
   if (spent.total > 0) {

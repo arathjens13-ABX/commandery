@@ -5,6 +5,23 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Combos that didn't work
+Found by playing the most popular Commander combos through the game.
+- **Approach of the Second Sun** now wins when you cast it the second time. It never did.
+- **Second, third or seventh from the top:** Teferi, Hero of Dominaria, the God-Eternals, Oust, Approach of the Second Sun, Temporal Cleansing and about 25 more put the card at the right depth. It went on top.
+- **Drannith Magistrate** only stops spells from outside the hand. It stopped every spell.
+- **Grindstone, Sphinx's Tutelage, The Tale of Tamiyo and Demonic Covenant** repeat when the milled cards match, so Painter's Servant with Grindstone works.
+- **Bloom Tender, Faeburrow Elder, Tarnation Vista, Sunbird Standard, Charmed Pendant, Doubling Cube, Jeweled Amulet and Ice Cauldron** make their mana.
+- **Magecraft** (Storm-Kiln Artist, Archmage Emeritus, Witherbloom Apprentice and 30 more) counts copies too.
+- **Infect, wither and toxic** count as putting counters, so Vorinclex doubles them and Nest of Scarabs sees them. Vraska, Betrayal's Sting with Vorinclex wins at once.
+- **Rooftop Storm, Fist of Suns and similar cards** also work for spells you cast from the graveyard, exile or library, such as Gravecrawler. Dream Halls works for every player.
+- **Whenever you sacrifice a Food, artifact or creature** looks at the permanent as it was, so Ygra, Eater of All works with Experimental Confectioner.
+- **Gatta and Luzzu, and Sokrates** do what they say after preventing the damage.
+- **Quicksilver Elemental** can gain a once-a-turn ability again and use it again (Vivi Ornitier).
+- **Stuffy Doll with Pariah** is a draw. It ran on and on.
+- **Tovolar, Dire Overlord, Squall, Gunblade Duelist, Dalkovan Outrider, Thorna and Twigtooth, Vigorous Farming, Shape of the Wiitigo and Animal Friend** find the right cards.
+- **The game log** says "from graveyard" or "without paying its mana cost" instead of "(mayplay)" and "(free)".
+
 ### Endless loops
 - **A loop nobody can stop is now a draw**, as the rules say: Worldgorger Dragon with Animate Dead, three Oblivion Rings, Polyraptor with Marauding Raptor. They used to run on and on and hold up every other game on the server.
 - **If someone could still stop it**, they are told first: "This keeps repeating. If nobody stops it, the game is a draw." Players with only lands get that chance too, so Worldgorger Dragon can still make its mana.

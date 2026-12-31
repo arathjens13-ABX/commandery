@@ -453,6 +453,12 @@ export function addCounters(g: G, target: TargetRef, type: string, n: number, pl
   emit(g, { type: 'CounterAdded', player: p.id, amount: n, extra: { counter: type, placer } });
   return n;
 }
+/** CR 120.3b, 120.3d: infect, wither, toxic */
+function* countersFromDamage(g: G, target: TargetRef, type: string, n: number, placer?: PlayerId): Gen<void> {
+  if (n <= 0) return;
+  const rep = yield* applyReplacements(g, { type: 'AddCounter', target, amount: n, extra: { counter: type, placer } });
+  if (!rep.prevented) addCounters(g, target, type, rep.ev.amount ?? n, placer);
+}
 /** Fear of Sleep Paralysis */
 function counterRemovalForbidden(g: G, o: GameObject, type: string): boolean {
   for (const id of g.s.battlefield) {
@@ -633,7 +639,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
       const infect = srcChars && hasKeyword(srcChars, 'Infect');
       // Everlasting Torment
       const wither = (srcChars && hasKeyword(srcChars, 'Wither')) || queryStatic(g, 'WitherDamage', null);
-      if (infect || wither) t.counters['M1M1'] = (t.counters['M1M1'] ?? 0) + amt;
+      if (infect || wither) yield* countersFromDamage(g, target, 'M1M1', amt, srcObj?.controller);
       else t.damage += amt;
       if (srcChars && hasKeyword(srcChars, 'Deathtouch')) t.deathtouched = true;
     }
@@ -643,7 +649,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     if (!opts.noPrevention && (protectedFromEverything(g, p.id) || playerProtectedFrom(g, p.id, srcObj ?? undefined))) return 0;
     if (srcObj && g.s.turnInfo.playerProt?.[p.id]?.includes(srcObj.controller)) return 0; // protection from the source's controller
     const infect = (srcChars && hasKeyword(srcChars, 'Infect')) || queryStatic(g, 'InfectDamage', p.id);
-    if (infect) p.poison += amt;
+    if (infect) yield* countersFromDamage(g, target, 'POISON', amt, srcObj?.controller);
     else if (!queryStatic(g, 'CantChangeLife', p.id) && !queryStatic(g, 'CantLoseLife', p.id)) {
       const lost = applyLifeReduced(g, p.id, amt, true);
       p.life -= lost;
@@ -663,7 +669,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     // CR 903.10a
     if (opts.combat && srcObj?.commanderKey) p.cmdrDamage[srcObj.commanderKey] = (p.cmdrDamage[srcObj.commanderKey] ?? 0) + amt;
     const toxic = srcChars?.keywords.filter((k) => keywordName(k) === 'Toxic') ?? [];
-    if (opts.combat && toxic.length) for (const k of toxic) p.poison += parseInt(keywordArg(k), 10) || 0;
+    if (opts.combat && toxic.length) yield* countersFromDamage(g, target, 'POISON', toxic.reduce((n, k) => n + (parseInt(keywordArg(k), 10) || 0), 0), srcObj?.controller);
     // CR 724.2
     if (opts.combat && g.s.monarch === p.id && srcObj && srcObj.controller !== p.id && srcChars?.types.includes('creature')) crown = srcObj.controller;
     // CR 725.2

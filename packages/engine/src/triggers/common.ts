@@ -24,6 +24,8 @@ export function trigFc(tc: TrigCtx, ev?: GameEvent): FilterCtx {
 
 export function eventCard(tc: TrigCtx, ev: GameEvent): GameObject | undefined {
   if (ev.from === 'battlefield' && ev.cardLki && ev.type === 'ChangesZone') return ev.cardLki.obj;
+  // Ygra, Eater of All and Experimental Confectioner
+  if (ev.type === 'Sacrificed' && ev.cardLki) return ev.cardLki.obj;
   if (ev.card) return tc.g.obj(ev.card) ?? (ev.cardLki?.obj);
   return ev.cardLki?.obj;
 }

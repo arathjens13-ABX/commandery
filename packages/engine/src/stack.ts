@@ -61,7 +61,9 @@ export function* putPendingTriggers(g: G): Gen<boolean> {
   return added;
 }
 
-const isHousekeeping = (t: PendingTrigger): boolean => t.trigger.params.Static === 'True' && !t.ability.params.SubAbility && ['Cleanup', 'Bookkeeping', 'StoreSVar', 'KWAtNextEnd', 'BlitzSacAtEnd'].includes(t.ability.api);
+// Approach of the Second Sun
+const onlyMarks = (t: PendingTrigger): boolean => t.trigger.params.Static === 'True' && t.ability.api === 'Effect' && Object.keys(t.ability.params).every((k) => ['DB', 'Name', 'Duration'].includes(k));
+const isHousekeeping = (t: PendingTrigger): boolean => t.trigger.params.Static === 'True' && !t.ability.params.SubAbility && ['Cleanup', 'Bookkeeping', 'StoreSVar', 'KWAtNextEnd', 'BlitzSacAtEnd'].includes(t.ability.api) || onlyMarks(t);
 function* keepHouse(g: G, t: PendingTrigger): Gen<void> {
   const source = g.obj(t.source);
   const sourceLki = g.s.lki[t.source];
