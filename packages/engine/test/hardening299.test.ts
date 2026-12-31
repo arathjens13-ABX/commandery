@@ -49,3 +49,20 @@ describe('targets and counters a later step reads', () => {
     expect(p.log().join(' ')).toContain('goads Serra Angel');
   });
 });
+
+// CR 800.4a
+describe('an attacker who leaves while blocks are declared', () => {
+  it('is dropped from combat', () => {
+    const p = new Play({ mine: ['Grizzly Bears'], theirs: ['Serra Angel'], others: [['Air Elemental']] });
+    drive(p.game, (pend, gm) => {
+      const d = pend.decision;
+      if (d.kind === 'declareBlockers') return 'stop';
+      if (d.kind === 'declareAttackers') return { kind: 'attackers', attacks: [{ attacker: d.attackers[0].id, target: d.attackers[0].canAttack.find((t) => t.kind === 'player' && t.id === p.opp)! }] };
+      return d.kind === 'priority' ? undefined : botRespond(gm, pend.player as PlayerId) as never;
+    });
+    p.game.concede(p.me);
+    const now = p.game.pending()!;
+    if (now.decision.kind === 'declareBlockers') expect(p.game.respond(now.player, now.decision.id, { kind: 'blockers', blocks: [] }).ok).toBe(true);
+    expect(p.life(p.opp)).toBe(40);
+  });
+});
