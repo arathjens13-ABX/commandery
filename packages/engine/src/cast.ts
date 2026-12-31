@@ -1191,8 +1191,12 @@ export function castOptionsFor(g: G, player: PlayerId, obj: GameObject): CastOpt
     for (const k of kws) {
       if (keywordName(k) !== 'Flashback') continue;
       const cost = keywordArg(k) || (f.manaCost ?? '').replace(/\{([^}]+)\}/g, ' $1').trim();
-      const pcs = parseCosts(cost);
+      // Visions of Glory
+      const [costStr, ...rest] = cost.split(':');
+      let pcs = parseCosts(costStr);
       if (pcs.unsupported.length) continue;
+      const less = /ReduceCost\$ (\w+)/.exec(rest.join(':'))?.[1];
+      if (less) pcs = { ...pcs, slots: addGeneric(pcs.slots, -Math.min(evalNum(ctxForSource(g, obj, f.svars), less), pcs.slots.reduce((n, sl) => n + (sl.t === 'generic' ? sl.n : 0), 0))) };
       out.push({ obj, faceIndex: 0, alt: 'flashback', label: `${f.name} (flashback)`, slots: pcs.slots, hasX: pcs.hasX, extra: pcs, castFrom: 'graveyard', commander: false });
     }
     for (const k of f.keywords) {
@@ -1514,6 +1518,13 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
       if (f?.types.cardTypes.includes('Land') && !o.isToken) out.push({ kind: 'playLand', objId: o.id, faceIndex: 0, action: { id: id(), type: 'playLand', card: o.id, faceIndex: 0, label: `Play ${f.name} (from ${o.zone})` } });
     }
   }
+  // Midgar, City of Mako: the land, after its adventure
+  if (landOk) {
+    for (const o of g.inZone('exile', player)) {
+      const f = o.onAdventure && !granted.includes(o) ? g.def(o)?.faces[0] : undefined;
+      if (f?.types.cardTypes.includes('Land') && !queryStatic(g, 'CantPlayLand', player, { card: o })) out.push({ kind: 'playLand', objId: o.id, faceIndex: 0, action: { id: id(), type: 'playLand', card: o.id, faceIndex: 0, label: `Play ${f.name} (from exile)` } });
+    }
+  }
   const castable = castableCards(g, player, granted);
   const splitSecond = splitSecondActive(g);
   const offerCasts = (o: GameObject, from?: GameObject): void => {
@@ -1695,7 +1706,7 @@ export function playStates(g: G, player: PlayerId, asked: boolean): Map<ObjectId
     if (inHand && !asked) continue;
     const found: PlayState[] = [];
     const d = g.def(o);
-    const land = !o.isToken && (inHand || granted.includes(o)) && (inHand && d?.layout === 'modal_dfc' ? d.faces : d?.faces.slice(0, 1) ?? []).some((f) => f.types.cardTypes.includes('Land'));
+    const land = !o.isToken && (inHand || granted.includes(o) || (o.zone === 'exile' && !!o.onAdventure)) && (inHand && d?.layout === 'modal_dfc' ? d.faces : d?.faces.slice(0, 1) ?? []).some((f) => f.types.cardTypes.includes('Land'));
     if (land) {
       const wait: PlayWait | undefined = queryStatic(g, 'CantPlayLand', player, { card: o }) ? 'stopped' : !sorceryTiming(g, player) ? 'timing' : !canPlayLandNow(g, player) ? 'landUsed' : undefined;
       found.push(wait ? { wait } : {});
@@ -1803,7 +1814,8 @@ function hasLegalTargetsToCast(g: G, player: PlayerId, o: GameObject, opt: CastO
   const face = faceFor(g, o, opt.faceIndex);
   if (!face) return false;
   const root = spellRoot(face);
-  if (root.api === 'Charm') return true;
+  // CR 702.96b: an overloaded spell has no targets
+  if (root.api === 'Charm' || opt.alt === 'overload') return true;
   const ctx = ctxFor(g, { controller: player, source: o, svars: face.svars });
   // March of Otherworldly Light: some X you could pay must have a target
   if (opt.hasX && /\bcmc(LE|EQ)X\b/.test(root.params.ValidTgts ?? '')) {
@@ -2083,7 +2095,8 @@ function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: num
   // Toxic Deluge, Fire Covenant
   // Urgent Necropsy, Liesa, Shroud of Dusk
   const workedOutX = !!face.svars.X && face.svars.X !== 'Count$xPaid';
-  const addlXParts = faceDownCast || workedOutX ? [] : (addedCostParts(g, player, moved, face, undefined, opt.alt)?.parts ?? []).filter((p) => p.n === 'X');
+  // Flash of Insight, Conflagrate: X is how much the other cost takes
+  const addlXParts = faceDownCast || workedOutX ? [] : [...(addedCostParts(g, player, moved, face, undefined, opt.alt)?.parts ?? []), ...(opt.extra?.parts ?? [])].filter((p) => p.n === 'X');
   // Nahiri's Sacrifice
   const announced = !faceDownCast && face.abilities.some((a) => a.kind === 'SP' && a.params.Announce === 'X');
   const needsX = opt.hasX || (opt.extra?.hasX ?? false) || addlXParts.length > 0 || announced;
@@ -2111,7 +2124,8 @@ function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: num
     if (announced && !opt.hasX && !(opt.extra?.hasX ?? false) && !addlXParts.length) maxX = Math.max(0, ...g.battlefieldOf(player).map((o) => chars(g, o).cmc));
     maxX = capX(g, player, moved, face.svars, root?.params.XMax, maxX);
     if (early === 'Spell.XCostLE3') maxX = Math.min(maxX, 3);
-    const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${face.name}`, sourceId: moved.id, min: 0, max: maxX, cancellable: true };
+    // Light Up the Night
+    const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${face.name}`, sourceId: moved.id, min: Math.min(opt.extra?.xMin ?? 0, maxX), max: maxX, cancellable: true };
     if (resp.kind === 'cancel') return fail();
     x = resp.kind === 'number' ? resp.value : 0;
   }
