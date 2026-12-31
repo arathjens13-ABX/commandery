@@ -57,11 +57,13 @@ export function validSA(g: G, spec: string, item: StackItem, controller: string)
 
 registerTrigger('AbilityCast', {
   handledParams: ['ValidCard', 'ValidActivatingPlayer', 'ValidSA', 'ActivationLimit'],
-  events: ['AbilityCast'],
+  events: ['AbilityCast', 'TapsForMana'],
   matches(tc, ev) {
     const p = tc.trig.params;
     if (p.ValidCard && !validCard(tc, ev)) return false;
     if (!validPlayer(tc, ev, 'ValidActivatingPlayer', ev.player)) return false;
+    // Avalanche of Sector 7
+    if (ev.type === 'TapsForMana') return p.ValidSA === 'Activated.OppCtrl' && ev.player !== tc.controller;
     if (p.ValidSA) {
       const id = (ev.extra as { stackId?: string } | undefined)?.stackId;
       const item = id ? tc.g.s.stack.find((i) => i.id === id) : undefined;

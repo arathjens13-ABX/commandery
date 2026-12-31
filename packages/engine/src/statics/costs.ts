@@ -125,7 +125,8 @@ function costStatic(mode: 'ReduceCost' | 'RaiseCost') {
         }
         return 0;
       }
-      let amt = p.Amount !== undefined ? staticNum(sc, 'Amount', 1, sc.source === o ? { x: (extra?.x as number | undefined) ?? 0, item: extra?.item as StackItem | undefined } : undefined) : p.Cost ? parseInt(p.Cost, 10) || 0 : 1;
+      const ann = sc.source === o ? (extra?.item as StackItem | undefined)?.announced : undefined;
+      let amt = p.Amount !== undefined ? staticNum(ann ? { ...sc, svars: { ...sc.svars, ...ann } } : sc, 'Amount', 1, sc.source === o ? { x: (extra?.x as number | undefined) ?? 0, item: extra?.item as StackItem | undefined } : undefined) : p.Cost ? parseInt(p.Cost, 10) || 0 : 1;
       if (p.MinMana && typeof extra?.manaCount === 'number') amt = Math.min(amt, Math.max(0, (extra.manaCount as number) - (parseInt(p.MinMana, 10) || 0)));
       return amt;
     },

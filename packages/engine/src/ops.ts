@@ -16,6 +16,7 @@ import { auraLegal, auraLegalPlayer } from './sba.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
 import { keywordName, keywordArg } from './registry.js';
 import { queryStatic, staticAmount } from './statics.js';
+import { goaders } from './combat.js';
 
 export interface MoveOpts {
   /** Opposition Agent */
@@ -263,6 +264,12 @@ export function enteringChars(g: G, o: GameObject, controller: PlayerId): Chars 
 function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneName, opts: MoveOpts): GameObject | null {
   const s = g.s;
   const wasOnBattlefield = from === 'battlefield';
+  // CR 603.10a
+  if (wasOnBattlefield && s.combat) {
+    const attacking = s.combat.attackers.some((a) => a.id === old.id);
+    const blocking = !!s.combat.blocks[old.id]?.length;
+    if (attacking || blocking) lki.obj.special = { ...lki.obj.special, lkiAttacking: attacking, lkiBlocking: blocking, lkiAlone: attacking ? s.combat.attackers.length === 1 : Object.keys(s.combat.blocks).length === 1, lkiGoaded: goaders(g, old).length > 0 };
+  }
   removeFromZone(g, old);
   if (wasOnBattlefield) {
     unattachAll(g, old.id);
@@ -601,6 +608,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
   if (amt <= 0) return 0;
   // Pariah, Palisade Giant
   if (r.ev.target && (r.ev.target.kind !== target.kind || r.ev.target.id !== target.id)) target = r.ev.target;
+  let crown: PlayerId | undefined;
   if (target.kind === 'object') {
     const t = g.obj(target.id);
     if (!t) return 0;
@@ -657,7 +665,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     const toxic = srcChars?.keywords.filter((k) => keywordName(k) === 'Toxic') ?? [];
     if (opts.combat && toxic.length) for (const k of toxic) p.poison += parseInt(keywordArg(k), 10) || 0;
     // CR 724.2
-    if (opts.combat && g.s.monarch === p.id && srcObj && srcObj.controller !== p.id && srcChars?.types.includes('creature')) becomeMonarch(g, srcObj.controller);
+    if (opts.combat && g.s.monarch === p.id && srcObj && srcObj.controller !== p.id && srcChars?.types.includes('creature')) crown = srcObj.controller;
     // CR 725.2
     if (opts.combat && g.s.initiative === p.id && srcObj && srcObj.controller !== p.id && srcChars?.types.includes('creature')) yield* takeInitiative(g, srcObj.controller);
   }
@@ -681,6 +689,8 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
   if (srcObj && !opts.combat) { const tl = (g.s.turnInfo.tally ??= {}); tl[`ncdmgby:${srcObj.id}`] = (tl[`ncdmgby:${srcObj.id}`] ?? 0) + amt; }
   g.touch();
   emit(g, { type: 'DamageDone', source: srcObj?.id, sourceLki: opts.sourceLki, target, amount: amt, isCombat: !!opts.combat, player: target.kind === 'player' ? target.id : undefined });
+  // Tamiyo, Upriser Crowned
+  if (crown) becomeMonarch(g, crown);
   return amt;
 }
 

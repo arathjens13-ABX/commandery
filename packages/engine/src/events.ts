@@ -64,11 +64,9 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
   if (ev.type === 'Sacrificed' && ev.cardLki && ev.oldId) add(ev.cardLki.obj, ev.cardLki);
   // CR 603.10a
   if (lookback && ((ev.type === 'ChangesZone' && ev.from === 'battlefield') || ev.type === 'Sacrificed')) for (const l of lookback) add(l.obj, l);
-  if (ev.type === 'ChangesZone' || ev.type === 'SpellCast' || ev.type === 'Drawn' || ev.type === 'Phase' || ev.type === 'Discarded') {
-    for (const p of s.seatOrder) for (const z of ['hand', 'graveyard', 'exile'] as const) for (const id of s.lists[p][z]) {
-      const o = s.objects[id];
-      if (o && usesOtherZones(g, o)) add(o);
-    }
+  for (const p of s.seatOrder) for (const z of ['hand', 'graveyard', 'exile'] as const) for (const id of s.lists[p][z]) {
+    const o = s.objects[id];
+    if (o && usesOtherZones(g, o)) add(o);
   }
   // Narcomoeba, Serra Avatar
   const arrived = ev.type === 'ChangesZone' && ev.from !== 'battlefield' && (ev.to === 'graveyard' || ev.to === 'exile') ? ev.card : undefined;
@@ -228,6 +226,8 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
   }
   const ctx = ctxForSource(g, tc.source, tc.svars);
   ctx.controller = ctrl;
+  // Verrak, Warped Sengir
+  ctx.event = _ev;
   // Inventors' Fair
   for (const w of ['Metalcraft', 'Threshold', 'Delirium', 'Hellbent']) if (p[w] === 'True' && !conditionOk(ctx, { Condition: w })) return false;
   // CR 603.4

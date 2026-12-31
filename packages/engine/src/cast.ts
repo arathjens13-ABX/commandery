@@ -1561,6 +1561,30 @@ const castableCards = (g: G, player: PlayerId, granted: GameObject[]): GameObjec
 
 const grantedCards = (g: G, player: PlayerId): GameObject[] => [...mayPlayGrants(g, player).keys()].map((id) => g.obj(id)).filter((o): o is GameObject => !!o && (o.zone !== 'hand' || o.owner !== player) && o.zone !== 'command');
 
+// March of Otherworldly Light, Explosive Singularity
+function announcedName(face: CardFace | Chars): string | undefined {
+  const name = face.abilities.find((a) => a.kind === 'SP' && a.params.Announce)?.params.Announce;
+  return name && face.svars[name] === 'Number$0' ? name : undefined;
+}
+
+function announcedMost(g: G, player: PlayerId, obj: GameObject, face: CardFace | Chars, name: string): number {
+  const all = addedCostParts(g, player, obj, face);
+  const parts = all?.parts.filter((p) => String(p.n) === name || face.svars[String(p.n)] === `SVar$${name}`) ?? [];
+  if (!parts.length) return 0;
+  const can = (n: number) => canPayParts(g, player, obj, { ...all!, slots: [], parts: parts.map((p) => ({ ...p, n: String(n) })) }, 0);
+  let most = 0;
+  while (most < 99 && can(most + 1)) most++;
+  return most;
+}
+
+/** Generic mana the announced payments take off. */
+function discountOf(g: G, player: PlayerId, opt: CastOption, item: StackItem): number {
+  const generic = (it?: StackItem) => totalCastSlots(g, player, opt, 50, [], undefined, undefined, it).reduce((n, sl) => n + (sl.t === 'generic' ? sl.n : 0), 0);
+  return generic() - generic(item);
+}
+
+const announcing = (name: string, n: number) => ({ announced: { [name]: `Number$${n}` } }) as unknown as StackItem;
+
 /** Torgaar, Gorex, Dargo: the most that can be given up for the discount */
 function discountX(g: G, player: PlayerId, opt: CastOption): number {
   if (opt.hasX || opt.extra?.hasX || opt.alt === 'facedown' || !faceChars(g, opt.obj, opt.faceIndex).statics.some((st) => st.api === 'ReduceCost' && st.params.Relative === 'True')) return 0;
@@ -1583,6 +1607,9 @@ function castCheck(g: G, player: PlayerId, o: GameObject, opt: CastOption): { wa
   if (g.player(player).epic?.length || queryStatic(g, 'CantBeCast', o, { player })) return { wait: 'stopped', slots: [] };
   const give = discountX(g, player, opt), full = totalCastSlots(g, player, opt, 0);
   let slots = give ? totalCastSlots(g, player, opt, give) : full;
+  const named = opt.alt === 'facedown' ? undefined : announcedName(fc);
+  const most = named ? announcedMost(g, player, o, fc, named) : 0;
+  if (named && most) slots = totalCastSlots(g, player, opt, 0, [], undefined, undefined, announcing(named, most));
   if (opt.alt !== 'facedown') slots = reduceForAffordability(g, player, o, slots);
   if (opt.alt === 'harmonize') slots = addGeneric(slots, -Math.max(0, ...g.battlefieldOf(player).filter((c) => !c.tapped && chars(g, c).types.includes('creature')).map((c) => chars(g, c).power ?? 0)));
   // X spells
@@ -1600,8 +1627,9 @@ function castCheck(g: G, player: PlayerId, o: GameObject, opt: CastOption): { wa
   if (opt.extra && !canPayParts(g, player, o, opt.extra)) return { wait: 'cost', slots };
   const addl = opt.alt === 'facedown' ? null : addedCostParts(g, player, o, fc, undefined, opt.alt);
   if (addl && (addl.unsupported.length || !canPayParts(g, player, o, addl))) return { wait: 'cost', slots };
-  if (!hasLegalTargetsToCast(g, player, o, opt, fc)) return { wait: 'targets', slots };
-  return { slots: give ? full : slots };
+  const bonus = named && most ? discountOf(g, player, opt, announcing(named, most)) : 0;
+  if (!hasLegalTargetsToCast(g, player, o, opt, fc, bonus)) return { wait: 'targets', slots };
+  return { slots: give || most ? full : slots };
 }
 
 function manaShort(g: G, player: PlayerId, o: GameObject, slots: CostSlot[]): string {
@@ -1736,12 +1764,21 @@ function costTextOf(pc: ParsedCosts, name: string): string {
   return [pc.manaText, pc.tap ? '{T}' : '', pc.untap ? '{Q}' : '', ...pc.parts.map((p) => costWords(p.raw, name))].filter(Boolean).join(', ') || '0';
 }
 
-function hasLegalTargetsToCast(g: G, player: PlayerId, o: GameObject, opt: CastOption, fc: Chars): boolean {
+function hasLegalTargetsToCast(g: G, player: PlayerId, o: GameObject, opt: CastOption, fc: Chars, bonus = 0): boolean {
   const face = faceFor(g, o, opt.faceIndex);
   if (!face) return false;
   const root = spellRoot(face);
   if (root.api === 'Charm') return true;
   const ctx = ctxFor(g, { controller: player, source: o, svars: face.svars });
+  // March of Otherworldly Light: some X you could pay must have a target
+  if (opt.hasX && /\bcmc(LE|EQ)X\b/.test(root.params.ValidTgts ?? '')) {
+    for (let x = maxAffordableX(g, player, opt) + bonus; x >= 0; x--) {
+      ctx.x = x;
+      ctx.xSet = true;
+      if (collectNeeds(ctx, root).every((n) => n.legal.length >= n.min)) return true;
+    }
+    return false;
+  }
   const needs = collectNeeds(ctx, root);
   const aura = opt.alt === 'bestow' ? 'Creature' : opt.alt === 'mutate' ? 'Creature.nonHuman+YouOwn' : auraSpec(fc);
   if (aura && root.api === '__Permanent') {
@@ -2008,8 +2045,25 @@ function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: num
   // Nahiri's Sacrifice
   const announced = !faceDownCast && face.abilities.some((a) => a.kind === 'SP' && a.params.Announce === 'X');
   const needsX = opt.hasX || (opt.extra?.hasX ?? false) || addlXParts.length > 0 || announced;
+  const named = faceDownCast ? undefined : announcedName(face);
+  let discount = 0;
+  if (named) {
+    const most = announcedMost(g, player, moved, face, named);
+    if (most > 0) {
+      // The fewest that leaves the rest payable
+      let least = 0;
+      while (least < most && !canAffordSlots(g, player, reduceForAffordability(g, player, moved, totalCastSlots(g, player, opt, 0, [], undefined, undefined, announcing(named, least))), undefined, moved)) least++;
+      const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `${face.name}: how many to give up for a cheaper cost?`, sourceId: moved.id, min: least, max: most, cancellable: true };
+      if (resp.kind === 'cancel') return fail();
+      const n = resp.kind === 'number' ? Math.max(least, Math.min(most, resp.value)) : least;
+      item.svars = { ...item.svars, [named]: `Number$${n}` };
+      ctx.svars = item.svars;
+      item.announced = { [named]: `Number$${n}` };
+      discount = discountOf(g, player, opt, item);
+    }
+  }
   if (needsX) {
-    let maxX = opt.hasX || (opt.extra?.hasX ?? false) ? maxAffordableX(g, player, opt) : 99;
+    let maxX = opt.hasX || (opt.extra?.hasX ?? false) ? maxAffordableX(g, player, opt) + discount : 99;
     for (const xp of addlXParts) maxX = mostPaid(g, player, moved, { ...parseCosts(''), parts: [xp] }, maxX, ctx);
     const root = face.abilities.find((a) => a.kind === 'SP');
     if (announced && !opt.hasX && !(opt.extra?.hasX ?? false) && !addlXParts.length) maxX = Math.max(0, ...g.battlefieldOf(player).map((o) => chars(g, o).cmc));
@@ -2580,7 +2634,7 @@ function* activateAbilityInner(g: G, player: PlayerId, objId: ObjectId, abIdx: n
   if (loyalty) s.abilityUses[`pw:${obj.id}@${s.turn}`] = (s.abilityUses[`pw:${obj.id}@${s.turn}`] ?? 0) + 1;
   s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] = (s.abilityUses[`act:${obj.id}:${abIdx}@${s.turn}`] ?? 0) + 1;
   if (ab.params.GameActivationLimit) s.abilityUses[`game:${obj.id}:${abIdx}`] = (s.abilityUses[`game:${obj.id}:${abIdx}`] ?? 0) + 1;
-  (s.turnInfo.activatedLog ??= []).push({ id: obj.id, controller: player, loyalty, equip: ab.params.Equip === 'True', exhaust: ab.params.Exhaust === 'True' });
+  (s.turnInfo.activatedLog ??= []).push({ id: obj.id, controller: player, loyalty, equip: ab.params.Equip === 'True', exhaust: ab.params.Exhaust === 'True', cycling: ab.params.Cycling === 'True' });
   g.saveLki(obj.zone === 'battlefield' || true ? (g.obj(obj.id) ?? obj) : obj, structuredClone(chars(g, g.obj(obj.id) ?? obj)), obj.zone);
   const item: StackItem = {
     id: g.newMiscId('a'), kind: 'activated', sourceId: obj.id, sourceName: g.nameOf(obj), controller: player, ability: ab, svars: { ...c.svars }, targets, x, modes,
@@ -2591,7 +2645,7 @@ function* activateAbilityInner(g: G, player: PlayerId, objId: ObjectId, abIdx: n
   s.stack.push(item);
   g.log(`${g.pn(player)} activates ${g.r(obj)}: ${item.text || ab.api}`, { kind: 'action', player });
   g.touch();
-  emit(g, { type: 'AbilityCast', card: obj.id, cardLki: g.s.lki[obj.id], player, extra: { stackId: item.id, manaSpent: spent?.total ?? 0 } });
+  emit(g, { type: 'AbilityCast', card: obj.id, cardLki: g.s.lki[obj.id], player, amount: Number(scratch.lifePaid ?? 0), extra: { stackId: item.id, manaSpent: spent?.total ?? 0 } });
   announceTargets(g, item);
   return true;
 }

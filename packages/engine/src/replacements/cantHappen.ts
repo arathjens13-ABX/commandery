@@ -34,7 +34,8 @@ export function registerCantBeCountered(): void {
       if (!o) return false;
       const fc = withRemembered(filterCtxFor(rc.g, rc.controller, rc.source, rc.svars), rc.remembered);
       fc.selfIds = [rc.source.id];
-      if (p.ValidSA && p.ValidSA !== 'Spell') return false;
+      // Destiny Spinner
+      if (p.ValidSA && !p.ValidSA.split(',').some((v) => v === 'Spell' || (v.startsWith('Spell.') && matchesFilter(fc, `Card.${v.slice(6)}`, o)))) return false;
       if (p.ValidCard && !matchesFilter(fc, p.ValidCard, o)) return false;
       // Autumn's Veil
       if (p.ValidCause) {

@@ -255,7 +255,8 @@ function* resolveTopInner(g: G): Gen<void> {
     const p = item.trigger.params;
     let stillTrue = true;
     if (p.CheckSVar || p.IsPresent || p.Condition) {
-      try { stillTrue = conditionOk(ctxForSource(g, ctx.source ?? ctx.sourceLki?.obj, item.svars), p); } catch (e) { if (!(e instanceof UnsupportedValue)) throw e; }
+      // Verrak, Warped Sengir
+      try { stillTrue = conditionOk(Object.assign(ctxForSource(g, ctx.source ?? ctx.sourceLki?.obj, item.svars), { event: item.event }), p); } catch (e) { if (!(e instanceof UnsupportedValue)) throw e; }
     }
     if (!stillTrue) {
       g.log(`${item.sourceName}'s ability does nothing (condition no longer true).`);

@@ -96,7 +96,7 @@ r('blockingSource', (fc, c) => { const o = obj(c); return !!o && !!fc.source && 
 r('blockedBySource', (fc, c) => { const o = obj(c); return !!o && !!fc.source && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id)?.blockedBy.includes(fc.source.id); });
 // Personal Incarnation
 r('Owner', (fc, c) => !obj(c) && fc.source?.owner === c);
-r('EnchantedController', (fc, c) => { const o = obj(c); const a = fc.source?.attachedTo ? fc.g.obj(fc.source.attachedTo) : undefined; return !!o && !!a && o.controller === a.controller; });
+r('EnchantedController', (fc, c) => { const o = obj(c); const a = fc.source?.attachedTo ? fc.g.obj(fc.source.attachedTo) : undefined; return !!a && (o ? o.controller : c) === a.controller; });
 r('ChosenCtrl', (fc, c) => { const o = obj(c); return !!o && !!fc.source?.chosen.player && o.controller === fc.source.chosen.player; });
 r('TargetedPlayerCtrl', (fc, c) => { const o = obj(c); return !!o && !!fc.targets?.some((t) => t.kind === 'player' && t.id === o.controller); });
 r('TargetedPlayerOwn', (fc, c) => { const o = obj(c); return !!o && !!fc.targets?.some((t) => t.kind === 'player' && t.id === o.owner); });
@@ -272,7 +272,7 @@ r('DefenderCtrl', (fc, c) => {
   return !!def && o.controller === def;
 });
 r('NotDefinedTargeted', (fc, c) => { const o = obj(c); return !!o && !(fc.targets ?? []).some((t) => t.kind === 'object' && t.id === o.id); });
-r('IsGoaded', (fc, c) => { const o = obj(c); return !!o && goaders(fc.g, o).length > 0; });
+r('IsGoaded', (fc, c) => { const o = obj(c); return !!o && (!!o.special?.lkiGoaded || goaders(fc.g, o).length > 0); });
 r('Outlaw', (fc, c) => { const o = obj(c); return !!o && (charsOf(fc, o).allCreatureTypes || charsOf(fc, o).subtypes.some((t) => ['Assassin', 'Mercenary', 'Pirate', 'Rogue', 'Warlock'].includes(t))); });
 registerFilterPropPrefix('AttachedTo ', (fc, c, arg) => {
   const o = obj(c); const to = o?.attachedTo; if (!to) return false;
