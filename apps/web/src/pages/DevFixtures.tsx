@@ -326,6 +326,23 @@ export function withDemoStats(view: GameView, step: number): GameView {
   return { ...view, players, objects, turn: 1 + step, version: view.version + step, zones: { ...view.zones, [me]: { ...view.zones[me]!, graveyard: gy } } };
 }
 
+/** Clone, Rite of Replication */
+export function withDemoWhy(view: GameView, how: string): GameView {
+  const me = view.you;
+  if (!me || !view.pending?.mine) return view;
+  const base = Object.values(view.objects).find((o) => o.cardId)!;
+  const text = 'You may have Clone enter as a copy of any creature on the battlefield.' + (how === 'long' ? '\nWhenever Clone attacks, draw a card, then discard a card.\nAt the beginning of your upkeep, you may have Clone become a copy of another target creature until end of turn.\nWhen Clone dies, return it to its owner\'s hand.' : '');
+  const card: CardView = { ...base, id: 'why-clone', cardId: undefined, name: 'Clone', typeLine: 'Creature — Shapeshifter', types: ['creature'], text, manaCost: '{3}{U}', colors: ['U'], power: 0, toughness: 0, zone: 'stack', owner: me, controller: me, counters: {}, attachments: [], tapped: false };
+  const from = Object.values(view.objects).filter((o) => o.zone === 'battlefield' && o.types?.includes('creature')).map((o) => o.id);
+  const bf = how === 'window' ? {} : { kind: 'chooseCards', purpose: 'other', from, min: 1, max: 1, cancellable: false, prompt: 'Choose a creature to copy' };
+  const why = { name: 'Clone', stage: 'entering', by: me, card, text, ...(how === 'because' ? { because: 'Rite of Replication' } : {}) };
+  const now = how === 'because' ? 'Rite of Replication' : 'Clone';
+  return {
+    ...view, stack: [], resolving: { id: 'why-now', sourceId: 'why-now', controller: me, kind: 'spell', name: now, text: now === 'Clone' ? text : "Create a token that's a copy of target creature.", targets: [] },
+    pending: { ...view.pending, decision: { ...view.pending.decision, ...bf, sourceId: 'why-clone', why } as never },
+  };
+}
+
 export function withDrawPrompt(view: GameView): GameView {
   if (!view.you) return view;
   return { ...view, step: 'draw', pending: { player: view.you, mine: true, decision: { id: 'd-draw', player: view.you, prompt: 'Draw your card for the turn', kind: 'chooseOption', purpose: 'turnDraw', options: [{ id: 'draw', label: 'Draw a card' }], min: 1, max: 1, cancellable: false } as never } };
@@ -851,6 +868,13 @@ export function withChosenTypes(view: GameView, said: boolean): GameView {
   return { ...view, objects, log: said ? [...view.log, pick(1, view.you, 'Elf'), pick(2, opp.id, 'Goblin')] : view.log };
 }
 
+/** Space Beleren */
+export function withSectors(view: GameView): GameView {
+  const objects = { ...view.objects };
+  Object.values(objects).filter((o) => o.zone === 'battlefield' && o.types?.includes('creature')).forEach((o, i) => { objects[o.id] = { ...o, sector: ['alpha', 'beta', 'gamma'][i % 3] }; });
+  return { ...view, objects };
+}
+
 /** Ghostly Prison */
 export function withPrison(view: GameView, which: string, mana = 10): GameView {
   const pd = view.pending;
@@ -1006,6 +1030,7 @@ export function DevFixturesPage() {
   if (fx4 && params.get('blocks') === '1') fx4 = { ...fx4, view: withDemoBlocks(fx4.view) };
   if (fx4 && Number(params.get('trample')) > 0) fx4 = { ...fx4, view: withDemoTrample(fx4.view, Number(params.get('trample')), { total: Number(params.get('total')) || undefined, walker: params.get('walker') === '1', plain: params.get('plain') === '1' }) };
   if (fx4 && Number(params.get('search')) > 0) fx4 = { ...fx4, view: withDemoSearch(fx4.view, Number(params.get('search')), params.get('rule') ?? undefined) };
+  if (fx4 && params.get('why')) fx4 = { ...fx4, view: withDemoWhy(fx4.view, params.get('why')!) };
   if (fx4 && Number(params.get('hand')) > 0) fx4 = { ...fx4, view: withBigHand(fx4.view, Number(params.get('hand')), params.get('theirs') === '1') };
   if (fx4 && Number(params.get('hand')) > 0 && params.get('rule') === 'total' && fx4.view.pending?.mine && fx4.view.pending.decision.kind === 'chooseCards') {
     const d = fx4.view.pending.decision;
@@ -1106,6 +1131,7 @@ export function DevFixturesPage() {
   }, [replay]);
   if (fx4 && replay) fx4 = { ...fx4, view: replay.views[replay.i]! };
   if (fx4 && chosen) fx4 = { ...fx4, view: withChosenTypes(fx4.view, picked) };
+  if (fx4 && new URLSearchParams(location.search).get('sector') === '1') fx4 = { ...fx4, view: withSectors(fx4.view) };
   const demoSrc = typeof location !== 'undefined' && new URLSearchParams(location.search).get('src') === '1';
   const fx = fx4 && demoSrc && fx4.view.pending?.mine && fx4.view.you ? { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...fx4.view.pending.decision, sourceId: fx4.view.zones[fx4.view.you]?.hand.at(-1) } } } } : fx4;
   const ensure = useCardCache((s) => s.put);

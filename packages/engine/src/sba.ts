@@ -1,4 +1,5 @@
 import { matchesFilter } from './filters.js';
+import { assignSectors } from './sectors.js';
 import { staticFc } from './statics/common.js';
 import { activeStatics } from './statics.js';
 // CR 903.9, 903.10, 800.4
@@ -196,6 +197,7 @@ export function* performSBA(g: G): Gen<boolean> {
         else if (g.obj(before) && (g.obj(before)!.damage === 0)) changed = true; // regenerated
       }
     });
+    if (yield* assignSectors(g)) changed = true;
     // legend rule (704.5j)
     if (!queryStatic(g, 'IgnoreLegendRule', null)) {
       const groups = new Map<string, GameObject[]>();

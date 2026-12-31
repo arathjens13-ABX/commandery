@@ -1,3 +1,4 @@
+import { during } from './why.js';
 import { addEffect } from './effectsUtil.js';
 import { manaKindsOf, spendKinds, tagMana } from './manaKinds.js';
 import { effectAbilityActions, performEffectAbility } from './effectAbilities.js';
@@ -1648,6 +1649,12 @@ function faceUpCosts(g: G, o: GameObject, player: PlayerId): FaceUpOption[] {
 }
 
 export function* performSpecial(g: G, player: PlayerId, act: ActionAux): Gen<boolean> {
+  const o = act.objId ? g.obj(act.objId) : undefined;
+  if (!o) return yield* performSpecialInner(g, player, act);
+  const name = (o.faceDown ? g.def(o)?.faces[0]?.name : undefined) ?? g.nameOf(o);
+  return yield* during(g, { stage: 'using', id: o.id, name, by: player }, performSpecialInner(g, player, act));
+}
+function* performSpecialInner(g: G, player: PlayerId, act: ActionAux): Gen<boolean> {
   if (act.effectId !== undefined) return yield* performEffectAbility(g, player, act.effectId, act.abIdx ?? 0);
   if (act.abIdx === -1) {
     if (!canRollPlanarDie(g, player)) return false;
@@ -1879,6 +1886,11 @@ export function overloadAbility(root: ScriptAbility, svars: Record<string, strin
 // Casting a spell (601.2)
 // ---------------------------------------------------------------------------------------------------------------
 export function* castSpell(g: G, player: PlayerId, objId: ObjectId, optionKey: number): Gen<boolean> {
+  const o = g.mustObj(objId);
+  const face = signatureWaits(g, player, o) ? undefined : g.def(o)?.faces[castOptionsFor(g, player, o)[optionKey]?.faceIndex ?? o.faceIndex];
+  return yield* during(g, { stage: 'casting', id: objId, name: face?.name ?? g.nameOf(o), by: player, text: face?.oracle }, castSpellInner(g, player, objId, optionKey));
+}
+function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: number): Gen<boolean> {
   const obj0 = g.mustObj(objId);
   const opts = signatureWaits(g, player, obj0) ? [] : castOptionsFor(g, player, obj0);
   const opt = opts[optionKey];
@@ -2389,6 +2401,12 @@ function mostX(g: G, player: PlayerId, obj: GameObject, pc: ParsedCosts, ctx: Ct
 // Activating an ability (602.2)
 // ---------------------------------------------------------------------------------------------------------------
 export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx: number): Gen<boolean> {
+  const o = g.mustObj(objId);
+  const name = g.nameOf(o);
+  const ab = activatedAbilities(chars(g, o))[abIdx];
+  return yield* during(g, { stage: 'using', id: objId, name, by: player, text: cleanText(ab?.params.SpellDescription, { name }) }, activateAbilityInner(g, player, objId, abIdx));
+}
+function* activateAbilityInner(g: G, player: PlayerId, objId: ObjectId, abIdx: number): Gen<boolean> {
   const obj = g.mustObj(objId);
   const c = chars(g, obj);
   const ab = activatedAbilities(c)[abIdx];
@@ -2539,7 +2557,7 @@ export function* activateAbility(g: G, player: PlayerId, objId: ObjectId, abIdx:
   const item: StackItem = {
     id: g.newMiscId('a'), kind: 'activated', sourceId: obj.id, sourceName: g.nameOf(obj), controller: player, ability: ab, svars: { ...c.svars }, targets, x, modes,
     kicked: 0, isCopy: false, text: describe(ctx, ab) || cleanText(modesText(c.svars, ab, modes) ?? '', { name: g.nameOf(obj) }), abilityIndex: abIdx, remembered: [...obj.remembered],
-    manaSpent: spent ? { total: spent.total, colors: spent.colors, ...(spent.kinds ? { kinds: spent.kinds } : {}) } : undefined,
+    manaSpent: spent ? { total: spent.total, colors: spent.colors, byColor: spent.byColor, ...(spent.kinds ? { kinds: spent.kinds } : {}) } : undefined,
   };
   item.scratch = scratch;
   s.stack.push(item);
@@ -2607,6 +2625,8 @@ export function powerUpSlots(g: G, o: GameObject, ab: ScriptAbility, slots: Cost
   if (!printed && g.face(o).statics.some((st) => st.params.ManaConversion === 'AnyType->AnyColor' && (st.params.GainsAbilitiesOf || st.params.GainsAbilitiesOfDefined))) {
     slots = slots.map((x): CostSlot => (x.t === 'color' ? { t: 'generic', n: 1 } : x));
   }
+  // Grell Philosopher
+  if (ab.params.ManaConversion === 'Blue->AnyColor') slots = slots.map((x): CostSlot => (x.t === 'color' && x.c !== 'U' ? { t: 'hybrid', opts: [x.c, 'U'] } : x));
   // Throne of Eldraine
   const only = ab.params.ManaRestriction === 'ChosenColor' ? o.chosen.color : undefined;
   if (only) slots = slots.flatMap((x): CostSlot[] => (x.t === 'generic' ? Array.from({ length: x.n }, (): CostSlot => ({ t: 'color', c: only })) : [x]));

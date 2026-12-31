@@ -58,6 +58,8 @@ export interface GameObject {
   drawnTurn?: number;
   /** Foretold, plotted, suspended, etc. */
   special?: Record<string, number | string | boolean>;
+  /** Space Beleren */
+  sector?: string;
   /** Ertai's Meddling */
   heldSpell?: StackItem;
   /** Exiled-with / linked reference. */
@@ -365,6 +367,10 @@ export interface LastTurn {
 }
 
 export interface GameState {
+  /** Space Beleren */
+  chosenSector?: string;
+  /** Illusionary Mask */
+  maskMana?: { total: number; byColor?: Partial<Record<string, number>> };
   /** First Response, Command the Stage */
   lastTurn?: LastTurn;
   /** Invasion of Fiora */

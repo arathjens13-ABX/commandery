@@ -97,6 +97,8 @@ function combatLine(v: GameView): NowLine | null {
 
 export function nowLine(v: GameView): NowLine {
   if (v.status === 'mulligan') return { player: v.activePlayer, subject: 'Everyone', rest: 'picks an opening hand' };
+  const now = v.resolving;
+  if (now) return { player: now.controller, subject: whose(v, now.controller), rest: `${now.name.replace(/^The /, '')} ${now.kind === 'spell' ? '' : now.kind === 'activated' ? 'ability ' : 'trigger '}is resolving`, after: v.stack.length ? `${v.stack.length} more after it` : undefined };
   const top = v.stack.at(-1);
   if (top) {
     const more = v.stack.length - 1;

@@ -4,7 +4,8 @@ import { topSlice } from '../util.js';
 import { EngineUnsupported } from '../resolve.js';
 import { resolveDefined } from '../defined.js';
 import type { PlayerId, ZoneName } from '@commandery/shared';
-import { registerEffect } from '../registry.js';
+import { registerEffect, type Ctx } from '../registry.js';
+import type { Gen } from '../util.js';
 import { moveObject } from '../ops.js';
 import { playersOf, num, chooseCards, distinctRule, slotsRule, totalRule } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
@@ -17,11 +18,13 @@ import { describeFilter } from '../text.js';
 import { imprintMoved } from './changeZone.js';
 
 registerEffect('Dig', {
-  handledParams: ['ForgetOtherRemembered', 'ImprintRevealed', 'RandomChange', 'StaticEffect', 'PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'WithDifferentPowers', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters', 'DestZone2Optional', 'FromBottom', 'WithCounters', 'ForceReveal', 'DefinedExiler', 'ForEachColorPair', 'RememberMovedToZone'],
+  handledParams: ['ForgetOtherRemembered', 'ImprintRevealed', 'RandomChange', 'StaticEffect', 'PrimaryPrompt', 'Chooser', 'Choser', 'SetChosenPlayer', 'DigNum', 'ChangeNum', 'ChangeValid', 'DestinationZone', 'DestinationZone2', 'LibraryPosition', 'LibraryPosition2', 'Reveal', 'RestRandomOrder', 'Optional', 'Defined', 'ValidTgts', 'Mandatory', 'NoReveal', 'SelectPrompt', 'AnyNumber', 'ForceRevealToController', 'RememberRevealed', 'RememberChanged', 'Tapped', 'Imprint', 'ExileFaceDown', 'LinkToSource', 'WithMayLook', 'SkipReorder', 'NoLooking', 'OptionalAbilityPrompt', 'PromptToSkipOptionalAbility', 'WithTotalCMC', 'WithDifferentPowers', 'Attacking', 'FaceDown', 'FaceDownPower', 'FaceDownToughness', 'FaceDownSetType', 'GainControl', 'RevealOptional', 'ExileWithCounters', 'DestZone2Optional', 'FromBottom', 'WithCounters', 'ForceReveal', 'DefinedExiler', 'ForEachColorPair', 'RememberMovedToZone', 'SourceZone'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
+    // Susan Foreman
+    if (p.SourceZone === 'PlanarDeck') { yield* scryPlanar(ctx); return; }
     const n = num(ctx, ab, 'DigNum', 1);
     const changeNum = p.ChangeNum === 'All' || p.ChangeNum === 'Any' ? 999 : num(ctx, ab, 'ChangeNum', 1);
     const dest = (p.DestinationZone ?? 'Hand').toLowerCase() as ZoneName;
@@ -188,3 +191,16 @@ registerEffect('DigMultiple', {
     } else for (const o of rest) yield* moveObject(g, o.id, dest2, {});
   },
 });
+
+/** Susan Foreman */
+export function* scryPlanar(ctx: Ctx): Gen<void> {
+  const g = ctx.g, v = g.s.variant;
+  if (!v || v.kind !== 'planechase' || v.deck.length < 2) return;
+  const [a, b, ...rest] = v.deck;
+  const options = [a, b].map((id, i) => ({ id: String(i), label: g.db.byId.get(id)?.faces[0]?.name ?? 'Plane' }));
+  const r = yield { kind: 'chooseOption', purpose: 'mode', player: ctx.controller, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: keep which card on top? You planeswalk to it, and the other goes to the bottom.`, options, min: 1, max: 1, cancellable: false };
+  const second = r.kind === 'options' && r.ids[0] === '1';
+  v.deck = second ? [b, ...rest, a] : [a, ...rest, b];
+  g.touch();
+  g.log(`${g.pn(ctx.controller)} looks at the top two planar cards and puts one on the bottom.`);
+}

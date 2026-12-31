@@ -84,6 +84,8 @@ export interface CardView {
   artFace?: number;
   support?: 'full' | 'partial' | 'manual';
   chosenTypes?: string[];
+  /** Space Beleren */
+  sector?: string;
   revealed?: boolean;
   /** Only for the player who may play it */
   play?: PlayState;
@@ -223,6 +225,8 @@ export interface GameView {
     }
   >;
   stack: StackItemView[];
+  /** CR 608 */
+  resolving?: StackItemView;
   /** Absent in replays recorded before it existed. */
   lingering?: LingeringEffect[];
   combat: { attackers: { id: ObjectId; target: TargetRef; blockedBy: ObjectId[] }[] } | null;
@@ -386,7 +390,20 @@ export interface CombatCost {
   by: string[];
 }
 
-export type Decision = { id: number; player: PlayerId; prompt: string; sourceId?: ObjectId; combatCost?: CombatCost } & (
+export type AskStage = 'casting' | 'using' | 'trigger' | 'resolving' | 'entering' | 'replacing' | 'other';
+/** Reason for a choice */
+export interface AskWhy {
+  name: string;
+  stage: AskStage;
+  kind?: StackItemView['kind'];
+  by?: PlayerId;
+  card?: CardView;
+  text?: string;
+  /** Rite of Replication making a Clone */
+  because?: string;
+}
+
+export type Decision = { id: number; player: PlayerId; prompt: string; sourceId?: ObjectId; combatCost?: CombatCost; why?: AskWhy } & (
   | { kind: 'mulligan'; mulligansTaken: number; freeMulligan: boolean; hand: ObjectId[] }
   | {
       kind: 'priority';

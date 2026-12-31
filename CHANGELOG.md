@@ -5,12 +5,10 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
-### Game sounds
-- **The game can be heard:** drawing, lands, spells (each colour has its own), attacks, blocks, hits, deaths, board wipes, life, counters, dice, your turn, and winning or losing. Hits and deaths sound when they land on screen, in every action style.
-- **Three sets to pick from:** Tabletop (cards, wood and dice), Spellbook (drums, harp and bells) and Arcade (an old game console).
-- A speaker button beside the Menu turns it all off or on. The set and the volume are in the Menu and in Settings, and are kept per device.
-- Your clock ticks through your last ten seconds.
-- The sounds are drawn by the game itself, so nothing extra is downloaded and no network can block them.
+### See why you're asked to pick
+- **Every choice a card asks for names that card** and shows its picture and what it says: "Clone is entering the battlefield", "You're casting Rite of Replication", "Bo's Diabolic Edict is resolving". Pictures and names open the whole card. This also holds in the search, scry and hand windows, and on phones without opening "More".
+- **A copy that asks something as it enters** says what made it: "because of Rite of Replication".
+- **The stack keeps showing a spell or ability while it resolves**, marked "Resolving now". It used to vanish before its questions were asked, so nothing on the table explained them. Opponents see it too while they wait.
 
 ### Small table annoyances
 - **Buttons for abilities say what they cost:** "Cost: Sacrifice a creature" on Ashnod's Altar, life, counters, cards to discard, and +1 or -3 on planeswalkers. The pay window uses the same words.
@@ -22,6 +20,13 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 - **Deflecting Swat, Redirect and similar cards** go straight to the new target, with a "Keep the current target" button.
 - **Copied spells and abilities** (Reverberate, storm, Strionic Resonator) ask one question instead of two: pick a new target or keep the current one. Several copies are counted, and "Same for all" works for them too.
 - **Phone:** tapping a card with one ability that needs a choice shows its button without opening "More".
+
+### Game sounds
+- **The game can be heard:** drawing, lands, spells (each colour has its own), attacks, blocks, hits, deaths, board wipes, life, counters, dice, your turn, and winning or losing. Hits and deaths sound when they land on screen, in every action style.
+- **Three sets to pick from:** Tabletop (cards, wood and dice), Spellbook (drums, harp and bells) and Arcade (an old game console).
+- A speaker button beside the Menu turns it all off or on. The set and the volume are in the Menu and in Settings, and are kept per device.
+- Your clock ticks through your last ten seconds.
+- The sounds are drawn by the game itself, so nothing extra is downloaded and no network can block them.
 
 ### See why a card can't be played
 - **Cards you may play from exile, the graveyard or the top of the library** (Outpost Siege, flashback, Future Sight) are marked on the pile: "Play 1" when you can, "Needs {B}" when you're short of mana. Opening the pile lists them with their cost and the reason, and a Play button.

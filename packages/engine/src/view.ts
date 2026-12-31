@@ -2,6 +2,7 @@ import { cleanText } from './sanitize.js';
 import type { PlayerId, ObjectId, GameView, CardView, PlayerView, StackItemView, LogEntry, PendingView, Decision, ZoneName, CommanderState, TargetRef } from '@commandery/shared';
 import type { G } from './core.js';
 import type { GameObject, StackItem } from './state.js';
+import { resolvingItem, whyAsked } from './why.js';
 import { chars } from './characteristics.js';
 import { activeStatics } from './statics.js';
 import { matchesFilter, withRemembered, filterCtxFor } from './filters.js';
@@ -110,6 +111,7 @@ function cardView(g: G, viewer: PlayerId | null, o: GameObject, known: boolean):
   if (spell) base.prepared = { name: spell.name, manaCost: spell.manaCost ?? '', typeLine: [spell.types.supertypes, spell.types.cardTypes].flat().join(' ') + (spell.types.subtypes.length ? ` — ${spell.types.subtypes.join(' ')}` : ''), text: spell.oracle };
   const sup = supportOf(g, o);
   if (sup) base.support = sup;
+  if (o.sector && o.zone === 'battlefield') base.sector = o.sector;
   const picked = chosenTypes(g, o, viewer);
   if (picked.length) base.chosenTypes = picked;
   if (viewer !== null && o.zone === 'hand' && o.owner !== viewer) base.revealed = true;
@@ -143,9 +145,19 @@ function stackItemView(g: G, it: StackItem): StackItemView {
   return v;
 }
 
+function withWhy(g: G, viewer: PlayerId, d: Decision): Decision {
+  const asked = whyAsked(g, d, viewer);
+  if (!asked) return d;
+  const { why, card } = asked;
+  if (card && (!card.faceDown || card.controller === viewer)) {
+    try { why.card = cardView(g, viewer, card, true); } catch {} finally { if (!g.obj(card.id)) g.charCache.delete(card.id); }
+  }
+  return { ...d, why };
+}
+
 function pendingView(g: G, viewer: PlayerId | null, pend: { player: PlayerId; decision: Decision } | null): PendingView | null {
   if (!pend) return null;
-  if (viewer !== null && pend.player === viewer) return { player: pend.player, mine: true, decision: pend.decision };
+  if (viewer !== null && pend.player === viewer) return { player: pend.player, mine: true, decision: withWhy(g, viewer, pend.decision) };
   const name = g.s.players.find((p) => p.id === pend.player)?.name ?? pend.player;
   const k = pend.decision.kind;
   const prompts: Record<Decision['kind'], string> = {
@@ -235,9 +247,10 @@ export function buildView(g: G, viewer: PlayerId | null, pend: { player: PlayerI
   }
   const combat = s.combat ? { attackers: s.combat.attackers.map((a) => ({ id: a.id, target: a.target, blockedBy: [...a.blockedBy] })) } : null;
   const log = visibleLog(g, viewer);
+  const now = pend && s.status === 'playing' ? resolvingItem(g) : undefined;
   const view: GameView = {
     gameId: s.gameId, format: s.format, you: viewer, status: s.status, ...(s.dayNight ? { dayNight: s.dayNight } : {}), turn: s.turn, activePlayer: s.activePlayer, step: s.step, priorityPlayer: s.priority,
-    players, objects, zones, stack: s.stack.map((it) => stackItemView(g, it)), combat,
+    players, objects, zones, stack: s.stack.map((it) => stackItemView(g, it)), ...(now ? { resolving: stackItemView(g, now) } : {}), combat,
     lingering: s.status === 'playing' ? lingeringView(g, (id) => !!objects[id] && canSee(g, viewer, s.objects[id], extra)) : [],
     revealed: s.revealed.filter((r) => r.to === 'all' || (viewer !== null && (r.to.includes(viewer) || r.by === viewer))).map((r) => ({ ...r, cards: [...r.cards] })),
     pending: pendingView(g, viewer, pend), log: log.slice(-200), version: s.version,

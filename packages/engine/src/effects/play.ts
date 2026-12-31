@@ -1,4 +1,6 @@
 // CR 608.2g
+import { registerFilterProp } from '../registry.js';
+import { parseManaCost } from '../mana.js';
 import { extraLandPlays } from '../statics/continuous.js';
 import type { PlayerId } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
@@ -24,7 +26,7 @@ function saOk(ctx: Ctx, spec: string | undefined, o: GameObject): boolean {
 }
 
 registerEffect('Play', {
-  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC', 'PlayRaiseCost', 'PlayReduceCost', 'AllowRepeats', 'ShowCards', 'ManaConversion', 'ForgetRemembered', 'ImprintPlayed'],
+  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC', 'PlayRaiseCost', 'PlayReduceCost', 'AllowRepeats', 'ShowCards', 'ManaConversion', 'ForgetRemembered', 'ImprintPlayed', 'CastFaceDown', 'ReplaceIlluMask'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -35,6 +37,7 @@ registerEffect('Play', {
     else if (p.Defined) cands = resolveDefined(ctx, p.Defined).objects.map((o) => g.obj(o.id)).filter((o): o is GameObject => !!o);
     else {
       const zones = (p.ValidZone ?? 'Hand').toLowerCase().split(',').map((z) => z.trim());
+      if (p.CastFaceDown === 'True') g.s.maskMana = ctx.item?.manaSpent ?? { total: 0 };
       const fc = filterCtxOf(ctx);
       fc.controller = who;
       cands = zones.flatMap((z) => g.inZone(z as 'hand')).filter((o) => matchesFilter(fc, p.Valid ?? 'Card.YouOwn', o));
@@ -125,7 +128,7 @@ function* castNow(ctx: Ctx, ab: ScriptAbility, who: PlayerId, card: GameObject, 
   const asked = !free && ab.params.PlayCost ? ab.params.PlayCost.trim() : undefined;
   const cost = asked === 'SuspendCost' ? chars(g, card).keywords.find((k) => k.startsWith('Suspend:'))?.split(':')[2] : asked;
   if (asked && !cost) return false;
-  const set = () => { forcedPlay.objId = card.id; forcedPlay.free = free; forcedPlay.more = ab.params.PlayRaiseCost?.trim(); forcedPlay.less = ab.params.PlayReduceCost ? evalNum(ctx, ab.params.PlayReduceCost) : undefined; forcedPlay.cost = cost; forcedPlay.alt = cost ? 'altcost' : undefined; forcedPlay.anyMana = /AnyType->AnyType/.test(ab.params.ManaConversion ?? '') ? 'type' : /AnyType->AnyColor/.test(ab.params.ManaConversion ?? '') ? 'color' : undefined; };
+  const set = () => { forcedPlay.objId = card.id; forcedPlay.free = free; forcedPlay.more = ab.params.PlayRaiseCost?.trim(); forcedPlay.less = ab.params.PlayReduceCost ? evalNum(ctx, ab.params.PlayReduceCost) : undefined; forcedPlay.cost = cost; forcedPlay.alt = ab.params.CastFaceDown === 'True' ? 'facedown' : cost ? 'altcost' : undefined; forcedPlay.anyMana = /AnyType->AnyType/.test(ab.params.ManaConversion ?? '') ? 'type' : /AnyType->AnyColor/.test(ab.params.ManaConversion ?? '') ? 'color' : undefined; };
   const clear = () => { forcedPlay.objId = null; forcedPlay.more = undefined; forcedPlay.less = undefined; forcedPlay.cost = undefined; forcedPlay.alt = undefined; forcedPlay.anyMana = undefined; };
   set();
   let opts;
@@ -145,6 +148,7 @@ function* castNow(ctx: Ctx, ab: ScriptAbility, who: PlayerId, card: GameObject, 
     const it = g.obj(item.id);
     if (!types || (it && chars(g, it).types.some((t) => types.includes(t)))) item.exileAfter = true;
   }
+  if (ab.params.ReplaceIlluMask === 'True' && item) { const it = g.obj(item.id); if (it) (it.special ??= {}).illusion = true; }
   if (ab.params.RememberPlayed === 'True' && item) ctx.remembered.push(item.id);
   if (ab.params.ForgetPlayed === 'True') { const i = ctx.remembered.indexOf(card.id); if (i >= 0) ctx.remembered.splice(i, 1); }
   // Yennett, Cryptic Sovereign
@@ -252,4 +256,26 @@ registerEffect('TimeTravel', {
       }
     }
   },
+});
+
+/** Illusionary Mask: the mana cost could be paid with some of the mana spent on X. */
+registerFilterProp('CanPayManaCost', (fc, c) => {
+  const o = typeof c === 'string' ? undefined : fc.g.obj((c as GameObject).id);
+  const spent = fc.g.s.maskMana;
+  if (!o || !spent) return false;
+  const pool: Record<string, number> = { ...(spent.byColor as Record<string, number> | undefined) };
+  pool.C = spent.total - Object.values(pool).reduce((a, n) => a + n, 0);
+  const take = (opts: string[]) => { const k = opts.find((x) => (pool[x] ?? 0) > 0); if (k) pool[k]--; return !!k; };
+  const slots = parseManaCost(fc.g.def(o)?.faces[0]?.manaCost).slots;
+  let generic = 0;
+  // one-colour pips first, then the ones with a choice
+  for (const s of [...slots].sort((a, b) => Number(a.t === 'hybrid') - Number(b.t === 'hybrid'))) {
+    if (s.t === 'color' && !take([s.c])) return false;
+    else if (s.t === 'colorless' && !take(['C'])) return false;
+    else if (s.t === 'phyrexian' || s.t === 'hybrid') { if (!take(s.opts)) return false; }
+    else if (s.t === 'twobrid' && !take([s.c])) generic += 2;
+    else if (s.t === 'generic') generic += s.n;
+    else if (s.t === 'snow') generic += 1;
+  }
+  return generic <= Object.values(pool).reduce((a, n) => a + n, 0);
 });

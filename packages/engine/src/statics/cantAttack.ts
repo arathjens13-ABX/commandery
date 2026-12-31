@@ -52,7 +52,7 @@ registerStatic('CantBlockBy', {
     // Ironclaw Curse
     if (ValidAttackerRelative && !(ValidAttackerRelative === 'Creature.powerGEIronclawX' && (chars(sc.g, subject).power ?? 0) >= (chars(sc.g, blocker).toughness ?? 0))) return false;
     // Space Beleren
-    if (ValidBlockerRelative) return false;
+    if (ValidBlockerRelative && (ValidBlockerRelative !== 'Creature.DifferentSector' || (subject as GameObject).sector === blocker.sector)) return false;
     return matchSubject(sc, 'ValidAttacker', subject) && matchSubject(sc, 'ValidBlocker', blocker);
   },
 });
