@@ -212,6 +212,8 @@ export function* declareAttackers(g: G): Gen<void> {
     declared.length = 0;
   }
   yield* payAttackTaxes(g, ap, declared);
+  // CR 508.1: Blood Pet sacrificed to pay the tax
+  for (let i = declared.length - 1; i >= 0; i--) if (g.obj(declared[i].id)?.zone !== 'battlefield') declared.splice(i, 1);
   yield* formBands(g, decider ?? ap, declared);
   s.combat.attackers = declared;
   for (const a of declared) if (list.find((x) => x.id === a.id)?.mustAttack) a.forced = true;
