@@ -25,5 +25,5 @@ registerEffect('Cleanup', {
     }
   },
 });
-registerEffect('TargetOnly', { handledParams: ['ValidTgts', 'Choices'], *resolve() {} });
+registerEffect('TargetOnly', { handledParams: ['ValidTgts', 'Choices', 'RememberObjects', 'ImprintCards'], *resolve() {} });
 registerEffect('Dummy', { handledParams: [], *resolve() { /* no-op */ } });

@@ -6,7 +6,7 @@ import type { GameEvent, GameObject } from '../state.js';
 import { zoneMatch } from '../triggers/common.js';
 
 const MODE_EVENTS: Record<string, string[]> = {
-  ChangesZone: ['ChangesZone'], ChangesZoneAll: ['ChangesZone'], Attacks: ['Attacks'], AttackersDeclared: ['AttackersDeclared'], AttackersDeclaredOneTarget: ['AttackersDeclared'],
+  ChangesZone: ['ChangesZone'], ChangesZoneAll: ['ChangesZone'], Attacks: ['Attacks'], AttackersDeclared: ['AttackersDeclared'], AttackersDeclaredOneTarget: ['AttackersDeclaredOneTarget'],
   SpellCast: ['SpellCast'], SpellCopy: ['SpellCast'], SpellCastOrCopy: ['SpellCast'], TurnFaceUp: ['TurnFaceUp'],
   DamageDone: ['DamageDone'], DamageDoneOnce: ['DamageDone'], DamageDealtOnce: ['DamageDone'], DamageAll: ['DamageDone'],
   LifeGained: ['LifeGained'],

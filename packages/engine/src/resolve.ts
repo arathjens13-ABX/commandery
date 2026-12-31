@@ -57,6 +57,8 @@ export function* runChain(ctx: Ctx, ab: ScriptAbility, key = '', inherited?: imp
       if (!ctx.imprinted.includes(o.id)) ctx.imprinted.push(o.id);
       if (ctx.source && ctx.imprinted !== ctx.source.imprinted && !ctx.source.imprinted.includes(o.id)) ctx.source.imprinted.push(o.id);
     }
+    // Volcanic Offering, Mogg Assassin
+    if (cur.api === 'TargetOnly' && cur.params.RememberObjects) for (const n of cur.params.RememberObjects.split(',')) for (const o of resolveDefined(ctx, n.trim()).objects) if (!ctx.remembered.includes(o.id)) ctx.remembered.push(o.id);
     yield* runOne(ctx, cur);
     if (ctx.scratch.__abortChain) { delete ctx.scratch.__abortChain; break; }
     // Decimate, Fumarole, Volcanic Offering

@@ -234,6 +234,8 @@ export function* declareAttackers(g: G): Gen<void> {
     g.log(`${g.pn(ap)} ${clauses.join('; ')}.`, { kind: 'action', player: ap });
     for (const a of declared) emit(g, { type: 'Attacks', card: a.id, player: ap, defender: a.target, attackers: declared.map((x) => x.id) });
     emit(g, { type: 'AttackersDeclared', player: ap, attackers: declared.map((x) => x.id) });
+    // Once per attacked player or planeswalker
+    for (const grp of groups.values()) emit(g, { type: 'AttackersDeclaredOneTarget', player: ap, attackers: grp.ids, defender: declared.find((x) => x.id === grp.ids[0])!.target });
   }
 }
 
@@ -497,7 +499,7 @@ export function* declareBlockers(g: G): Gen<void> {
   const order = g.apnap(s.activePlayer).filter((p) => p !== s.activePlayer);
   for (const defender of order) {
     if (g.player(defender).status !== 'playing') continue;
-    const attacking = combat.attackers.filter((a) => a.defender === defender);
+    let attacking = combat.attackers.filter((a) => a.defender === defender);
     if (attacking.length === 0) continue;
     const blockers = g.battlefieldOf(defender).filter((o) => (!o.tapped || queryStatic(g, 'BlockTapped', o)) && chars(g, o).types.includes('creature'));
     const entries = blockers
@@ -519,7 +521,11 @@ export function* declareBlockers(g: G): Gen<void> {
       kind: 'declareBlockers', player: decider ?? defender, prompt: 'Declare blockers', attackers: attacking.map((a) => a.id), blockers: entries, minBlockers,
     };
     const blocks = resp.kind === 'blockers' ? [...resp.blocks] : [];
+    // CR 800.4a
+    attacking = attacking.filter((a) => g.obj(a.id) && combat.attackers.includes(a));
+    if (!attacking.length) continue;
     applyBlockRequirements(g, attacking.map((a) => a.id), entries, minBlockers, blocks);
+    for (let i = blocks.length - 1; i >= 0; i--) if (!attacking.some((a) => a.id === blocks[i].attacker)) blocks.splice(i, 1);
     // Silent Arbiter, Mirri
     {
       let cap = Infinity;
