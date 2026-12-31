@@ -193,7 +193,11 @@ export function collectNeeds(ctx: Ctx, root: ScriptAbility, modes: string[] = []
   for (const m of modes) {
     const mab = svarAbility(ctx.svars, m);
     if (!mab) continue;
+    const from = needs.length;
     for (const { key, ab } of chainOf(ctx.svars, mab)) visit(key === '' ? m : key, ab);
+    // Unite the Coalition: say which mode each pick is for
+    const says = mab.params.SpellDescription;
+    if (modes.length > 1 && says) for (const n of needs.slice(from)) n.prompt = `${n.prompt} — ${cleanText(says, { name: ctx.sourceName })}`;
   }
   return needs;
 }

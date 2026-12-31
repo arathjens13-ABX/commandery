@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { hasCombatTriggers, previewBlock } from './combatRead';
 import { pickProblem, type CombatCost, type Decision, type DecisionResponse, type GameView, type ManaPool, type ObjectId, type PlayerId, type TargetRef } from '@commandery/shared';
 import { useToasts } from '../net/stores';
-import { activeSpec, hasRef, nextDefender, producedMana, sameRef, soleAction, tapKey, toggleBlock, toggleRef, type TapChoice } from './helpers';
+import { activeSpec, hasRef, nextDefender, pickTarget, producedMana, sameRef, soleAction, tapKey, toggleBlock, type TapChoice } from './helpers';
 import { canPlayNow, fullWhy, shortWhy } from './playWhy';
 import { allOf, costDemand, suggestFromHand, toMana } from './manaPick';
 
@@ -147,6 +147,10 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
             if (r.kind === 'object') hl[r.id] = 'selected';
             else playerHl[r.id] = 'selected';
           }
+        // Unite the Coalition
+        const times = new Map<string, number>();
+        for (const r of Object.values(st.targets).flat()) if (r.kind === 'object') times.set(r.id, (times.get(r.id) ?? 0) + 1);
+        for (const [id, n] of times) if (n > 1) tags[id] = `×${n}`;
         break;
       }
       case 'declareAttackers': {
@@ -266,20 +270,7 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
       }
       case 'chooseTargets': {
         const ref: TargetRef = { kind: 'object', id };
-        patch((s) => {
-          for (const sp of decision.specs) {
-            if (hasRef(s.targets[sp.id] ?? [], ref)) return { targets: { ...s.targets, [sp.id]: (s.targets[sp.id] ?? []).filter((r) => !sameRef(r, ref)) } };
-          }
-          const spec = activeSpec(decision.specs, s.targets);
-          const order = spec ? [spec, ...decision.specs.filter((x) => x !== spec)] : decision.specs;
-          for (const sp of order) {
-            if (!hasRef(sp.legal, ref)) continue;
-            const cur = s.targets[sp.id] ?? [];
-            if (cur.length >= sp.max && sp.max !== 1) continue;
-            return { targets: { ...s.targets, [sp.id]: toggleRef(cur, ref, sp.max) } };
-          }
-          return {};
-        });
+        patch((s) => ({ targets: pickTarget(decision.specs, s.targets, ref) }));
         break;
       }
       case 'declareAttackers': {
@@ -374,20 +365,7 @@ export function useInteraction(view: GameView, decision: Decision | null, attach
     if (!decision || attachPick) return;
     const ref: TargetRef = { kind: 'player', id: pid };
     if (decision.kind === 'chooseTargets') {
-      patch((s) => {
-        for (const sp of decision.specs) {
-          if (hasRef(s.targets[sp.id] ?? [], ref)) return { targets: { ...s.targets, [sp.id]: (s.targets[sp.id] ?? []).filter((r) => !sameRef(r, ref)) } };
-        }
-        const spec = activeSpec(decision.specs, s.targets);
-        const order = spec ? [spec, ...decision.specs.filter((x) => x !== spec)] : decision.specs;
-        for (const sp of order) {
-          if (!hasRef(sp.legal, ref)) continue;
-          const cur = s.targets[sp.id] ?? [];
-          if (cur.length >= sp.max && sp.max !== 1) continue;
-          return { targets: { ...s.targets, [sp.id]: toggleRef(cur, ref, sp.max) } };
-        }
-        return {};
-      });
+      patch((s) => ({ targets: pickTarget(decision.specs, s.targets, ref) }));
     } else if (decision.kind === 'declareAttackers') {
       patch((s) => {
         const pick = decision.attackers.find((x) => x.id === s.atkPick);

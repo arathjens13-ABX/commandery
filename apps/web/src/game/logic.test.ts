@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { LogEntry, ManaSymbol } from '@commandery/shared';
+import type { LogEntry, ManaSymbol, TargetRef } from '@commandery/shared';
 import { linkify, mergeLog, plainLog } from './log';
 import { initArrange, mustPlaceAll, moveCard, shiftCard, validateArrange, arrangeResponse, type ArrangeDecision } from './arrange';
 import { distributeResponse, initDistribute, setAmount, type DistributeDecision } from './distribute';
-import { toggleBlock, validateBlocks, blocksToResponse, specsSatisfied, toggleRef, producedMana, type BlockerDecision } from './helpers';
+import { toggleBlock, validateBlocks, blocksToResponse, specsSatisfied, toggleRef, pickTarget, producedMana, type BlockerDecision } from './helpers';
 
 const e = (seq: number, text = 't'): LogEntry => ({ seq, turn: 1, text, kind: 'game' });
 
@@ -177,5 +177,31 @@ describe('combat helpers', () => {
     const d = { id: 5, player: 'a', prompt: '', kind: 'payMana' as const, cost: '{1}{G}', pool: { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 }, phyrexian: 0, canAutoPay: true, cancellable: true, sources: [{ id: 'o2', ability: 0, options: [['G'], ['W']] as ManaSymbol[][] }, { id: 'o3', ability: 0, options: [['C', 'C']] as ManaSymbol[][] }] };
     const m = producedMana(d, [{ id: 'o2', ability: 0, option: 1 }, { id: 'o3', ability: 0, option: 0 }]);
     expect(m).toMatchObject({ W: 1, C: 2, G: 0 });
+  });
+});
+
+// CR 700.2d
+describe('one target for several slots', () => {
+  const wurm = { kind: 'object' as const, id: 'w' };
+  const face = { kind: 'player' as const, id: 'p2' };
+  const spec = (id: string) => ({ id, prompt: '', min: 1, max: 1, legal: [wurm, face] });
+  const specs = [spec('a'), spec('b'), spec('c')];
+
+  it('fills each slot with the same card on repeated clicks', () => {
+    let sel: Record<string, TargetRef[]> = {};
+    for (let i = 0; i < 3; i++) sel = pickTarget(specs, sel, wurm);
+    expect(sel).toEqual({ a: [wurm], b: [wurm], c: [wurm] });
+    expect(pickTarget(specs, sel, wurm)).toEqual({ a: [wurm], b: [wurm], c: [] });
+  });
+
+  it('adds to or removes from the slot clicked in the list', () => {
+    const sel = pickTarget(specs, { a: [wurm] }, wurm, 'c');
+    expect(sel).toEqual({ a: [wurm], c: [wurm] });
+    expect(pickTarget(specs, sel, wurm, 'a')).toEqual({ a: [], c: [wurm] });
+  });
+
+  it('keeps click-again-to-undo for a single slot', () => {
+    const one = [spec('a')];
+    expect(pickTarget(one, pickTarget(one, {}, face), face)).toEqual({ a: [] });
   });
 });
