@@ -347,9 +347,9 @@ export function registerCoreFilterProps(): void {
   r('Legendary', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).supertypes.includes('Legendary'); });
   r('nonLegendary', (fc, c) => { const o = obj(c); return !!o && !charsOf(fc, o).supertypes.includes('Legendary'); });
   r('Snow', (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).supertypes.includes('Snow'); });
-  r('attacking', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.combat?.attackers.some((a) => a.id === o.id); });
-  r('Attacking', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.combat?.attackers.some((a) => a.id === o.id); });
-  r('blocking', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.combat && (fc.g.s.combat.blocks[o.id]?.length ?? 0) > 0; });
+  r('attacking', (fc, c) => { const o = obj(c); return !!o && (!!o.special?.lkiAttacking || !!fc.g.s.combat?.attackers.some((a) => a.id === o.id)); });
+  r('Attacking', (fc, c) => { const o = obj(c); return !!o && (!!o.special?.lkiAttacking || !!fc.g.s.combat?.attackers.some((a) => a.id === o.id)); });
+  r('blocking', (fc, c) => { const o = obj(c); return !!o && (!!o.special?.lkiBlocking || (fc.g.s.combat?.blocks[o.id]?.length ?? 0) > 0); });
   r('blocked', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id)?.blocked; });
   r('unblocked', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id && !a.blocked); });
   r('attackingYou', (fc, c) => { const o = obj(c); return !!o && !!fc.g.s.combat?.attackers.find((a) => a.id === o.id && a.defender === fc.controller); });

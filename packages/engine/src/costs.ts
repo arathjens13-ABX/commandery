@@ -305,7 +305,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
   for (const p of pc.parts) {
     const n = nOf(ctx, g, ctrl, p.n, x);
     switch (p.t) {
-      case 'life': yield* payLife(g, ctrl, n, source); break;
+      case 'life': yield* payLife(g, ctrl, n, source); scratch.lifePaid = Number(scratch.lifePaid ?? 0) + n; break;
       case 'damageYou': yield* dealDamage(g, source ?? null, { kind: 'player', id: ctrl }, n); break;
       case 'gainLife': break;
       case 'energy': removeCounters(g, { kind: 'player', id: ctrl }, 'ENERGY', n); break;

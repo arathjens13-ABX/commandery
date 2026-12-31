@@ -280,12 +280,15 @@ registerValue('Count$*', (ctx, arg) => {
   if (act) {
     const parts = act[1].split('+');
     const wantEquip = parts.includes('Equip'), wantLoyalty = parts.includes('Loyalty'), wantExhaust = parts.includes('Exhaust'), mine = parts.includes('YouCtrl');
-    const rest = parts.filter((x) => x !== 'Equip' && x !== 'Loyalty' && x !== 'Exhaust' && x !== 'YouCtrl' && x !== 'inZoneBattlefield');
+    const wantCycling = parts.includes('Cycling');
+    const rest = parts.filter((x) => x !== 'Cycling' && x !== 'Equip' && x !== 'Loyalty' && x !== 'Exhaust' && x !== 'YouCtrl' && x !== 'inZoneBattlefield');
     const fc = filterCtxOf(ctx);
     return (ctx.g.s.turnInfo.activatedLog ?? []).filter((e) => {
       if (wantEquip && !e.equip) return false;
       if (wantLoyalty && !e.loyalty) return false;
       if (wantExhaust && !e.exhaust) return false;
+      // Spellpyre Phoenix
+      if (wantCycling && !e.cycling) return false;
       if (mine && e.controller !== ctx.controller) return false;
       const o = objOrLki(ctx, e.id);
       if (!o) return false;
@@ -383,12 +386,12 @@ registerValue('Count$CreaturesAttackedThisTurn', (ctx, arg) => {
   return ctx.g.s.turnInfo.attacked.filter((id) => { const o = objOrLki(ctx, id); return !!o && matchesFilter(fc, arg.trim() || 'Creature', o); }).length;
 });
 registerValue('Count$CountersAddedThisTurn', (ctx, arg) => {
-  const [type, , spec] = arg.split(' ');
+  const [type, who, spec] = arg.split(' ');
   const fc = filterCtxOf(ctx);
-  const prefix = `ctr:${counterKey(type)}:${ctx.controller}:`;
   return Object.entries(ctx.g.s.turnInfo.tally ?? {}).reduce((a, [k, n]) => {
-    if (!k.startsWith(prefix)) return a;
-    const o = objOrLki(ctx, k.slice(prefix.length));
+    const [tag, kind, placer, id] = k.split(':');
+    if (tag !== 'ctr' || (type !== 'Any' && kind !== counterKey(type)) || (who === 'You' && placer !== ctx.controller)) return a;
+    const o = objOrLki(ctx, id);
     return o && matchesFilter(fc, spec ?? 'Card', o) ? a + n : a;
   }, 0);
 });

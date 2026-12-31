@@ -314,6 +314,8 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
       return { kind: 'options', ids };
     }
     case 'chooseNumber': {
+      // March of Otherworldly Light: give up only what is needed
+      if (/for a cheaper cost/.test(d.prompt)) return { kind: 'number', value: d.min };
       if (d.purpose === 'x') return { kind: 'number', value: Math.max(d.min, Math.min(d.max, 2)) };
       if (/draw how many cards|how many \S+ counters/.test(d.prompt)) return { kind: 'number', value: g.s.lists[me].library.length > d.max + 2 ? d.max : d.min };
       return { kind: 'number', value: d.min };

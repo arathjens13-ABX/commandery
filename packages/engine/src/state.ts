@@ -297,6 +297,8 @@ export interface CombatState {
 }
 
 export interface StackItem {
+  // March of Otherworldly Light
+  announced?: Record<string, string>;
   id: ObjectId;
   kind: 'spell' | 'activated' | 'triggered';
   /** For spells */
@@ -355,7 +357,7 @@ export interface TurnInfo {
   /** Blazing Effigy, Grothama, All-Devouring, Tangled Colony */
   damageRecv?: { to: ObjectId; src: ObjectId; amt: number }[];
   tally?: Record<string, number>;
-  activatedLog?: { id: ObjectId; controller: PlayerId; loyalty: boolean; equip: boolean; exhaust?: boolean }[];
+  activatedLog?: { id: ObjectId; controller: PlayerId; loyalty: boolean; equip: boolean; exhaust?: boolean; cycling?: boolean }[];
   sacrificedIds?: { by: PlayerId; id: ObjectId }[];
 }
 
