@@ -93,6 +93,13 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .tile.tile.tile.hl-selected { box-shadow: 0 0 0 2px #05070c, 0 0 0 5px var(--pick), 0 0 0 6px #05070c, 0 0 22px 7px var(--pick); }
 .pick-mark { position: absolute; left: 50%; top: 32%; z-index: 7; width: 36px; height: 36px; margin: -18px 0 0 -18px; display: grid; place-items: center; border-radius: 50%; background: var(--pick); color: #05070c; border: 2px solid #05070c; pointer-events: none; }
 .pick-mark svg { width: 22px; height: 22px; }
+.wt .wt-dock .btn.btn-on, .decision .btn.btn-on, .decision .chip-box .chip.chip-on, .decision .chip:has(> .pick-box) { background: var(--pick); border-color: var(--pick); color: #05070c; font-weight: 650; box-shadow: none; }
+.wt .wt-dock .btn.btn-on:hover:not(:disabled) { background: color-mix(in srgb, var(--pick) 82%, #fff); border-color: var(--pick); }
+.btn-on > .muted { color: inherit; }
+.btn-multi { display: inline-flex; align-items: center; gap: 8px; text-align: left; }
+.btn-full { opacity: .5; }
+.pick-box { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border: 2px solid currentColor; border-radius: 5px; opacity: .6; } .pick-box svg { width: 13px; height: 13px; }
+:is(.btn-on, .chip) > .pick-box { opacity: 1; background: #05070c; border-color: #05070c; color: var(--pick); } .chip > .pick-box { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; } .chip > .pick-box svg { width: 10px; height: 10px; }
 .tile-sm > .pick-mark, .tile-xs > .pick-mark { width: 24px; height: 24px; margin: -12px 0 0 -12px; } :is(.tile-sm, .tile-xs) > .pick-mark svg { width: 14px; height: 14px; }
 .tile.tapped > .pick-mark { transform: rotate(-90deg); }
 .tile-chip > .pick-mark { left: auto; right: -7px; top: -7px; width: 20px; height: 20px; margin: 0; transform: none; } .tile-chip > .pick-mark svg { width: 12px; height: 12px; }
@@ -206,6 +213,7 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .decision-collapsed { padding-top: 2px; padding-bottom: 2px; }
 .pick-list { max-height: 220px; overflow: auto; margin: 0; }
 .pick-list li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pick-list li.on { padding-left: 8px; background: color-mix(in srgb, var(--pick) 14%, transparent); box-shadow: inset 4px 0 0 var(--pick); border-radius: 4px; }
 .pick-list li.picking { background: #27406b55; }
 .input-sm { padding: 1px 4px; font-size: 12px; }
 .opt-list { max-height: 240px; overflow: auto; align-content: flex-start; }

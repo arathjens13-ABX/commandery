@@ -109,6 +109,7 @@ Found by playing the most popular Commander combos through the game.
 - **The stack keeps showing a spell or ability while it resolves**, marked "Resolving now". It used to vanish before its questions were asked, so nothing on the table explained them. Opponents see it too while they wait.
 
 ### See what happens to the card you pick
+- **Picked options stand out:** when you can pick several things (Rain of Thorns), each option has a box to tick, and picked ones turn bright blue with a check mark, the same as picked cards. Picked targets, lands you pay with, attackers and blockers stand out in their lists too.
 - **Every pick says what it does** in its title and on its button: "Choose a card to put into your hand", "on the bottom of your library", "to exile", "to sacrifice", "to keep". Targets too: "Select target creature to destroy".
 - **It also says what happens to the other cards**, such as "The other 3 cards go on the bottom of your library" or "What you don't pick is sacrificed".
 - **Yes or no questions** that only said "do you want to do this?" say what yes does (Path to Exile).

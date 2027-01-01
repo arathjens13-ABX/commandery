@@ -191,3 +191,32 @@ test('real game: Tiamat finds five Dragons from one window', async ({ page }) =>
   await expect.poll(() => handNames(page)).toEqual(expect.arrayContaining(want));
   expect(errs).toEqual([]);
 });
+
+for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`picked options stand out from the others (${name})`, async ({ page }) => {
+    const errs = watchErrors(page);
+    await mockArt(page);
+    await page.setViewportSize(size);
+    await open(page, 'chooseOption&pick=several&max=2');
+    const opt = (t: string) => decision(page).getByRole('button', { name: `Destroy target ${t}.` });
+    const look = (t: string) => opt(t).evaluate((e) => getComputedStyle(e).backgroundColor);
+    const plain = await look('land');
+    await opt('artifact').click();
+    await opt('enchantment').click();
+    await page.mouse.move(0, 0);
+    for (const t of ['artifact', 'enchantment']) {
+      await expect(opt(t)).toHaveAttribute('aria-pressed', 'true');
+      await expect(opt(t).locator('.pick-box svg')).toBeVisible();
+      await expect.poll(() => look(t)).toBe('rgb(63, 220, 255)');
+    }
+    expect(await look('land')).toBe(plain);
+    await opt('land').click();
+    await expect(opt('land')).toHaveAttribute('aria-pressed', 'false');
+    await opt('artifact').click();
+    await opt('land').click();
+    await expect(opt('land')).toHaveAttribute('aria-pressed', 'true');
+    await expect(opt('artifact')).toHaveAttribute('aria-pressed', 'false');
+    await expect(decision(page).getByRole('button', { name: 'Confirm (2)' })).toBeEnabled();
+    expect(errs).toEqual([]);
+  });
+}
