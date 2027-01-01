@@ -5,6 +5,13 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Clearer log for free copies and X spells
+From a report about Arcane Bombardment, which did what the card says but didn't show it.
+- **Cards exiled with a permanent** are listed when you look at it, for everyone: "Exiled with it: Expressive Iteration, Windfall".
+- **Spells with X** say their X in the log, and a choice to cast one for free says "X is 0" before you pick.
+- **Copies cast for free** are called copies, and a random exile says "at random".
+- **Spells that add mana and do something else**, such as Rousing Refrain, say how much mana they made.
+
 ### Repeat this combo
 - **Do a combo once by hand and "Repeat this combo" appears**, with what each round brings. Pick a number, or a stop such as "Until everyone else is at 1 life". It works for combos of several steps that make and spend their own mana or tokens, such as Smaug the Impenetrable with Pestilence.
 - **Anyone who could respond is asked once** and can say no. Then it goes one round at a time.

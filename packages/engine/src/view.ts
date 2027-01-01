@@ -114,6 +114,10 @@ function cardView(g: G, viewer: PlayerId | null, o: GameObject, known: boolean):
   if (o.sector && o.zone === 'battlefield') base.sector = o.sector;
   const picked = chosenTypes(g, o, viewer);
   if (picked.length) base.chosenTypes = picked;
+  if (o.zone === 'battlefield' && o.linked?.length) {
+    const held = o.linked.flatMap((id) => g.obj(id) ?? []).filter((x) => x.zone === 'exile');
+    if (held.length) base.exiledWith = held.map((x) => (canSee(g, viewer, x) ? g.face(x).name : 'a face-down card'));
+  }
   if (viewer !== null && o.zone === 'hand' && o.owner !== viewer) base.revealed = true;
   return base;
 }
