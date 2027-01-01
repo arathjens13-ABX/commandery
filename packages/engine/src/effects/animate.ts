@@ -24,7 +24,7 @@ import type { Mods } from '../state.js';
 import type { Color } from '@commandery/shared';
 import { matchesFilter, filterCtxFor, filterCtxOf } from '../filters.js';
 
-function build(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): Mods {
+export function animateMods(ctx: Parameters<typeof num>[0], ab: Parameters<typeof num>[1]): Mods {
   const p = ab.params;
   const m: Mods = {};
   if (p.Power !== undefined) m.setPower = num(ctx, ab, 'Power', 0);
@@ -85,7 +85,7 @@ registerEffect('Animate', {
     const objs = subjects(ctx, ab, 'Self').objects.filter((o) => ctx.g.obj(o.id));
     if (!objs.length) return;
     const dur = ab.params.Permanent === 'True' ? { duration: 'forever' as const } : lasting(ab.params.Duration);
-    addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, ...dur, objs: objs.map((o) => o.id), mods: build(ctx, ab), untilPlayer: ctx.controller });
+    addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, ...dur, objs: objs.map((o) => o.id), mods: animateMods(ctx, ab), untilPlayer: ctx.controller });
     if (ab.params.LeaveBattlefield === 'Exile') for (const o of objs) { const live = ctx.g.obj(o.id); if (live?.zone === 'battlefield') (live.special ??= {}).exileOnLeave = 1; }
     if (ab.params.AtEOT) atNextEndStep(ctx, objs.map((o) => o.id), ab.params.AtEOT);
   },
@@ -100,7 +100,7 @@ registerEffect('AnimateAll', {
     if (!fc.remembered) fc.remembered = ctx.remembered;
     const objs = onlyTargetedPlayers(ctx, ab, ctx.g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.ValidCards ?? 'Creature', o)));
     if (!objs.length) return;
-    addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, ...lasting(ab.params.Duration), objs: objs.map((o) => o.id), mods: build(ctx, ab), untilPlayer: ctx.controller });
+    addEffect(ctx.g, { controller: ctx.controller, source: ctx.source?.id, ...lasting(ab.params.Duration), objs: objs.map((o) => o.id), mods: animateMods(ctx, ab), untilPlayer: ctx.controller });
     if (ab.params.AtEOT) atNextEndStep(ctx, objs.map((o) => o.id), ab.params.AtEOT);
   },
 });
