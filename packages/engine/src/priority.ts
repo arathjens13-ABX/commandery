@@ -34,6 +34,7 @@ export function* checkpoint(g: G): Gen<void> {
 export function cleanupEffects(g: G): void {
   const s = g.s;
   removeEffects(g, (e) => {
+    if (e.repl?.spent) return true;
     if (e.ends?.leaves && (!e.source || s.objects[e.source]?.zone !== 'battlefield')) return true;
     if (e.ends?.check) {
       const o = e.objs?.[0] ? g.obj(e.objs[0]) : undefined;

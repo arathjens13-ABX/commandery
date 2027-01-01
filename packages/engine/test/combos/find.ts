@@ -15,7 +15,7 @@ export interface Combo {
   cards: { n: string; z: string[]; q: number; c: boolean; s: string }[];
   req: [string, number, string[]][];
 }
-export interface Found { wraps?: number; how: 'repeat' | 'even' | 'win' | 'draw' | 'none' | 'error' | 'skipped'; tries: number; each?: string; note?: string; log?: string[] }
+export interface Found { wraps?: number; how: 'repeat' | 'even' | 'win' | 'draw' | 'turns' | 'combats' | 'runs' | 'none' | 'error' | 'skipped'; score?: number; tape?: number[]; tries: number; each?: string; note?: string; log?: string[] }
 
 const db = loadDbSync();
 const def = (n: string) => { const d = db.byName.get(n.toLowerCase()) ?? db.byName.get(n.split(' // ')[0]!.toLowerCase()); if (!d) throw new Error('missing ' + n); return d; };
@@ -134,8 +134,11 @@ export function table(co: Combo, seat = 3) {
   return { game, me, names: [...new Set(names)] };
 }
 
-function attempt(co: Combo, seed: number, keepLog = false): Found {
-  const roll = rng(seed), { game, me, names } = table(co, 3), g = game.g;
+/** `tape`: the rolls of an earlier try, followed as far as they go */
+function attempt(co: Combo, seed: number, keepLog = false, tape: number[] = []): Found {
+  const fresh = rng(seed), rolled: number[] = [];
+  const roll = () => { const x = tape[rolled.length] ?? fresh(); rolled.push(x); return x; };
+  const { game, me, names } = table(co, 3), g = game.g;
   let words = co.steps;
   for (const [n] of co.req) if (STAND_IN[n]) words = words.replace(new RegExp(`(the |a |any )?(${n.toLowerCase().replace(/[^a-z ]/g, '.')}|${/persist|undying/i.exec(n)?.[0] ?? '~'} creature)`, 'gi'), STAND_IN[n]!);
   words = words.replace(/the mana dork/gi, 'Llanowar Elves').replace(/(any )?colorless Eldrazi (spell|card)/gi, 'Matter Reshaper');
@@ -144,7 +147,7 @@ function attempt(co: Combo, seed: number, keepLog = false): Found {
   const back = Math.max(0, Number(/step (\d+)/i.exec(steps[repeat] ?? '')?.[1] ?? 1) - 1);
   const nm = (id: string) => { const o = g.obj(id as ObjectId); return o ? chars(g, o).name : id; };
   let at = 0, mine = 0, wraps = 0;
-  const strict = seed % 3 !== 0;
+  const strict = roll() < 0.67;
   const fights = /attack|combat|end step|upkeep|next turn|draw step/i.test(co.steps + co.pre);
   const near = (src?: string) => {
     const n = src ? nm(src) : '', base = steps.slice(Math.max(0, at - 1), at + 2).join(' ');
@@ -159,16 +162,29 @@ function attempt(co: Combo, seed: number, keepLog = false): Found {
   const seen = new Map<string, number>();
   const end = (how: Found['how'], each?: string): Found => ({ how, tries: 0, each, wraps, log: keepLog ? g.s.log.slice(-60).map((l) => l.text.replace(/\[\[(\w+)\]\]/g, (_m, i: string) => l.refs?.[i]?.name ?? nm(i))) : undefined });
   const turn = g.s.turn;
-  for (let i = 0; i < 700; i++) {
-    if (game.isOver()) return end(g.s.log.some((l) => /draw/i.test(l.text) && /game/i.test(l.text)) && g.alivePlayers().length !== 1 ? 'draw' : 'win');
-    if (g.loop.warned) return end('draw');
-    if (g.alivePlayers().length < 3) return end('win');
-    if ((once || co.kind === 'self-running') && !g.s.stack.length && foes.some((f) => f.life - f.p.life >= 13 || f.cards - g.s.lists[f.p.id].library.length >= 28)) return end('win');
+  // the steps of one round that are actions
+  const acts = steps.map((x, k) => (k >= back && (repeat < 0 || k < repeat) && /^(holding priority, |in response, )?(re)?(activate|cast|play|equip|sacrifice|tap)\b/i.test(x) && names.some((n) => said(n, x)) ? k : -1)).filter((k) => k >= 0);
+  let p = 0, cycles = 0, strays = 0, cycleTurn = turn, logAt = g.s.log.length, best = 0, turnsMine = 0, lastTurn = turn;
+  const runs = new Map<string, number>();
+  const long = co.kind === 'extra turns';
+  const score = () => { best = Math.max(best, cycles * 100 + p * (100 / Math.max(1, acts.length)) + turnsMine * 50 - strays); return best; };
+  const next = (n: string, type: string) => { const now = steps[acts[p] ?? -1]; return !!now && said(n, now) && (type === 'activate' ? !/^(holding priority, |in response, )?(cast|play)/i.test(now) : /cast|play/i.test(now)); };
+  const done = (how: Found['how'], each?: string): Found => ({ ...end(how, each), score: score(), tape: rolled });
+  for (let i = 0; i < (long ? 2500 : 1200); i++) {
+    if (g.s.turn !== lastTurn) { runs.clear(); if (g.s.activePlayer === me && g.s.turn === lastTurn + 1) turnsMine++; else turnsMine = 0; lastTurn = g.s.turn; }
+    if (turnsMine >= 4 && long) return done('turns');
+    if ((g.s.turnInfo.tally?.combats ?? 0) >= 4 && co.kind === 'extra combats') return done('combats');
+    for (; logAt < g.s.log.length; logAt++) { const t = g.s.log[logAt]!.text.replace(/\[\[(\w+)\]\]/g, (_m, x: string) => g.s.log[logAt]!.refs?.[x]?.name ?? nm(x)), m = /^(.*?) triggers/.exec(t); if (m && names.includes(m[1]!)) runs.set(m[1]!, (runs.get(m[1]!) ?? 0) + 1); }
+    if (co.kind === 'self-running' && [...runs.values()].some((n) => n >= 25)) return done('runs');
+    if (game.isOver()) return done(g.s.log.some((l) => /draw/i.test(l.text) && /game/i.test(l.text)) && g.alivePlayers().length !== 1 ? 'draw' : 'win');
+    if (g.loop.warned) return done('draw');
+    if (g.alivePlayers().length < 3) return done('win');
+    if ((once || co.kind === 'self-running') && !g.s.stack.length && foes.some((f) => f.life - f.p.life >= 13 || f.cards - g.s.lists[f.p.id].library.length >= 28)) return done('win');
     const q = game.pending()!, d = q.decision;
     const say = (r: DecisionResponse) => game.respond(q.player, d.id, r);
     const fall = () => { if (!say(botRespond(game, q.player)).ok) throw new Error('stuck on ' + d.kind); };
     if (q.player !== me) { if (d.kind === 'priority') say({ kind: 'action', actionId: d.actions.find((a) => a.type === 'pass' && !a.until)!.id }); else if (d.kind === 'declareBlockers') say({ kind: 'blockers', blocks: [] }); else fall(); continue; }
-    if (++mine > 110 || g.s.turn > turn + (fights ? 1 : 0)) return end('none');
+    if (++mine > (long ? 400 : co.kind === 'self-running' ? 200 : 110) || g.s.turn > turn + (long ? 9 : fights ? 1 : 0)) return done('none');
     switch (d.kind) {
       case 'priority': {
         const rep = d.actions.find((a) => a.type === 'special' && a.special === 'repeat');
@@ -182,9 +198,9 @@ function attempt(co: Combo, seed: number, keepLog = false): Found {
             must(game.respond(me, n.id, { kind: 'number', value: want }));
             const text = g.s.log.slice(seenLog).map((l) => l.text).join(' ');
             const asks = game.pending()?.decision;
-            const end2 = end('repeat', each);
-            const did = Number(/The combo stopped after (\d+) times/.exec(text)?.[1] ?? want);
-            if (want > 2 && did < 2) return { ...end('none'), note: `only ${did}: ${g.combo.ended}` };
+            const end2 = done('repeat', each);
+            const went = Number(/The combo stopped after (\d+) times/.exec(text)?.[1] ?? want);
+            if (want > 2 && went < 2) return { ...done('none'), note: `only ${went}: ${g.combo.ended}` };
             if (/The combo stopped after/.test(text)) end2.note = /The combo stopped after \d+ times/.exec(text)![0] + ` of ${want}: ${g.combo.ended}`;
             else if (asks && asks.kind !== 'priority' && !game.isOver()) end2.note = `asks: ${asks.kind} ${asks.prompt}`.slice(0, 150);
             return end2;
@@ -198,16 +214,20 @@ function attempt(co: Combo, seed: number, keepLog = false): Found {
           if (a.type === 'activate' && g.s.stack.some((it) => it.sourceId === a.card && it.kind === 'activated') && !/holding priority|in response/i.test(near()) && roll() < 0.9) return 0;
           let v = names.includes(n) ? 1 : g.obj(a.card)?.token ? 0.5 : 0.12;
           for (let k = 0; k < 4; k++) { const s = steps[at + k]; if (s && said(n, s) && verb.test(s)) { v += strict ? (k ? 1 / k : 90) : k ? 6 / k : 30; if ('costText' in a && a.costText && s.includes(a.costText.split(',')[0]!.trim())) v *= 2; break; } }
+          if (strict && names.includes(n) && next(n, a.type)) v = Math.max(v, 1) * ('costText' in a && a.costText && steps[acts[p]!]!.includes(a.costText.split(',')[0]!.trim()) ? 60 : 30);
           return a.type === 'activate' && (seen.get(n + a.ability) ?? 0) > 12 ? v / 8 : v;
         };
-        if (!d.actions.some((a) => w(a) > 0)) return end('none');
+        if (!d.actions.some((a) => w(a) > 0)) return done('none');
         const a = pick(d.actions, w)!;
         if (a.type !== 'pass' && 'card' in a) {
           const n = nm(a.card);
           seen.set(n + ('ability' in a ? a.ability : ''), (seen.get(n + ('ability' in a ? a.ability : '')) ?? 0) + 1);
+          // in the order the steps give
+          if (cycleTurn !== g.s.turn && !long) { cycles = 0; cycleTurn = g.s.turn; p = 0; }
+          if (next(n, a.type)) { score(); if (++p === acts.length) { cycles++; p = 0; } score(); } else if (names.includes(n)) strays += 3;
           for (let k = 0; k < steps.length; k++) { const j = at + k; if (steps[j] && said(n, steps[j]!)) { at = j + 1; break; } if (j === repeat) { const b = steps.findIndex((s, x) => x >= back && said(n, s)); if (b >= 0) { at = b + 1; wraps++; } break; } }
         } else if (/attack|combat|end step|upkeep/i.test(steps[at] ?? '') && !g.s.stack.length) at++;
-        if (!say({ kind: 'action', actionId: a.id }).ok) return end('none');
+        if (!say({ kind: 'action', actionId: a.id }).ok) return done('none');
         break;
       }
       case 'chooseTargets': {
@@ -255,7 +275,7 @@ function attempt(co: Combo, seed: number, keepLog = false): Found {
       default: fall();
     }
   }
-  return end('none');
+  return done('none');
 }
 
 export function find(co: Combo, tries = 30, ms = 6000): Found {
@@ -263,12 +283,17 @@ export function find(co: Combo, tries = 30, ms = 6000): Found {
   let last: Found = { how: 'none', tries: 0 }, wraps = 0, best: string[] | undefined;
   const errs = new Map<string, number>();
   let n = 0;
+  // the best tries so far; a new one follows one of them part of the way
+  const elite: { score: number; tape: number[] }[] = [], dice = rng(7);
   for (; n < tries && performance.now() - t < ms; n++) {
-    try { last = attempt(co, n + 1, true); } catch (e) { const m = (e as Error).message.split('\n')[0]!; if (/no stand-in|missing/.test(m)) return { how: 'skipped', tries: 0, note: m }; errs.set(m, (errs.get(m) ?? 0) + 1); continue; }
+    const from = n >= 6 && dice() < 0.75 ? elite[Math.floor(dice() * elite.length)] : undefined;
+    try { last = attempt(co, n + 1, true, from ? from.tape.slice(0, Math.floor(from.tape.length * (1 - dice() ** 2))) : []); } catch (e) { const m = (e as Error).message.split('\n')[0]!; if (/no stand-in|missing/.test(m)) return { how: 'skipped', tries: 0, note: m }; errs.set(m, (errs.get(m) ?? 0) + 1); continue; }
+    if (last.tape && last.score) { elite.push({ score: last.score, tape: last.tape }); elite.sort((a, b) => b.score - a.score); elite.length = Math.min(elite.length, 4); }
+    const { score: points, ...rest } = last; delete rest.tape; last = { ...rest, score: points };
     if ((last.wraps ?? 0) >= wraps) { wraps = last.wraps ?? 0; best = last.log; }
     if (last.how !== 'none') return { ...last, tries: n + 1, log: process.env.L ? last.log : undefined };
   }
-  return { ...last, wraps, log: process.env.L ? best : undefined, tries: n, note: [...errs].map(([m, c]) => `${m} x${c}`).join('; ') || undefined };
+  return { ...last, score: elite[0]?.score, wraps, log: process.env.L ? best : undefined, tries: n, note: [...errs].map(([m, c]) => `${m} x${c}`).join('; ') || undefined };
 }
 
 if (process.argv[1]?.endsWith('find.ts')) {
@@ -278,7 +303,7 @@ if (process.argv[1]?.endsWith('find.ts')) {
   const res: unknown[] = [];
   list.forEach(({ co, rank }, i) => {
     if (i % Number(parts) !== Number(part)) return;
-    const t = performance.now(), r = find(co, Number(tries));
+    const t = performance.now(), r = find(co, Number(tries), Number(process.env.MS ?? 6000));
     res.push({ rank, id: co.id, cards: co.cards.map((c) => c.n), kind: co.kind, ms: Math.round(performance.now() - t), ...r });
     writeFileSync(`${out}.${part}.json`, JSON.stringify(res));
   });

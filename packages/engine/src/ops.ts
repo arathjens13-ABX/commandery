@@ -64,7 +64,7 @@ function removeFromZone(g: G, o: GameObject): void {
     if (i >= 0) g.s.battlefield.splice(i, 1);
   } else if (o.zone === 'stack') {
     const i = g.s.stack.findIndex((x) => x.id === o.id);
-    if (i >= 0) g.s.stack.splice(i, 1);
+    if (i >= 0) g.leftStack(g.s.stack.splice(i, 1)[0]);
   } else {
     const arr = g.s.lists[o.zoneOwner][o.zone];
     const i = arr.indexOf(o.id);
@@ -367,7 +367,7 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
   if (noo.commanderKey && (dest === 'graveyard' || dest === 'exile')) s.cmdrZoneCheck.push(noo.id);
   const ev: GameEvent = { type: 'ChangesZone', card: noo.id, oldId: old.id, cardLki: lki, from, to: dest, player: old.controller, extra: { cause: opts.cause, byCtrl: g.resolvingCtrl, bySource: g.resolvingSource } };
   if (g.simul && from === 'battlefield') { g.simul.events.push(ev); g.simul.lkis.push(lki); } else emit(g, ev);
-  if (dest === 'battlefield') for (const [ct, n] of Object.entries(noo.counters)) if (n > 0 && ct !== 'LOYALTY' && ct !== 'DEFENSE') emit(g, { type: 'CounterAdded', card: noo.id, amount: n, player: noo.controller, extra: { counter: ct, old: ct === 'LORE' && noo.cardId && g.face(noo).keywords.includes('Read ahead') ? n - 1 : 0, new: n, etb: true, placer: noo.controller } });
+  if (dest === 'battlefield') for (const [ct, n] of Object.entries(noo.counters)) if (n > 0 && ct !== 'LOYALTY' && ct !== 'DEFENSE') emit(g, { type: 'CounterAdded', card: noo.id, amount: n, player: noo.controller, extra: { counter: ct, old: ct === 'LORE' && hasKeyword(chars(g, noo), 'Read ahead') ? n - 1 : 0, new: n, etb: true, placer: noo.controller } });
   return noo;
 }
 
@@ -422,7 +422,7 @@ export function* createToken(g: G, face: CardFace, script: string, controller: P
   g.s.turnInfo.entered.push({ id: o.id, owner: o.owner, controller, types: ch.types, from: 'stack', to: 'battlefield', cardId: null });
   emit(g, { type: 'ChangesZone', card: o.id, from: undefined, to: 'battlefield', player: controller });
   emit(g, { type: 'TokenCreated', card: o.id, player: controller });
-  for (const [ct, n] of Object.entries(o.counters)) if (n > 0 && ct !== 'LOYALTY' && ct !== 'DEFENSE') emit(g, { type: 'CounterAdded', card: o.id, amount: n, player: o.controller, extra: { counter: ct, old: 0, new: n, etb: true, placer: controller } });
+  for (const [ct, n] of Object.entries(o.counters)) if (n > 0 && ct !== 'LOYALTY' && ct !== 'DEFENSE') emit(g, { type: 'CounterAdded', card: o.id, amount: n, player: o.controller, extra: { counter: ct, old: ct === 'LORE' && hasKeyword(chars(g, o), 'Read ahead') ? n - 1 : 0, new: n, etb: true, placer: controller } });
   return o;
 }
 
@@ -623,6 +623,14 @@ export interface DamageResult {
   dealt: number;
 }
 
+// Cho-Manno, Fog Bank
+function preventsOnSelf(g: G, target: TargetRef, combat: boolean): boolean {
+  const t = target.kind === 'object' ? g.obj(target.id) : undefined;
+  const ks = t ? chars(g, t).keywords : [];
+  return ks.includes('Prevent all damage that would be dealt to CARDNAME.')
+    || (combat && ks.some((k) => k === 'Prevent all combat damage that would be dealt to CARDNAME.' || k === 'Prevent all combat damage that would be dealt to and dealt by CARDNAME.'));
+}
+
 /** CR 702.16e, 903.10a */
 export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, amount: number, opts: { combat?: boolean; sourceLki?: LKI; noPrevention?: boolean } = {}): Gen<number> {
   if (amount <= 0) return 0;
@@ -632,11 +640,8 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
   // Fog Bank
   if (!opts.noPrevention) {
     const kws = (c?: Chars) => c?.keywords ?? [];
-    const tgtObj = target.kind === 'object' ? g.obj(target.id) : undefined;
-    const tk = tgtObj ? kws(chars(g, tgtObj)) : [];
-    if (tk.includes('Prevent all damage that would be dealt to CARDNAME.')) return 0;
+    if (preventsOnSelf(g, target, !!opts.combat)) return 0;
     if (kws(srcChars).includes('Prevent all damage that would be dealt by CARDNAME.')) return 0;
-    if (opts.combat && tk.some((k) => k === 'Prevent all combat damage that would be dealt to CARDNAME.' || k === 'Prevent all combat damage that would be dealt to and dealt by CARDNAME.')) return 0;
     if (opts.combat && kws(srcChars).includes('Prevent all combat damage that would be dealt to and dealt by CARDNAME.')) return 0;
   }
   // Illusionary Mask
@@ -652,7 +657,11 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
   amt = r.ev.amount ?? amt;
   if (amt <= 0) return 0;
   // Pariah, Palisade Giant
-  if (r.ev.target && (r.ev.target.kind !== target.kind || r.ev.target.id !== target.id)) target = r.ev.target;
+  if (r.ev.target && (r.ev.target.kind !== target.kind || r.ev.target.id !== target.id)) {
+    target = r.ev.target;
+    // Cho-Manno with Pariah
+    if (!opts.noPrevention && preventsOnSelf(g, target, !!opts.combat)) return 0;
+  }
   let crown: PlayerId | undefined;
   if (target.kind === 'object') {
     const t = g.obj(target.id);
@@ -813,7 +822,7 @@ export function* drawCards(g: G, player: PlayerId, n: number): Gen<GameObject[]>
     if (o) {
       o.drawnTurn = g.s.turn;
       if (firstInDrawStep) { const t = (g.s.turnInfo.tally ??= {}); t[`drawstep:${player}`] = 1; }
-      p.cardsDrawn++;
+      o.drawnNo = ++p.cardsDrawn;
       out.push(o);
       emit(g, { type: 'Drawn', card: o.id, player, extra: { firstInDrawStep } });
     }

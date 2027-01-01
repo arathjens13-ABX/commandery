@@ -22,8 +22,10 @@ import { num, yesNo, chooseCards } from './util.js';
 import { matchesFilter, filterCtxOf } from '../filters.js';
 import { EngineUnsupported } from '../resolve.js';
 
+const origOf = (g: G, item: StackItem): GameObject | undefined => g.obj(item.id) ?? g.s.left?.[item.id]?.obj;
+
 export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, opts: { mayChooseTargets?: boolean; ctx?: Ctx; targets?: Record<string, TargetRef[]>; nonLegendary?: boolean; edit?: Record<string, string | undefined>; run?: TargetRun } = {}): Gen<StackItem | null> {
-  const orig = g.obj(item.id);
+  const orig = origOf(g, item);
   if (!orig || item.kind !== 'spell') return null;
   // Display of Power, See Double
   if (queryStatic(g, 'CantBeCopied', orig)) { g.log(`${g.r(orig)} can't be copied.`); return null; }
@@ -91,7 +93,7 @@ function sameTargets(a: TargetRef[] | undefined, b: TargetRef[]): boolean {
   return !!a && a.length === b.length && a.every((x, i) => x.id === b[i].id);
 }
 function describe(g: G, ts: TargetRef[]): string {
-  return ts.map((t) => (t.kind === 'player' ? g.pn(t.id) : g.obj(t.id) ? g.r(t.id) : '(gone)')).join(', ');
+  return ts.map((t) => (t.kind === 'player' ? g.pn(t.id) : g.refOf(t.id))).join(', ');
 }
 
 registerEffect('CopySpellAbility', {
@@ -122,10 +124,13 @@ registerEffect('CopySpellAbility', {
       }
     }
     const items = objs.map((o) => g.s.stack.find((i) => i.id === o.id && i.kind === 'spell') ?? (ctx.item?.id === o.id && ctx.item.kind === 'spell' ? ctx.item : undefined)).filter((i): i is StackItem => !!i); // Chain of Acid
+    // Double Vision
+    const left = p.Defined === 'TriggeredSpellAbility' && ctx.event?.card ? g.s.left?.[ctx.event.card]?.item : undefined;
+    if (!items.length && left?.kind === 'spell') items.push(left);
     // Strionic Resonator
     const abilityTgts = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.s.stack.find((i) => i.id === t.id && i.kind !== 'spell')).filter((i): i is StackItem => !!i);
     // Rings of Brighthearth
-    const triggering = (p.Defined ?? '') === 'TriggeredSpellAbility' && typeof ctx.event?.extra?.stackId === 'string' ? g.s.stack.find((i) => i.id === ctx.event!.extra!.stackId && i.kind !== 'spell') : undefined;
+    const triggering = (p.Defined ?? '') === 'TriggeredSpellAbility' && typeof ctx.event?.extra?.stackId === 'string' ? g.s.stack.find((i) => i.id === ctx.event!.extra!.stackId && i.kind !== 'spell') ?? g.s.left?.[ctx.event.extra.stackId]?.item : undefined;
     if (triggering) abilityTgts.push(triggering);
     if (!items.length && abilityTgts.length) {
       const who2: PlayerId = p.Controller ? resolveDefined(ctx, p.Controller).players[0] ?? ctx.controller : ctx.controller;
@@ -146,11 +151,11 @@ registerEffect('CopySpellAbility', {
     }
     const who: PlayerId = p.Controller ? resolveDefined(ctx, p.Controller).players[0] ?? ctx.controller : ctx.controller;
     const n = applyVarReplacements(ctx.g, 'CopySpell', ctx.controller, { Amount: p.Amount ? num(ctx, ab, 'Amount', 1) : 1 }).Amount;
-    if (p.Optional === 'True' && !(yield* yesNo(ctx, who, `${ctx.sourceName}: copy ${g.nameOf(g.mustObj(items[0].id))}?`))) return;
+    if (p.Optional === 'True' && !(yield* yesNo(ctx, who, `${ctx.sourceName}: copy ${items[0].sourceName}?`))) return;
     // Mirrorwing Dragon, Zada, Hedron Grinder, Precursor Golem, Ink-Treader Nephilim
     if (p.CopyForEachCanTarget) {
       for (const it of items) {
-        const orig = g.obj(it.id);
+        const orig = origOf(g, it);
         if (!orig) continue;
         const cx = ctxFor(g, { controller: who, source: orig, svars: it.svars, x: it.x });
         cx.item = it; cx.modes = it.modes;
@@ -174,7 +179,7 @@ registerEffect('CopySpellAbility', {
     // Zevlor, Elturel Exile
     if (p.DefinedTarget === 'OppNonTriggeredSpellAbilityTargetsOrController') {
       for (const it of items) {
-        const orig = g.obj(it.id);
+        const orig = origOf(g, it);
         if (!orig) continue;
         const cx = ctxFor(g, { controller: who, source: orig, svars: it.svars, x: it.x });
         cx.item = it; cx.modes = it.modes;
@@ -202,7 +207,7 @@ registerEffect('CopySpellAbility', {
     if (p.DefinedTarget) {
       const chosen = resolveDefined(ctx, p.DefinedTarget).objects;
       for (const it of items) {
-        const orig = g.obj(it.id);
+        const orig = origOf(g, it);
         if (!orig) continue;
         const cx = ctxFor(g, { controller: who, source: orig, svars: it.svars, x: it.x });
         cx.item = it; cx.modes = it.modes;
