@@ -12,6 +12,10 @@ From a report about Arcane Bombardment, which did what the card says but didn't 
 - **Copies cast for free** are called copies, and a random exile says "at random".
 - **Spells that add mana and do something else**, such as Rousing Refrain, say how much mana they made.
 
+### Bots waste less
+- **No more useless repeats.** Bots use an ability again only if it adds something. Mothdust Changeling gets flying once, before its own attack, instead of six times a turn. The same goes for other keywords, creature lands, crew, regeneration, and moving Equipment back and forth. Pumps such as Shivan Dragon still repeat, and hard bots now do that too.
+- **No more wiping their own board.** Bots pick an X for Mirror Entity that they can pay and that helps their team, or leave it alone. They look at Crypt Rats, Pestilence, Toxic Deluge and similar cards the same way.
+
 ### Repeat this combo
 - **Do a combo once by hand and "Repeat this combo" appears**, with what each round brings. Pick a number, or a stop such as "Until everyone else is at 1 life". It works for combos of several steps that make and spend their own mana or tokens, such as Smaug the Impenetrable with Pestilence.
 - **Anyone who could respond is asked once** and can say no. Then it goes one round at a time.
