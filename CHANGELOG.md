@@ -45,7 +45,7 @@ Found by playing the most popular Commander combos through the game.
 - **Guile** exiles the spell you counter and lets you play it. **Garth One-Eye** casts his copies, each name once. **Dino DNA** copies what it exiled.
 - **Cards you can only use in combat, in your upkeep or in another step** make the game stop there for you: Savage Beating, Augur of Skulls, Desert and about 100 more.
 - **Face-down piles** stay hidden for Atris, Fortune's Favor and Sauron's Ransom.
-- **Land Grant and Sasaya** let you reveal your hand, and **Sarevok** makes opponents lose life only when nothing left the battlefield.
+- **Land Grant and Sasaya** let you reveal your hand, and **Sarevok** takes life only when nothing left the battlefield that turn.
 - **Terra, Jill, Clive** and the others that turn into Sagas get their first chapter. Two chapters at once happen in order.
 - **Spark Double** and other extra counters come on top of a planeswalker's own loyalty. **Saw in Half** works on tokens.
 - **Echoing Deeps and Body Double** can copy a card that comes back from the graveyard with them.
