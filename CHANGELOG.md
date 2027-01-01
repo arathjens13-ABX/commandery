@@ -5,6 +5,11 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Fixed from game reports
+- **Fall from Favor** lets the creature untap while its controller is the monarch. It never did.
+- **Cemetery Protector, Cemetery Illuminator, Thought Prison, Godsend, Ashiok's Erasure and Circle of Confinement** compare spells with the card they exiled. They never matched.
+- **Prahv** stops your attacks once you have cast a spell that turn.
+
 ### Clearer log for free copies and X spells
 From a report about Arcane Bombardment, which did what the card says but didn't show it.
 - **Cards exiled with a permanent** are listed when you look at it, for everyone: "Exiled with it: Expressive Iteration, Windfall".
