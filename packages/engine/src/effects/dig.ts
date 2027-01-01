@@ -1,3 +1,4 @@
+import { digPick } from '../pickFate.js';
 import { staticEffectMods } from './changeZone.js';
 import { addEffect } from '../effectsUtil.js';
 import { topSlice } from '../util.js';
@@ -71,27 +72,27 @@ registerEffect('Dig', {
           const two = matching.filter((o) => chars(g, o).colors.length === 2);
           const rule = { text: 'One card of each color pair', distinct: { what: 'color pair', key: Object.fromEntries(two.map((o) => [o.id, pair(o)])) } };
           const most = new Set(two.map(pair)).size;
-          picked = yield* chooseCards(ctx, pl, two, most, most, `${ctx.sourceName}: choose a card of each color pair`, 'other', rule);
+          picked = yield* chooseCards(ctx, pl, two, most, most, `${ctx.sourceName}: choose a card of each color pair`, 'other', rule, false, digPick(ctx, ab, pl, pl, top.length - most));
         } else {
         const pool = cmcCap === undefined ? matching : matching.filter((o) => chars(g, o).cmc <= cmcCap);
         const mp = Math.min(changeNum, pool.length);
         const rule = cmcCap !== undefined ? totalRule(g, pool, 'mana value', cmcCap) : p.WithDifferentPowers === 'True' ? distinctRule(g, pool, 'power') : undefined;
         if (p.RandomChange === 'True') picked = g.shuffleArr([...pool]).slice(0, mp); // Orcish Librarian
-        else picked = yield* chooseCards(ctx, chooser, pool, optional || cmcCap !== undefined ? 0 : mp, mp, (p.SelectPrompt ?? p.OptionalAbilityPrompt ?? 'Choose a card') + (cmcCap !== undefined ? ` (total mana value ${cmcCap} or less)` : ''), 'other', rule, chooser === pl && (dest === 'hand' || dest === 'battlefield'));
+        else picked = yield* chooseCards(ctx, chooser, pool, optional || cmcCap !== undefined ? 0 : mp, mp, (p.SelectPrompt ?? p.OptionalAbilityPrompt ?? 'Choose a card') + (cmcCap !== undefined ? ` (total mana value ${cmcCap} or less)` : ''), 'other', rule, chooser === pl && (dest === 'hand' || dest === 'battlefield'), digPick(ctx, ab, chooser, pl, top.length - mp));
         }
       }
       const pickedIds = new Set(picked.map((o) => o.id));
       const rest = top.filter((o) => !pickedIds.has(o.id));
       if (dest2 === 'library') {
+        const toTop = p.LibraryPosition2 === '0';
         let order = rest.map((o) => o.id);
         if (rest.length > 1 && p.RestRandomOrder !== 'True' && p.SkipReorder !== 'True') {
           const resp = yield {
-            kind: 'arrange', player: pl, prompt: 'Put the remaining cards on the bottom of your library in any order', cards: order, sourceId: ctx.source?.id,
-            piles: [{ id: 'bottom', label: 'Bottom of library', min: order.length, max: order.length, ordered: true }],
+            kind: 'arrange', player: pl, prompt: `Put the remaining cards ${toTop ? 'back on top' : 'on the bottom'} of ${pl === ctx.controller ? 'your' : `${g.pn(pl)}'s`} library in any order`, cards: order, sourceId: ctx.source?.id,
+            piles: [{ id: 'bottom', label: toTop ? 'Top of library' : 'Bottom of library', min: order.length, max: order.length, ordered: true }],
           };
           if (resp.kind === 'arrange') order = resp.piles['bottom'] ?? order;
         } else if (p.RestRandomOrder === 'True') order = g.shuffleArr([...order]);
-        const toTop = p.LibraryPosition2 === '0';
         placeOnLibrary(ctx, pl, order, toTop ? order : [], toTop ? [] : order);
         if (p.RememberMovedToZone === '2') ctx.remembered.push(...order);
       } else {
@@ -112,7 +113,7 @@ registerEffect('Dig', {
       const shown: string[] = [];
       for (const o of picked) {
         const ctl = dest === 'battlefield' ? (p.GainControl === 'True' ? ctx.controller : pl) : undefined;
-        const m = yield* moveObject(g, o.id, dest, { tapped: p.Tapped === 'True', controller: ctl, shape: faceDownShape(p), faceDown: (dest === 'exile' && p.ExileFaceDown === 'True') || p.FaceDown === 'True', counters: p.WithCounters && dest === 'battlefield' ? { [counterKey(p.WithCounters)]: 1 } : undefined });
+        const m = yield* moveObject(g, o.id, dest, { ...(dest === 'library' && p.LibraryPosition !== '0' ? { position: 'bottom' as const } : {}), tapped: p.Tapped === 'True', controller: ctl, shape: faceDownShape(p), faceDown: (dest === 'exile' && p.ExileFaceDown === 'True') || p.FaceDown === 'True', counters: p.WithCounters && dest === 'battlefield' ? { [counterKey(p.WithCounters)]: 1 } : undefined });
         if (m && !m.faceDown && ['battlefield', 'graveyard', 'exile'].includes(m.zone)) shown.push(g.r(m));
         // Arthur, Marigold Knight
         if (m && dest === 'battlefield' && p.Attacking === 'True' && g.s.combat) yield* enterAttacking(g, m, {});
@@ -159,7 +160,7 @@ registerEffect('DigMultiple', {
     const kinds = (p.ChangeValid ?? 'Card').split(',').map((x) => x.trim());
     const cands = top.filter((o) => kinds.some((k) => matchesFilter(fc, k, o)));
     const labels = kinds.map((k) => describeFilter(k));
-    const taken = yield* chooseCards(ctx, pl, cands, p.Optional === 'True' || p.ChangeLater === 'True' ? 0 : kinds.length, kinds.length, `${ctx.sourceName}: choose ${labels.map((k) => `a ${k} card`).join(' and ')}`, 'other', slotsRule(cands, labels, (o, i) => matchesFilter(fc, kinds[i], o)));
+    const taken = yield* chooseCards(ctx, pl, cands, p.Optional === 'True' || p.ChangeLater === 'True' ? 0 : kinds.length, kinds.length, `${ctx.sourceName}: choose ${labels.map((k) => `a ${k} card`).join(' and ')}`, 'other', slotsRule(cands, labels, (o, i) => matchesFilter(fc, kinds[i], o)), false, p.ChangeLater === 'True' ? undefined : digPick(ctx, { ...ab, params: { ...p, LibraryPosition2: p.LibraryPosition ?? '-1' } }, pl, pl, top.length - kinds.length));
     // ChangeLater$: Green Sun's Twilight
     if (p.ChangeLater === 'True') {
       for (const o of taken) ctx.remembered.push(o.id);

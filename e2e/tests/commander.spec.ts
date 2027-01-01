@@ -100,7 +100,7 @@ test('real game: the spot follows the commander from the command zone to the sta
   await castButton(page).click();
   for (let i = 0; i < 40 && !(await spot(page).getByText('On the battlefield').count()); i++) {
     const d = decision(page);
-    await d.getByRole('button', { name: /^(Auto pay|Pay|Confirm|Done|OK|Pass(?! until)|Yes, pass)/ }).first().click({ timeout: 1000 }).catch(() => {});
+    await d.getByRole('button', { name: /^(Auto pay|Pay|Confirm|Put |Discard|Choose none|Done|OK|Pass(?! until)|Yes, pass)/ }).first().click({ timeout: 1000 }).catch(() => {});
     await page.waitForTimeout(300);
   }
   await expect(spot(page)).toContainText('On the battlefield');

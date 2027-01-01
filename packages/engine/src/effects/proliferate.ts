@@ -23,7 +23,7 @@ function* proliferateOnce(ctx: Parameters<typeof num>[0], note: boolean): Gen<vo
     const withCounters = g.inZone('battlefield').filter((o) => Object.values(o.counters).some((n) => n > 0));
     const players = g.alivePlayers().filter((p) => p.poison > 0 || Object.values(p.counters).some((n) => n > 0));
     if (!withCounters.length && !players.length) return;
-    const resp = yield { kind: 'chooseCards', purpose: 'other', player: ctx.controller, prompt: 'Proliferate: choose permanents with counters', sourceId: ctx.source?.id, from: withCounters.map((o) => o.id), min: 0, max: withCounters.length, cancellable: false };
+    const resp = yield { kind: 'chooseCards', purpose: 'other', player: ctx.controller, prompt: 'Proliferate: choose permanents with counters', pick: { does: 'give another counter of each kind it has' }, sourceId: ctx.source?.id, from: withCounters.map((o) => o.id), min: 0, max: withCounters.length, cancellable: false };
     const chosen = resp.kind === 'cards' ? resp.cards : [];
     for (const id of chosen) {
       const o = g.obj(id);

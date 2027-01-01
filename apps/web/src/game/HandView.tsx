@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { pickMissing, pickProblem, pickTotal, type DecisionResponse, type ObjectId } from '@commandery/shared';
+import { fateButton, pickMissing, pickProblem, pickTotal, type DecisionResponse, type ObjectId } from '@commandery/shared';
 import { GameText } from '../components/ManaCost';
 import { Modal } from '../components/Modal';
 import { usePreview } from '../components/Preview';
@@ -70,6 +70,7 @@ export function HandWindow({ open, ids, owner, ix, respond, onClose }: { open: b
     if (plays) onClose();
   };
 
+  const does = d && !d.discard ? fateButton(d.prompt, d.does, sel.length) : null;
   const word = d?.discard ? 'Discard' : 'Choose';
   const wanted = d ? (d.min === d.max ? `${d.max}` : d.max >= from.length ? 'any number' : `${d.min}-${d.max}`) : '';
   const status = !d ? null
@@ -84,7 +85,7 @@ export function HandWindow({ open, ids, owner, ix, respond, onClose }: { open: b
       </span>
       {d && (
         <button className="btn btn-primary" disabled={!ready} onClick={confirm}>
-          {word} {d.min === d.max ? d.max : sel.length}
+          {does ? (d.max > 1 && sel.length > 1 ? `${does} (${sel.length})` : does) : <>{word} {d.min === d.max ? d.max : sel.length}</>}
           <kbd className="kbd">Space</kbd>
         </button>
       )}
@@ -98,6 +99,7 @@ export function HandWindow({ open, ids, owner, ix, respond, onClose }: { open: b
       {d && <Keys ownModal onPrimary={confirm} />}
       <Body>
         {d && <WhyRow title={d.prompt} picture />}
+        {d?.rest && <div className="pick-rest"><GameText text={d.rest} /></div>}
         {d?.rule && (
           <div className="pick-rule">
             {d.rule.text}

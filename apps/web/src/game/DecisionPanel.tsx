@@ -1,7 +1,7 @@
 import { readablePrompt } from './forgeText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { pickMissing, pickProblem, pickTotal } from '@commandery/shared';
+import { fateButton, fateTitle, pickMissing, pickProblem, pickTotal } from '@commandery/shared';
 import { ExplainButton } from '../components/Explain';
 import type { TermId } from '../lib/glossary';
 import type { CardView, CombatCost, DecisionResponse, GameView, LegalAction, ManaPick, ManaPool, ManaSymbol, ObjectId, TargetRef } from '@commandery/shared';
@@ -181,7 +181,7 @@ export function DecisionPanel({ view, ix, respond, openHand }: { view: GameView;
   }
   const d = p.decision;
   const src = d.sourceId ? objName(view, d.sourceId) : null;
-  const title = readablePrompt(d.prompt || src || '');
+  const title = fateTitle(readablePrompt(d.prompt || src || ''), d.pick?.does);
   switch (d.kind) {
     case 'mulligan':
       return <MulliganPanel d={d} title={title} respond={respond} />;
@@ -567,8 +567,10 @@ function TargetsPanel({ d, title, ix, respond, view }: { d: DecisionOf<'chooseTa
     const t = setTimeout(() => confirmRef.current(), 320);
     return () => clearTimeout(t);
   }, [auto, ok, selKey]);
+  const only = d.specs.length === 1 ? d.specs[0]! : null;
+  const ask = only?.does && /^(Choose targets for|$)/.test(title) ? fateTitle(readablePrompt(only.prompt), only.does) : title || 'Choose targets';
   return (
-    <Shell kind="targets" title={title || 'Choose targets'} hint={auto && ok ? 'Confirming... click the target again to undo.' : 'Click highlighted cards or players on the table, or pick below. Space = confirm.'}>
+    <Shell kind="targets" title={ask} hint={auto && ok ? 'Confirming... click the target again to undo.' : 'Click highlighted cards or players on the table, or pick below. Space = confirm.'}>
       <Keys onPrimary={confirm} onCancel={cancel} />
       {d.repeat && (
         <div className="row gap">
@@ -587,7 +589,7 @@ function TargetsPanel({ d, title, ix, respond, view }: { d: DecisionOf<'chooseTa
         return (
           <div key={s.id} className={cx('spec', cur?.id === s.id && 'spec-cur')}>
             <div>
-              <strong><GameText text={s.prompt} /></strong> <span className="muted small">({s.min === s.max ? s.min : `${s.min}-${s.max}`})</span>
+              <strong><GameText text={only && ask !== title ? 'Targets' : fateTitle(readablePrompt(s.prompt), s.does)} /></strong> <span className="muted small">({s.min === s.max ? s.min : `${s.min}-${s.max}`})</span>
             </div>
             <div className="row gap wrap chip-box">
               {chosen.map((r) => (
@@ -714,6 +716,9 @@ function CardsPanel({ d, title, ix, respond, openHand }: { d: DecisionOf<'choose
       {sel.length > 0 && missing && `, ${missing}`}
     </div>
   );
+  const rest = d.pick?.rest && <div className="pick-rest" data-peek=""><GameText text={d.pick.rest} /></div>;
+  const does = fateButton(ttl, d.pick?.does, sel.length);
+  const go = d.min === 0 && !sel.length ? 'Choose none' : d.suggested && sel.length === 1 && !does ? `Take ${labels[sel[0]!]}` : does ?? 'Confirm';
   const actions = (
     <div className="row gap wrap">
       <span className="muted">
@@ -721,10 +726,10 @@ function CardsPanel({ d, title, ix, respond, openHand }: { d: DecisionOf<'choose
       </span>
       {!onTable && sel.length > 0 && <strong className="picked-names">{sel.map((id) => labels[id]).join(', ')}</strong>}
       <button className="btn btn-primary" disabled={!ok} onClick={confirm}>
-        {d.suggested && sel.length === 1 ? `Take ${labels[sel[0]!]}` : 'Confirm'}
+        {go}
         <kbd className="kbd">Space</kbd>
       </button>
-      {d.suggested && d.min === 0 && (
+      {d.suggested && d.min === 0 && sel.length > 0 && (
         <button className="btn" onClick={() => respond({ kind: 'cards', cards: [] })}>
           Take nothing
         </button>
@@ -740,6 +745,7 @@ function CardsPanel({ d, title, ix, respond, openHand }: { d: DecisionOf<'choose
     return (
       <Shell kind="cards" title={ttl} hint="Click the highlighted cards on the table or in your hand.">
         <Keys onPrimary={confirm} onCancel={cancel} />
+        {rest}
         {rule}
         {sel.length > 0 && (
           <div className="row gap wrap">
@@ -771,8 +777,9 @@ function CardsPanel({ d, title, ix, respond, openHand }: { d: DecisionOf<'choose
         </div>
       </Shell>
       {!hidden && (
-        <Modal title={`${ttl} - choose ${need}`} footer={<div className="row gap wrap">{actions}<TableToggle hidden={false} set={setHidden} /></div>} wide>
+        <Modal title={<GameText text={d.min === 1 && d.max === 1 ? ttl : `${ttl} (choose ${need})`} />} footer={<div className="row gap wrap">{actions}<TableToggle hidden={false} set={setHidden} /></div>} wide>
           <WhyRow title={ttl} picture />
+          {rest}
           {rule}
           <CardPicker ids={d.from} onPick={(id) => ix.onObjectClick(id)} />
         </Modal>

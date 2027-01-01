@@ -49,7 +49,7 @@ registerEffect('CopyPermanent', {
       const fc = filterCtxOf(ctx);
       const pool = (p.Defined ? srcs : g.inZone('battlefield')).filter((o) => matchesFilter(fc, choice, o));
       if (!pool.length) return;
-      srcs = pool.length === 1 ? pool : yield* chooseCards(ctx, chooserOf(ctx, ab), pool, 1, 1, p.ChoiceTitle ?? `${ctx.sourceName}: choose a permanent to copy`);
+      srcs = pool.length === 1 ? pool : yield* chooseCards(ctx, chooserOf(ctx, ab), pool, 1, 1, p.ChoiceTitle ?? `${ctx.sourceName}: choose a permanent to copy`, 'other', undefined, false, { does: 'copy' });
     }
     const setColors = p.SetColor ? p.SetColor.split(',').map((c) => COLOR_NAME[c.trim().toLowerCase()]).filter(Boolean) : undefined;
     const owners = p.Controller ? [...new Set(resolveDefined(ctx, p.Controller).players)] : [ctx.controller];

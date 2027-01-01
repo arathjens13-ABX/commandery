@@ -1,3 +1,4 @@
+import { mayWords } from './pickFate.js';
 import { RestartSignal } from './util.js';
 // Running an ability chain
 import { addCounters } from './ops.js';
@@ -131,7 +132,7 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     const all = resolveDefinedPlayers(ctx, p[eachKey]!);
     const at = Math.max(0, all.indexOf(g.s.activePlayer));
     for (const d of [...all.slice(at), ...all.slice(0, at)]) {
-      const prompt = describe(ctx, ab) || `${ctx.sourceName}: do you want to do this?`;
+      const prompt = describe(ctx, ab) || `${ctx.sourceName}: ${mayWords(ctx, ab, d) ?? 'do you want to do this'}?`;
       const resp = yield { kind: 'chooseOption', purpose: 'optional', player: d, sourceId: ctx.source?.id, prompt, options: [{ id: 'yes', label: 'Yes', ...(botWouldSkip(ctx, ab, d) ? { botSkip: true } : {}) }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
       if (resp.kind === 'options' && resp.ids[0] === 'yes') yes.push(d);
       else g.log(`${g.pn(d)} declines (${ctx.sourceName}).`, { kind: 'game', player: d });
@@ -149,7 +150,7 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     // Deflecting Swat
     const asksItself = ab.api === 'ChangeTargets' && !p.OptionalDecider && !p.DefinedMagnet && !p.RandomTarget;
     if (!asksItself) for (const d of deciders) {
-      const prompt = describe(ctx, ab) || `${ctx.sourceName}: ${said || 'do you want to do this'}?`;
+      const prompt = describe(ctx, ab) || `${ctx.sourceName}: ${said || mayWords(ctx, ab, d) || 'do you want to do this'}?`;
       const resp = yield { kind: 'chooseOption', purpose: 'optional', player: d, sourceId: ctx.source?.id, prompt, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: false };
       if (!(resp.kind === 'options' && resp.ids[0] === 'yes')) return;
     }

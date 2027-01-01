@@ -1,3 +1,4 @@
+import { choiceFate } from '../pickFate.js';
 import { queryStatic } from '../statics.js';
 import { registerEffect, getEffect } from '../registry.js';
 import { chars } from '../characteristics.js';
@@ -56,7 +57,7 @@ registerEffect('PutCounter', {
         if (!have.has(kw.toLowerCase())) continue;
         const kind = kw.toUpperCase().replace(/\s+/g, '');
         let onto = ab.params.Choices ? g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.Choices, o)) : subjects(ctx, ab, 'Self').objects.filter((o) => o.zone === 'battlefield' || (ctx.scratch.replacedCard as { id: string } | undefined)?.id === o.id);
-        if (ab.params.Choices && onto.length > 1) onto = yield* chooseCards(ctx, ctx.controller, onto, 1, 1, `${ctx.sourceName}: choose a creature for a ${kw.toLowerCase()} counter`);
+        if (ab.params.Choices && onto.length > 1) onto = yield* chooseCards(ctx, ctx.controller, onto, 1, 1, `${ctx.sourceName}: choose a creature for a ${kw.toLowerCase()} counter`, 'other', undefined, false, { does: `put a ${kw.toLowerCase()} counter on` });
         for (const o of onto) total += yield* putCountersOn(ctx, { kind: 'object', id: o.id }, kind, num(ctx, ab, 'CounterNum', 1));
       }
       rememberNumber(ctx, ab, total);
@@ -133,7 +134,7 @@ registerEffect('PutCounter', {
         if (!mine.length) return;
         const least = Math.min(...mine.map((o) => chars(g, o).toughness ?? 0));
         const tied = mine.filter((o) => (chars(g, o).toughness ?? 0) === least);
-        const pick = tied.length > 1 ? (yield* chooseCards(ctx, ctx.controller, tied, 1, 1, `${ctx.sourceName}: bolster ${n} — choose a creature with the least toughness`))[0] : tied[0];
+        const pick = tied.length > 1 ? (yield* chooseCards(ctx, ctx.controller, tied, 1, 1, `${ctx.sourceName}: bolster ${n} — choose a creature with the least toughness`, 'other', undefined, false, { does: `put ${n} +1/+1 counter${n === 1 ? '' : 's'} on` }))[0] : tied[0];
         if (!pick) return;
         const k = yield* putCountersOn(ctx, { kind: 'object', id: pick.id }, 'P1P1', n);
         if (k) g.log(`${g.pn(ctx.controller)} bolsters ${n}: ${g.r(pick)} gets ${k} +1/+1 counter${k > 1 ? 's' : ''}.`);
@@ -142,7 +143,7 @@ registerEffect('PutCounter', {
       const n = Math.max(0, evalNum(ctx, ab.params.Support!));
       const self = ctx.source && g.obj(ctx.source.id);
       const pool = g.inZone('battlefield').filter((o) => chars(g, o).types.includes('creature') && (!self || self.zone !== 'battlefield' || o.id !== self.id));
-      const picked = yield* chooseCards(ctx, ctx.controller, pool, 0, Math.min(n, pool.length), `${ctx.sourceName}: support ${n} — choose up to ${n} other creature${n > 1 ? 's' : ''}`);
+      const picked = yield* chooseCards(ctx, ctx.controller, pool, 0, Math.min(n, pool.length), `${ctx.sourceName}: support ${n} — choose up to ${n} other creature${n > 1 ? 's' : ''}`, 'other', undefined, false, { does: 'put a +1/+1 counter on' });
       for (const o of picked) yield* putCountersOn(ctx, { kind: 'object', id: o.id }, 'P1P1', 1);
       if (picked.length) g.log(`${ctx.sourceName} supports ${picked.map((o) => g.r(o)).join(', ')}.`);
       return;
@@ -184,7 +185,7 @@ registerEffect('PutCounter', {
         }
         const pool = g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.Choices ?? 'Card.Self', o));
         if (!pool.length) return;
-        const [o] = pool.length === 1 ? pool : yield* chooseCards(ctx, ctx.controller, pool, 1, 1, `${ctx.sourceName}: which gets the ${kind} counter?`);
+        const [o] = pool.length === 1 ? pool : yield* chooseCards(ctx, ctx.controller, pool, 1, 1, `${ctx.sourceName}: which gets the ${kind} counter?`, 'other', undefined, false, { does: `put the ${kind} counter on` });
         if (o && (yield* putCountersOn(ctx, { kind: 'object', id: o.id }, kind, 1))) g.log(`${ctx.sourceName} puts a ${kind} counter on ${g.r(o.id)}.`);
       }
       return;
@@ -306,7 +307,7 @@ registerEffect('PutCounter', {
         const who = chooserOf(ctx, ab);
         const fresh = g.cfg.seats.find((x) => x.id === who)?.bot ? pool.filter((c) => !ctx.remembered.includes(c.id)) : [];
         const offer = fresh.length ? fresh : pool;
-        const [o] = offer.length === 1 ? offer : yield* chooseCards(ctx, who, offer, 1, 1, prompt);
+        const [o] = offer.length === 1 ? offer : yield* chooseCards(ctx, who, offer, 1, 1, prompt, 'other', undefined, false, choiceFate(ctx, ab, who));
         if (!o) continue;
         const k = yield* putCountersOn(ctx, { kind: 'object', id: o.id }, type, n);
         if (!k) continue;
@@ -323,7 +324,7 @@ registerEffect('PutCounter', {
       const max = p.ChoiceAmount !== undefined ? (p.ChoiceAmount === 'Any' ? pool.length : evalNum(ctx, p.ChoiceAmount)) : 1;
       // Find // Finality
       const min = p.ChoiceOptional === 'True' ? 0 : p.MinChoiceAmount !== undefined ? evalNum(ctx, p.MinChoiceAmount) : max;
-      const picked = yield* chooseCards(ctx, who, pool, Math.min(min, pool.length), Math.min(max, pool.length), p.ChoiceTitle ?? `${ctx.sourceName}: choose where to put the counters`);
+      const picked = yield* chooseCards(ctx, who, pool, Math.min(min, pool.length), Math.min(max, pool.length), p.ChoiceTitle ?? `${ctx.sourceName}: choose where to put the counters`, 'other', undefined, false, choiceFate(ctx, ab, who));
       if (!picked.length) return;
       const amounts = new Map<string, number>();
       if (p.DividedAsYouChoose !== undefined && picked.length > n) {

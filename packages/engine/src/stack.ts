@@ -415,7 +415,7 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
     const k = c.keywords.find((x) => keywordName(x) === 'Awaken');
     const n = k ? parseInt(keywordArg(k).split(':')[0], 10) || 0 : 0;
     const lands = g.battlefieldOf(item.controller).filter((o) => chars(g, o).types.includes('land'));
-    const pick = lands.length ? (yield* chooseCards(ctx, item.controller, lands, 1, 1, `Awaken ${n}: choose a land you control`))[0] : undefined;
+    const pick = lands.length ? (yield* chooseCards(ctx, item.controller, lands, 1, 1, `Awaken ${n}: choose a land you control`, 'other', undefined, false, { does: `turn into a 0/0 creature with ${n} +1/+1 counter${n === 1 ? '' : 's'}` }))[0] : undefined;
     if (pick) {
       const sub = ctxFor(g, { controller: item.controller, source: obj, sourceName: g.nameOf(obj), svars: {}, remembered: [pick.id] });
       const anim = parseInlineScript('DB$ Animate | Defined$ Remembered | Power$ 0 | Toughness$ 0 | Types$ Creature,Elemental | Keywords$ Haste | Duration$ Permanent', 'DB');
@@ -477,7 +477,7 @@ function* resolveSpell(g: G, item: StackItem, ctx: ReturnType<typeof ctxFromItem
 /** CR 702.99 */
 function* cipherEncode(g: G, card: GameObject, player: string): Gen<boolean> {
   const cands = g.battlefieldOf(player).filter((o) => chars(g, o).types.includes('creature'));
-  const resp = yield { kind: 'chooseCards', player, prompt: `Cipher: encode ${g.nameOf(card)} on a creature you control? (choose none to skip)`, sourceId: card.id, from: cands.map((o) => o.id), min: 0, max: 1, cancellable: false };
+  const resp = yield { kind: 'chooseCards', player, prompt: `Cipher: encode ${g.nameOf(card)} on a creature you control? (choose none to skip)`, pick: { does: `encode ${g.nameOf(card)} on` }, sourceId: card.id, from: cands.map((o) => o.id), min: 0, max: 1, cancellable: false };
   const pick = resp.kind === 'cards' ? resp.cards[0] : undefined;
   const host = pick ? g.obj(pick) : undefined;
   if (!host) return false;

@@ -104,7 +104,7 @@ registerEffect('MustBlock', {
       const who = resolveDefined(ctx, ab.params.Chooser ?? 'You').players[0] ?? ctx.controller;
       const fc = filterCtxOf(ctx);
       const pool = g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.Choices, o));
-      if (pool.length) blockers = yield* chooseCards(ctx, who, pool, 1, 1, `${ctx.sourceName}: choose a creature that must block it`);
+      if (pool.length) blockers = yield* chooseCards(ctx, who, pool, 1, 1, `${ctx.sourceName}: choose a creature that must block it`, 'other', undefined, false, { does: 'force to block' });
     }
     let attacker = ctx.source && g.obj(ctx.source.id)?.zone === 'battlefield' ? ctx.source.id : '';
     if (ab.params.DefinedAttacker) {
@@ -157,7 +157,7 @@ registerEffect('Learn', {
       // Retriever Phoenix
       const back = g.inZone('graveyard', who).filter((o) => chars(g, o).replacements.some((r) => r.api === 'Learn'));
       if (back.length) {
-        const [bird] = yield* chooseCards(ctx, who, back, 0, 1, 'Learn: you may return this card to the battlefield instead');
+        const [bird] = yield* chooseCards(ctx, who, back, 0, 1, 'Learn: you may return this card to the battlefield instead', 'other', undefined, false, { does: 'return to the battlefield' });
         if (bird) { yield* moveObject(g, bird.id, 'battlefield', { controller: who }); continue; }
       }
       const hand = g.inZone('hand', who);
@@ -455,7 +455,7 @@ registerEffect('RingTemptsYou', {
       const cur = pl.ringBearer && creatures.some((o) => o.id === pl.ringBearer) ? pl.ringBearer : undefined;
       let bearer: GameObject | undefined;
       if (creatures.length) {
-        const picked = yield* chooseCards(ctx, who, creatures, 1, 1, 'The Ring tempts you: choose your Ring-bearer');
+        const picked = yield* chooseCards(ctx, who, creatures, 1, 1, 'The Ring tempts you: choose your Ring-bearer', 'other', undefined, false, { does: 'make your Ring-bearer' });
         bearer = picked[0] ?? creatures.find((o) => o.id === cur) ?? creatures[0];
       }
       pl.ringBearer = bearer?.id;

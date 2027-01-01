@@ -60,7 +60,7 @@ registerEffect('Amass', {
         target = tok;
       } else {
         army = army.filter((o) => g.obj(o.id));
-        target = (yield* chooseCards(ctx, who, army, 1, 1, 'Amass: choose an Army you control'))[0];
+        target = (yield* chooseCards(ctx, who, army, 1, 1, 'Amass: choose an Army you control', 'other', undefined, false, { does: 'put the +1/+1 counters on' }))[0];
         if (target && !chars(g, target).subtypes.includes(type)) addEffect(g, { controller: who, source: ctx.source?.id, duration: 'forever', objs: [target.id], mods: { addSubtypes: [type] } });
       }
       if (!target) continue;
@@ -403,7 +403,7 @@ registerEffect('Blight', {
     for (const who of playersOf(ctx, ab, 'You') as PlayerId[]) {
       const cands = g.battlefieldOf(who).filter((o) => chars(g, o).types.includes('creature'));
       if (!cands.length) continue;
-      const [pick] = yield* chooseCards(ctx, who, cands, 1, 1, `Blight ${n}: choose a creature you control`);
+      const [pick] = yield* chooseCards(ctx, who, cands, 1, 1, `Blight ${n}: choose a creature you control`, 'other', undefined, false, { does: `put ${n} -1/-1 counter${n === 1 ? '' : 's'} on` });
       if (!pick) continue;
       yield* putCountersOn(ctx, { kind: 'object', id: pick.id }, 'M1M1', n);
       g.log(`${g.pn(who)} blights ${n}: ${g.r(pick)} gets ${n} -1/-1 counter${n === 1 ? '' : 's'}.`);

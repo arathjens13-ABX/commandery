@@ -161,7 +161,7 @@ registerEffect('CopySpellAbility', {
         let cands = need.legal.filter((t) => !current.has(t.id) && matchesFilter(fc, p.CopyForEachCanTarget!, t.kind === 'player' ? t.id : g.obj(t.id) ?? t.id));
         if (p.ChooseOnlyOne === 'True' && cands.length > 1) {
           const objsC = cands.map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o);
-          const pick = objsC.length ? (yield* chooseCards(ctx, who, objsC, 1, 1, `${ctx.sourceName}: choose the new target for the copy`))[0] : undefined;
+          const pick = objsC.length ? (yield* chooseCards(ctx, who, objsC, 1, 1, `${ctx.sourceName}: choose the new target for the copy`, 'other', undefined, false, { does: 'target with the copy' }))[0] : undefined;
           cands = pick ? cands.filter((t) => t.id === pick.id) : cands.slice(0, 1);
         }
         for (const t of cands) {
@@ -189,7 +189,7 @@ registerEffect('CopySpellAbility', {
           if (legal.length > 1) {
             const perms = legal.filter((x) => x.kind === 'object').map((x) => g.obj(x.id)).filter((o): o is GameObject => !!o);
             const face = legal.find((x) => x.kind === 'player');
-            const pick = perms.length ? (yield* chooseCards(ctx, who, perms, face ? 0 : 1, 1, `${ctx.sourceName}: choose a permanent ${g.pn(opp)} controls for the copy${face ? ` (choose none to target ${g.pn(opp)})` : ''}`))[0] : undefined;
+            const pick = perms.length ? (yield* chooseCards(ctx, who, perms, face ? 0 : 1, 1, `${ctx.sourceName}: choose a permanent ${g.pn(opp)} controls for the copy${face ? ` (choose none to target ${g.pn(opp)})` : ''}`, 'other', undefined, false, { does: 'target with the copy' }))[0] : undefined;
             t = (pick ? legal.find((x) => x.id === pick.id) : face) ?? t;
           }
           const c = yield* copySpellOnStack(g, it, who, { ctx, targets: { [need.key]: [t] }, edit });

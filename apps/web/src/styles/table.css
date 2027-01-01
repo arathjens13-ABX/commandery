@@ -88,6 +88,7 @@ button.zone-chip { cursor: pointer; color: var(--accent); }
 .tile.hl-target { box-shadow: 0 0 0 3px var(--good), 0 0 12px var(--good); }
 .tile.hl-nofit > :not(.tag-badge, .chip-tag) { opacity: .38; filter: grayscale(.7); } .tile.hl-nofit { cursor: not-allowed; }
 .pick-rule { font-weight: 600; margin: 0 0 8px; }
+.pick-rest { margin: 0 0 8px; opacity: 0.85; }
 .tile.hl-selected { z-index: 4; }
 .tile.tile.tile.hl-selected { box-shadow: 0 0 0 2px #05070c, 0 0 0 5px var(--pick), 0 0 0 6px #05070c, 0 0 22px 7px var(--pick); }
 .pick-mark { position: absolute; left: 50%; top: 32%; z-index: 7; width: 36px; height: 36px; margin: -18px 0 0 -18px; display: grid; place-items: center; border-radius: 50%; background: var(--pick); color: #05070c; border: 2px solid #05070c; pointer-events: none; }
@@ -287,7 +288,7 @@ body.phone-table .main { padding: 4px; }
 .ph-dock .hand-card:hover { transform: none; }
 .decision-titlebtn { background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: 0; min-width: 0; flex: 1; cursor: pointer; }
 .decision-titlebtn .decision-title { display: block; }
-.decision-peek .decision-titlebtn .decision-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.decision-peek .decision-titlebtn .decision-title { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .decision-peek { padding: 3px 8px 5px; gap: 3px; }
 .decision-peek .decision-head { min-height: 30px; }
 .decision-peek .decision-body { gap: 4px; }

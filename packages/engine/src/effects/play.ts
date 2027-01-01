@@ -83,7 +83,7 @@ registerEffect('Play', {
       }
       if (!batch && optional && left > 1 && p.AllowRepeats !== 'True') {
         const how = `${ctx.sourceName}: choose cards to cast${free ? ' without paying their mana costs' : ''}, in the order you want to cast them`;
-        queue = yield* chooseCards(ctx, who, cands, 0, left, how, 'other', budget === Infinity ? undefined : totalRule(g, cands, 'mana value', budget));
+        queue = yield* chooseCards(ctx, who, cands, 0, left, how, 'other', budget === Infinity ? undefined : totalRule(g, cands, 'mana value', budget), false, { does: 'cast' });
         if (!queue.length) break;
         batch = true;
         missed = false;
@@ -97,7 +97,7 @@ registerEffect('Play', {
         pick = cands[0];
         if (optional && !(yield* yesNo(ctx, who, `${ctx.sourceName}: cast ${g.nameOf(pick)}${free ? ' without paying its mana cost' : ''}?`))) break;
       } else {
-        const ch = yield* chooseCards(ctx, who, cands, optional ? 0 : 1, 1, `${ctx.sourceName}: choose a card to cast${free ? ' without paying its mana cost' : ''}`);
+        const ch = yield* chooseCards(ctx, who, cands, optional ? 0 : 1, 1, `${ctx.sourceName}: choose a card to cast${free ? ' without paying its mana cost' : ''}`, 'other', undefined, false, { does: free ? 'cast without paying its mana cost' : 'cast' });
         pick = ch[0];
       }
       if (!pick) break;

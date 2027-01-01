@@ -604,6 +604,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
       case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileAnyGrave': case 'exiledToGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': case 'gainControl': {
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
         let chosen: GameObject[];
+        const verb = { sac: 'sacrifice', return: p.counter === 'libBottom' ? 'put on the bottom of its owner\'s library' : p.counter === 'libTop' ? 'put on top of its owner\'s library' : 'return to its owner\'s hand', exile: 'exile', discard: 'discard', exileFromGrave: 'exile', exileAnyGrave: 'exile', exiledToGrave: 'put into its owner\'s graveyard', exileCtrlOrGrave: 'exile', exileFromHand: 'exile', tapXType: 'tap', untapXType: 'untap', gainControl: 'take control of' }[p.t];
         const rule = nameRule(p);
         if (rule) {
           chosen = [];
@@ -612,7 +613,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
             if (!from.length) return false;
             let pick = from[0];
             if (from.length > 1) {
-              const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${p.desc ?? 'a card'} (${chosen.length + 1} of ${n})`, sourceId: source?.id, from: from.map((o) => o.id), min: 1, max: 1, cancellable };
+              const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${p.desc ?? 'a card'} to ${verb} (${chosen.length + 1} of ${n})`, sourceId: source?.id, from: from.map((o) => o.id), min: 1, max: 1, cancellable };
               if (resp.kind === 'cancel') return false;
               if (resp.kind === 'cards') pick = g.mustObj(resp.cards[0]);
             }
@@ -623,7 +624,6 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         else if (cands.length < n) return false;
         else if (p.filter === 'CARDNAME' || cands.length <= n) chosen = cands.slice(0, n);
         else {
-          const verb = { sac: 'sacrifice', return: 'return', exile: 'exile', discard: 'discard', exileFromGrave: 'exile', exileAnyGrave: 'exile', exiledToGrave: 'put into its owner\'s graveyard', exileCtrlOrGrave: 'exile', exileFromHand: 'exile', tapXType: 'tap', untapXType: 'untap', gainControl: 'take control of' }[p.t];
           const resp = yield {
             kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${n} ${p.desc ?? 'card(s)'} to ${verb}`, sourceId: source?.id,
             from: cands.map((o) => o.id), min: n, max: n, cancellable,

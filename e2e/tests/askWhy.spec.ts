@@ -20,7 +20,7 @@ for (const size of [{ width: 1366, height: 768 }, { width: 820, height: 1180 }, 
       await expect(why.locator('.why-text')).toBeInViewport();
       await expect(why).toContainText('enter as a copy of any creature');
       await expect(decision(page).locator('.decision-src')).toBeVisible();
-      await expect(decision(page).getByRole('button', { name: /Confirm/ })).toBeInViewport();
+      await expect(decision(page).getByRole('button', { name: /^Copy/ })).toBeInViewport();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       expect(errs).toEqual([]);
     });
@@ -28,7 +28,22 @@ for (const size of [{ width: 1366, height: 768 }, { width: 820, height: 1180 }, 
     test('a long card text leaves the buttons in view', async ({ page }) => {
       await open(page, 'f=chooseCards&why=long');
       await expect(decision(page).locator('.why-text')).toContainText('Whenever Clone attacks');
-      await expect(decision(page).getByRole('button', { name: /Confirm/ })).toBeInViewport({ ratio: 0.9 });
+      await expect(decision(page).getByRole('button', { name: /^Copy/ })).toBeInViewport({ ratio: 0.9 });
+    });
+
+    test('a pick in a window says where the card goes', async ({ page }) => {
+      await open(page, 'f=chooseCards&why=window&search=1&pick=bottom');
+      const modal = page.locator('.modal');
+      await expect(modal.locator('.modal-title')).toContainText('Choose a card to put on the bottom of your library');
+      await expect(modal.locator('.pick-rest')).toHaveText('The other card is exiled.');
+      await expect(modal.getByRole('button', { name: /^(Put on the bottom of your library|Choose none)/ })).toBeInViewport();
+    });
+
+    test('a pick on the table says what happens to it', async ({ page }) => {
+      await open(page, 'f=chooseCards&why=long&pick=keep');
+      await expect(decision(page).locator('.decision-title')).toHaveText('Choose a card to keep');
+      await expect(decision(page).locator('.pick-rest')).toHaveText("What you don't pick is destroyed.");
+      await expect(decision(page).getByRole('button', { name: /^Keep/ })).toBeInViewport({ ratio: 0.9 });
     });
 
     test('so does a pick in a window', async ({ page }) => {

@@ -1,3 +1,4 @@
+import { chosenFate } from '../pickFate.js';
 import { playerStaticNum } from '../statics/continuous.js';
 // Choice effects
 import { chars } from '../characteristics.js';
@@ -64,7 +65,7 @@ registerEffect('ChooseCard', {
         const cands = pool.filter((o) => types.some((t) => matchesFilter(fc, t, o)));
         const basic = p.EachBasicType === 'True';
         const rule = slotsRule(cands, types.map((t) => (basic ? t : describeFilter(t))), (o, i) => matchesFilter(fc, types[i], o), undefined, basic);
-        const picked = yield* chooseCards(ctx, who, cands, basic ? Math.min(1, cands.length) : types.length, types.length, `${ctx.sourceName}: choose one of each kind`, 'other', rule);
+        const picked = yield* chooseCards(ctx, who, cands, basic ? Math.min(1, cands.length) : types.length, types.length, `${ctx.sourceName}: choose one of each kind`, 'other', rule, false, chosenFate(ctx, ab, who, true));
         if (!picked.length) continue;
         if (p.Reveal === 'True') g.log(`${g.pn(who)} chooses ${picked.map((o) => g.r(o)).join(', ')}.`);
         if (ctx.source) ctx.source.chosen.cards = [...(ctx.source.chosen.cards ?? []), ...picked.map((o) => o.id)];
@@ -75,7 +76,7 @@ registerEffect('ChooseCard', {
       // Celestial Judgment
       if (p.EachDifferentPower === 'True') {
         const powers = new Set(pool.map((o) => chars(g, o).power ?? 0)).size;
-        const picked = yield* chooseCards(ctx, who, pool, powers, powers, `${ctx.sourceName}: choose a creature of each power to keep`, 'other', distinctRule(g, pool, 'power'));
+        const picked = yield* chooseCards(ctx, who, pool, powers, powers, `${ctx.sourceName}: choose a creature of each power to keep`, 'other', distinctRule(g, pool, 'power'), false, chosenFate(ctx, ab, who, true));
         if (picked.length) g.log(`${g.pn(who)} chooses ${picked.map((o) => g.r(o)).join(', ')}.`);
         if (ctx.source) ctx.source.chosen.cards = picked.map((o) => o.id);
         continue;
@@ -84,7 +85,7 @@ registerEffect('ChooseCard', {
       if (p.WithTotalPower !== undefined) {
         const cap = evalNum(ctx, p.WithTotalPower);
         const mine = pool.filter((o) => o.controller === who && chars(g, o).types.includes('creature'));
-        const picked = yield* chooseCards(ctx, who, mine, 0, mine.length, `${ctx.sourceName}: choose creatures with total power ${cap} or less to keep`, 'other', totalRule(g, mine, 'power', cap));
+        const picked = yield* chooseCards(ctx, who, mine, 0, mine.length, `${ctx.sourceName}: choose creatures with total power ${cap} or less to keep`, 'other', totalRule(g, mine, 'power', cap), false, chosenFate(ctx, ab, who, true));
         if (picked.length) g.log(`${g.pn(who)} chooses ${picked.map((o) => g.r(o)).join(', ')}.`);
         if (ctx.source) ctx.source.chosen.cards = [...(ctx.source.chosen.cards ?? []), ...picked.map((o) => o.id)];
         continue;
@@ -100,8 +101,8 @@ registerEffect('ChooseCard', {
         chosen = g.shuffleArr([...pool]).slice(0, Math.min(max, pool.length));
       } else if (p.ControlAndNot === 'True') {
         // Call to the Void
-        chosen = yield* chooseCards(ctx, who, pool, 2, 2, `${ctx.sourceName}: secretly choose a creature you control and one you don't`, 'other', slotsRule(pool, ['you control', "you don't control"], (o, i) => (o.controller === who) === (i === 0)));
-      } else chosen = yield* chooseCards(ctx, who, pool, min, Math.min(max, pool.length), (p.ChoiceTitle ?? `${ctx.sourceName}: choose a card`) + (p.ChoiceTitleAppend === 'ChosenType' && ctx.source?.chosen.type ? ` (${ctx.source.chosen.type})` : ''), 'other', differ ? distinctRule(g, pool, differ) : undefined);
+        chosen = yield* chooseCards(ctx, who, pool, 2, 2, `${ctx.sourceName}: secretly choose a creature you control and one you don't`, 'other', slotsRule(pool, ['you control', "you don't control"], (o, i) => (o.controller === who) === (i === 0)), false, chosenFate(ctx, ab, who, true));
+      } else chosen = yield* chooseCards(ctx, who, pool, min, Math.min(max, pool.length), (p.ChoiceTitle ?? `${ctx.sourceName}: choose a card`) + (p.ChoiceTitleAppend === 'ChosenType' && ctx.source?.chosen.type ? ` (${ctx.source.chosen.type})` : ''), 'other', differ ? distinctRule(g, pool, differ) : undefined, false, chosenFate(ctx, ab, who, max > 1));
       if (!chosen.length) continue;
       const line = `${g.pn(who)} chooses ${chosen.map((o) => g.r(o)).join(', ')}.`;
       if (p.Reveal === 'True') { if (p.Secretly === 'True') reveals.push(line); else g.log(line); }
@@ -450,7 +451,7 @@ registerEffect('ChooseSource', {
     const specs = (p.Choices ?? 'Card').split(',').map((x) => x.trim()).filter((sp) => !/^Emblem/.test(sp));
     const pool = zones.flatMap((z) => g.inZone(z)).filter((o) => specs.some((sp) => matchesFilter(fc, sp, o)));
     if (!pool.length) return;
-    const chosen = pool.length === 1 ? pool : yield* chooseCards(ctx, ctx.controller, pool, 1, 1, p.ChoiceTitle ?? `${ctx.sourceName}: choose a source`);
+    const chosen = pool.length === 1 ? pool : yield* chooseCards(ctx, ctx.controller, pool, 1, 1, p.ChoiceTitle ?? `${ctx.sourceName}: choose a source`, 'other', undefined, false, chosenFate(ctx, ab, ctx.controller, false));
     const o = chosen[0];
     if (!o) return;
     g.log(`${g.pn(ctx.controller)} chooses ${g.r(o)}.`);
