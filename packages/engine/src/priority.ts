@@ -4,7 +4,7 @@ import { BREATHE, type Gen } from './util.js';
 import { endInDraw, performSBA } from './sba.js';
 import { LOOP_NOTE, LOOP_REASON, isBot } from './loopWatch.js';
 import { putPendingTriggers, resolveTop } from './stack.js';
-import { legalActions, topStackGroup, castSpell, castPrepared, activateAbility, playLand, performSpecial, activatedAbilities, type ActionAux } from './cast.js';
+import { legalActions, topStackGroup, castSpell, castPrepared, activateAbility, playLand, performSpecial, activatedAbilities, type ActionAux, phaseRestrictionOk } from './cast.js';
 import { svarAbility } from './abilities.js';
 import { chars } from './characteristics.js';
 import type { GameObject, StackItem } from './state.js';
@@ -168,6 +168,25 @@ function combatMoment(g: G, pid: PlayerId, since: number): boolean {
   });
 }
 
+const ONLY_STEPS = ['upkeep', 'draw', 'declareAttackers', 'declareBlockers', 'combatDamage', 'endCombat', 'end'];
+// Savage Beating, Augur of Skulls, Desert
+function onlyNow(g: G, pid: PlayerId): boolean {
+  const s = g.s;
+  if (s.stack.length || isBot(g, pid) || g.player(pid).yieldUntil || !ONLY_STEPS.includes(s.step)) return false;
+  const late = (p: Record<string, string>) => !!p.ActivationPhases && !phaseRestrictionOk(g, { ActivationPhases: p.ActivationPhases }, 'main1') && !phaseRestrictionOk(g, { ActivationPhases: p.ActivationPhases }, 'main2')
+    && !((s.step === 'declareBlockers' || s.step === 'endCombat') && phaseRestrictionOk(g, { ActivationPhases: p.ActivationPhases }, s.step === 'endCombat' ? 'combatDamage' : 'declareAttackers'));
+  const has = [...g.battlefieldOf(pid), ...s.lists[pid].hand.map((id) => g.mustObj(id)), ...s.lists[pid].graveyard.map((id) => g.mustObj(id))].filter((o) => chars(g, o).abilities.some((ab) => late(ab.params)));
+  if (!has.length) return false;
+  return legalActions(g, pid).some((a) => {
+    const o = has.find((x) => x.id === a.objId);
+    if (!o || (a.kind !== 'cast' && a.kind !== 'activate') || (a.action.type === 'activate' && a.action.isManaAbility)) return false;
+    const c = chars(g, o);
+    const ab = a.kind === 'activate' ? activatedAbilities(c)[a.abIdx!] : undefined;
+    // Najeela has her own stop after damage
+    return a.kind === 'cast' ? c.abilities.some((x) => x.kind !== 'AB' && late(x.params)) : !!ab && ab.api !== 'UntapAll' && late(ab.params);
+  });
+}
+
 export function* priorityRound(g: G): Gen<void> {
   const s = g.s;
   let passes = 0;
@@ -192,7 +211,7 @@ export function* priorityRound(g: G): Gen<void> {
     if (g.loop.known && !s2.stack.length) g.loop.clear();
     // Worldgorger Dragon
     const looping = g.loop.known && !isBot(g, pid) && (acts = legalActions(g, pid)).some((a) => a.kind !== 'pass');
-    if (!looping && !repeating && !watched && !wantsPriority(g, pid) && !swapMoment(g, pid) && !combatMoment(g, pid, since)) {
+    if (!looping && !repeating && !watched && !wantsPriority(g, pid) && !swapMoment(g, pid) && !combatMoment(g, pid, since) && !onlyNow(g, pid)) {
       passes++;
     } else if (!looping && !repeating && !watched && autoPassEnabled(g, pid) && !hasRealAction((acts = legalActions(g, pid))) && !manaForCards(g, pid, acts)) {
       passes++;

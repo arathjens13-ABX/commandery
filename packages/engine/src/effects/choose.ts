@@ -419,7 +419,7 @@ registerEffect('GenericChoice', {
         return b ? `${e.name}: ${b.replace(/CARDNAME/g, ctx.sourceName)}` : base;
       };
       let pick: { name: string; ab?: ReturnType<typeof svarAbility> } | undefined;
-      if (p.AtRandom === 'True') pick = abs[g.int(abs.length)];
+      if (p.AtRandom === 'True' || p.AtRandom === 'Urza') pick = abs[g.int(abs.length)];
       else if (abs.length === 1) pick = abs[0];
       else {
         const resp = yield { kind: 'chooseOption', purpose: 'mode', player: who, sourceId: ctx.source?.id, prompt: (p.ChoicePrompt ?? `${ctx.sourceName}: choose one`) + (p.ShowCurrentCard ? ` (${resolveDefined(ctx, p.ShowCurrentCard).objects.map((r) => g.obj(r.id)).filter((o) => !!o).map((o) => g.nameOf(o!)).join(', ')})` : ''), options: abs.map((e) => ({ id: e.name, label: labelOf(e) })), min: 1, max: 1, cancellable: false };

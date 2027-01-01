@@ -2,8 +2,9 @@
 import { counterKey } from '../values.js';
 import type { CardFace } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
-import { createToken, attachTo, chooseAuraHost } from '../ops.js';
+import { arriving, createToken, attachTo, chooseAuraHost } from '../ops.js';
 import { EngineUnsupported } from '../resolve.js';
+import { enterAttacking } from '../combat.js';
 import { objOrLki, resolveDefined } from '../defined.js';
 import { addEffect } from '../effectsUtil.js';
 import { CARD_TYPES, COLOR_NAME, parseInlineScript } from '../characteristics.js';
@@ -95,7 +96,20 @@ registerEffect('CopyPermanent', {
             if (p.SetLoyalty !== undefined) face.loyalty = String(num(ctx, ab, 'SetLoyalty', 0));
             if (p.SetToughness !== undefined) face.toughness = String(num(ctx, ab, 'SetToughness', 0));
           }
-          const tok = yield* createToken(g, face, 'copy', owner, { tapped: p.TokenTapped === 'True', like: instead ?? o });
+          // Shaun, Father of Synths
+          const tok = yield* arriving(g, !!p.TokenAttacking && !!g.s.combat, () => createToken(g, face, 'copy', owner, { tapped: p.TokenTapped === 'True', like: instead ?? o }), function* (x) {
+            // Echoing Assault, Mardu Siegebreaker
+            if (p.TokenAttacking !== 'True') {
+              const r = resolveDefined(ctx, p.TokenAttacking);
+              const at = r.players[0] ? { kind: 'player' as const, id: r.players[0] } : r.objects[0] ? { kind: 'object' as const, id: r.objects[0].id } : undefined;
+              yield* enterAttacking(g, x, { prefer: at, like: ctx.source?.id });
+              return;
+            }
+            const mine = g.s.combat?.attackers ?? [];
+            const base = mine.find((a) => a.id === ctx.source?.id) ?? mine.find((a) => a.id === o.id) ?? mine.find((a) => g.obj(a.id)?.controller === ctx.controller);
+            if (!g.s.combat || !base) throw new EngineUnsupported('TokenAttacking without an attacking source');
+            g.s.combat.attackers.push({ id: x.id, target: base.target, defender: base.defender, blockedBy: [], blocked: false });
+          });
           if (!tok) continue;
           // Littjara Mirrorlake
           if (p.WithCountersType) { const k = counterKey(p.WithCountersType); tok.counters[k] = (tok.counters[k] ?? 0) + (p.WithCountersAmount ? num(ctx, ab, 'WithCountersAmount', 1) : 1); g.touch(); }
@@ -117,13 +131,6 @@ registerEffect('CopyPermanent', {
             if (host) { tok.attachedTo = host; g.touch(); }
           }
           if (p.TokenRemembered) tok.remembered.push(...resolveDefined(ctx, p.TokenRemembered).objects.map((x) => x.id));
-          if (p.TokenAttacking === 'True') {
-            // Shaun, Father of Synths
-            const mine = g.s.combat?.attackers ?? [];
-            const base = mine.find((a) => a.id === ctx.source?.id) ?? mine.find((a) => a.id === o.id) ?? mine.find((a) => g.obj(a.id)?.controller === ctx.controller);
-            if (!g.s.combat || !base) throw new EngineUnsupported('TokenAttacking without an attacking source');
-            g.s.combat.attackers.push({ id: tok.id, target: base.target, defender: base.defender, blockedBy: [], blocked: false });
-          }
           if (p.PumpKeywords) addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: p.PumpDuration === 'Permanent' ? 'forever' : 'eot', objs: [tok.id], mods: { addKeywords: p.PumpKeywords.split(/\s*&\s*/) } });
           if (p.AtEOT || p.AtEOTTrig) {
             atNextEndStep(ctx, [tok.id], (p.AtEOT ?? p.AtEOTTrig)!, p.AtEOTCondition);

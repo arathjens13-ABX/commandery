@@ -20,6 +20,11 @@ registerEffect('Draw', {
       if (k <= 0) continue;
       const got = yield* drawCards(ctx.g, p, k);
       if (got.length) ctx.g.log(`${ctx.g.pn(p)} draws ${got.length} card${got.length > 1 ? 's' : ''}.`);
+      // Fa'adiyah Seer, Sindbad
+      if (ab.params.Reveal && got.length) {
+        ctx.g.s.revealed.push({ id: ++ctx.g.s.nextReveal, cards: got.map((o) => o.id), by: p, to: 'all', reason: ctx.sourceName });
+        ctx.g.log(`${ctx.g.pn(p)} reveals ${got.map((o) => ctx.g.nameOf(o)).join(', ')}.`);
+      }
       if (ab.params.RememberDrawn === 'True' || ab.params.RememberDrawn === 'AllReplaced') ctx.remembered.push(...got.map((o) => o.id));
     }
   },

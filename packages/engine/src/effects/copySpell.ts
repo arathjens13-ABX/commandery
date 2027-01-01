@@ -29,7 +29,9 @@ export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, o
   if (queryStatic(g, 'CantBeCopied', orig)) { g.log(`${g.r(orig)} can't be copied.`); return null; }
   const o: GameObject = newObject(g, {
     owner: controller, controller, zone: 'stack', cardId: orig.cardId, token: orig.token, copyFace: orig.copyFace, faceIndex: orig.faceIndex,
-    isToken: true, cast: orig.cast ? { ...orig.cast } : undefined, chosen: { ...orig.chosen },
+    isToken: true,
+    // CR 707.10
+    cast: orig.cast ? { ...orig.cast, copied: true, manaSpent: 0, colorsSpent: [], byColor: undefined, kinds: undefined } : undefined, chosen: { ...orig.chosen },
   });
   // Osgood, Operation Double, The Sixth Doctor
   if (opts.nonLegendary) { const f = structuredClone(g.copiableFace(orig)); f.types.supertypes = f.types.supertypes.filter((t) => t !== 'Legendary'); o.copyFace = f; }
@@ -45,7 +47,7 @@ export function* copySpellOnStack(g: G, item: StackItem, controller: PlayerId, o
     o.copyFace = f;
   }
   const copy: StackItem = {
-    ...structuredClone(item), id: o.id, sourceId: o.id, controller, isCopy: true, exileAfter: false, sourceLki: undefined,
+    ...structuredClone(item), id: o.id, sourceId: o.id, controller, isCopy: true, exileAfter: false, sourceLki: undefined, manaSpent: { total: 0, colors: [] },
   };
   delete (copy as Partial<StackItem>).sourceLki;
   if (opts.targets) copy.targets = { ...copy.targets, ...opts.targets };

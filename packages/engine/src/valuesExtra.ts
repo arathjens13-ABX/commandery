@@ -309,7 +309,13 @@ registerValue('Count$*', (ctx, arg) => {
   if (!m) throw new UnsupportedValue(`Count$${arg}`);
   const to = m[1].toLowerCase(), from = m[2]?.toLowerCase();
   const fc = filterCtxOf(ctx);
-  return ctx.g.s.turnInfo.entered.filter((e) => e.to === to && (!from || e.from === from) && (() => { const o = objOrLki(ctx, e.id) ?? objOrLki(ctx, e.oldId ?? ''); return !!o && matchesFilter(fc, m[3], o); })()).length;
+  return ctx.g.s.turnInfo.entered.filter((e) => e.to === to && (!from || e.from === from) && (() => {
+    // CR 608.2h: as it last was on the battlefield
+    const was = e.from === 'battlefield' && e.oldId ? ctx.g.s.lki[e.oldId] : undefined;
+    fc.lki = was ? new Map([[e.oldId!, was]]) : undefined;
+    const o = was?.obj ?? objOrLki(ctx, e.id) ?? objOrLki(ctx, e.oldId ?? '');
+    return !!o && matchesFilter(fc, m[3], o) && !(/!IsRemembered/.test(m[3]) && ctx.remembered.includes(e.id));
+  })()).length;
 });
 
 // Count$MostCardName <filter>: Mechanized Production
@@ -439,10 +445,6 @@ registerValue('TriggerObjectsCurrentCastSpells$Valid', (ctx, arg) => {
   return [...mine.slice(0, at + 1), ...others].filter((c) => kinds.includes('card') || c.types.some((t) => kinds.includes(t.toLowerCase()))).length;
 });
 
-registerValue('Count$ThisTurnCast_Merfolk', (ctx) => {
-  const fc = filterCtxOf(ctx);
-  return (ctx.g.s.turnInfo.cast[ctx.controller] ?? []).filter((c) => { const o = objOrLki(ctx, c.id); return !!o && matchesFilter(fc, 'Card.Merfolk', o); }).length;
-});
 // Call to Arms
 registerValue('Count$SecondMostProminentColor', (ctx, arg) => {
   const fc = filterCtxOf(ctx);
@@ -546,7 +548,7 @@ for (const [name, sym] of Object.entries(PIP)) {
   registerValue(`Count$ChromaInGrave.${name}`, (ctx) => ctx.g.inZone('graveyard', ctx.controller).reduce((n, o) => n + pips(ctx, o, sym), 0));
   registerValue(`Count$TriggeredManaCostDevotion.${name}`, (ctx) => pips(ctx, triggeredObj(ctx), sym));
 }
-registerValue('Remembered$ChromaSource', (ctx) => ctx.remembered.reduce((n, r) => n + Object.values(PIP).reduce((m, s) => m + pips(ctx, objOrLki(ctx, r), s), 0), 0));
+registerValue('Remembered$ChromaSource', (ctx, arg) => ctx.remembered.reduce((n, r) => n + (arg && PIP[arg] ? [PIP[arg]] : Object.values(PIP)).reduce((m, s) => m + pips(ctx, objOrLki(ctx, r), s), 0), 0));
 registerValue('Count$TriggeredManaCostGeneric', (ctx) => { const o = triggeredObj(ctx); const c = o ? ctx.g.def(o)?.faces[0]?.manaCost ?? '' : ''; return Number(/\d+/.exec(c)?.[0] ?? 0) + (/X/.test(c) ? Number(o!.cast?.x ?? 0) : 0); });
 registerValue('Count$TriggeredCardManaCost', (ctx) => { const o = triggeredObj(ctx); return o ? charsFor(ctx, o).cmc : 0; });
 registerValue('TriggeredCard$CardSumPT', (ctx) => { const o = triggeredObj(ctx); if (!o) return 0; const c = charsFor(ctx, o); return (c.power ?? 0) + (c.toughness ?? 0); });

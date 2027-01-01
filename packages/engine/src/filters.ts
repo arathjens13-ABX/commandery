@@ -23,6 +23,8 @@ export interface FilterCtx {
   lki?: Map<string, { obj: GameObject; chars: Chars }>;
   eventPlayer?: PlayerId;
   activator?: PlayerId;
+  /** Protective Sphere */
+  paidColors?: string[];
 }
 
 export function withRemembered(fc: FilterCtx, rem: string[] | undefined): FilterCtx {
@@ -54,6 +56,7 @@ export function filterCtxOf(ctx: import('./registry.js').Ctx): FilterCtx {
   fc.activator = ctx.controller;
   fc.eventPlayer = ctx.event?.player;
   fc.x = ctx.x; fc.scratch = ctx.scratch;
+  fc.paidColors = ctx.item?.manaSpent?.colors;
   return fc;
 }
 
@@ -142,7 +145,7 @@ export function definedSet(fc: FilterCtx, lower: string): { objs: GameObject[]; 
   };
   switch (lower) {
     case 'remembered': addIds(fc.remembered); break;
-    case 'imprinted': addIds(fc.imprinted); break;
+    case 'imprinted': addIds(fc.imprinted ?? fc.source?.imprinted); break;
     case 'targeted': case 'targetedcard': case 'parenttarget': for (const t of fc.targets ?? []) addRef(t); break;
     case 'triggered': case 'triggeredcard': case 'triggerednewcard': {
       const ev = fc.event;
@@ -375,7 +378,8 @@ export function registerCoreFilterProps(): void {
   };
   r('IsRemembered', (fc, c) => isRemembered(fc, c));
   r('IsNotRemembered', (fc, c) => !isRemembered(fc, c));
-  r('IsImprinted', (fc, c) => !!fc.imprinted?.includes(remKey(c)));
+  // Dino DNA
+  r('IsImprinted', (fc, c) => !!(fc.imprinted ?? fc.source?.imprinted)?.includes(remKey(c)));
   r('ChosenCard', (fc, c) => chosenCardMatch(fc, c));
   r('ChosenCardStrict', (fc, c) => chosenCardMatch(fc, c));
   r('EffectSource', (fc, c) => { const o = obj(c); return !!o && fc.selfIds.includes(o.id); });

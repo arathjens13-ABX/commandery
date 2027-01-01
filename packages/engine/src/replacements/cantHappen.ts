@@ -1,3 +1,5 @@
+import { ctxFor, runChain } from '../resolve.js';
+import { svarAbility } from '../abilities.js';
 import { registerReplacement } from '../registry.js';
 import { filterCtxFor, matchesFilter, withRemembered } from '../filters.js';
 import { chars } from '../characteristics.js';
@@ -26,10 +28,12 @@ registerReplacement('Untap', {
 
 export function registerCantBeCountered(): void {
   registerReplacement('Counter', {
-    handledParams: ['ValidCard', 'ValidSA', 'ValidCause', 'Layer', 'ActiveZones', 'Description'],
+    handledParams: ['ValidCard', 'ValidSA', 'ValidCause', 'Layer', 'ActiveZones', 'Description', 'ReplaceWith'],
     applies(rc, ev) {
       const p = rc.repl.params;
-      if (p.Layer !== 'CantHappen' || p.ReplaceWith) return false;
+      // Guile
+      if (p.ReplaceWith) return p.ValidCause === 'SpellAbility.YouCtrl' && ev.extra?.by === rc.controller && !!svarAbility(rc.svars, p.ReplaceWith);
+      if (p.Layer !== 'CantHappen') return false;
       const o = ev.card ? rc.g.obj(ev.card) : undefined;
       if (!o) return false;
       const fc = withRemembered(filterCtxFor(rc.g, rc.controller, rc.source, rc.svars), rc.remembered);
@@ -45,7 +49,14 @@ export function registerCantBeCountered(): void {
       }
       return true;
     },
-    *apply(_rc, ev) { return { ev, prevented: true }; },
+    *apply(rc, ev) {
+      const { ReplaceWith } = rc.repl.params;
+      if (!ReplaceWith) return { ev, prevented: true };
+      const ctx = ctxFor(rc.g, { controller: rc.controller, source: rc.source, svars: rc.svars, event: ev });
+      ctx.scratch.replacedCard = rc.g.obj(ev.card!);
+      yield* runChain(ctx, svarAbility(rc.svars, ReplaceWith)!, ReplaceWith);
+      return { ev: { ...ev, extra: { ...ev.extra, replaced: true } } };
+    },
   });
 }
 

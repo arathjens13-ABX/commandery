@@ -57,9 +57,10 @@ registerEffect('DigUntil', {
     // Dream Harvest
     const minCmc = p.MinTotalCMC !== undefined ? num(ctx, ab, 'MinTotalCMC', 0) : 0;
     const want = minCmc ? Infinity : p.Amount !== undefined ? Math.max(1, num(ctx, ab, 'Amount', 1)) : 1;
-    if (p.ForgetOtherRemembered === 'True') ctx.remembered.length = 0;
-    const maxRevealed = p.MaxRevealed !== undefined ? evalNum(ctx, p.MaxRevealed) : Infinity;
     const fc = filterCtxOf(ctx);
+    // Tibalt's Trickery
+    if (p.ForgetOtherRemembered === 'True') { fc.remembered = [...ctx.remembered]; ctx.remembered.length = 0; }
+    const maxRevealed = p.MaxRevealed !== undefined ? evalNum(ctx, p.MaxRevealed) : Infinity;
     for (const pl of playersOf(ctx, ab, 'You')) {
       const found: GameObject[] = [];
       const revealed: GameObject[] = [];

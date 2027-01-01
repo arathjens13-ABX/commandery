@@ -168,7 +168,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     attachTo = host ?? undefined;
   }
   const moved = finishMove(g, old, lki, from, dest, { ...opts, attachTo, tapped: evx.tapped ?? opts.tapped, counters: evx.counters ?? opts.counters });
-  if (moved && typeof (evx as Record<string, unknown>).devoured === 'number') (moved.special ??= {}).devoured = (evx as Record<string, unknown>).devoured as number;
+  if (moved && typeof (evx as Record<string, unknown>).devoured === 'number') Object.assign(moved.special ??= {}, { devoured: (evx as Record<string, unknown>).devoured, devouredIds: (evx as Record<string, unknown>).devouredIds });
   if (moved && dest === 'battlefield' && evx.prepared) entersPrepared(g, moved);
   const exiler = evx.exiledWith ? g.obj(evx.exiledWith) : undefined;
   if (moved && dest === 'exile' && exiler?.zone === 'battlefield' && !(exiler.linked ??= []).includes(moved.id)) { exiler.linked.push(moved.id); g.touch(); }
@@ -886,6 +886,17 @@ export function* simultaneous<T>(g: G, body: () => Gen<T>): Gen<T> {
   try { result = yield* body(); } finally { g.simul = null; }
   for (const ev of batch.events) emit(g, ev, batch.lkis);
   return result;
+}
+
+// Thousand-Faced Shadow, Arni Metalbrow
+export function* arriving(g: G, attacking: boolean, arrive: () => Gen<GameObject | null>, attack: (o: GameObject) => Gen<void>): Gen<GameObject | null> {
+  if (!attacking || g.held) return yield* arrive();
+  const held: GameEvent[] = [];
+  g.held = held;
+  let o: GameObject | null;
+  try { o = yield* arrive(); if (o?.zone === 'battlefield') yield* attack(o); } finally { g.held = null; }
+  for (const ev of held) emit(g, ev);
+  return o;
 }
 
 /** Mayhem Devil, Tergrid, God of Fright */

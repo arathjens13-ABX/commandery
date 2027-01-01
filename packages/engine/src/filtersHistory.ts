@@ -68,8 +68,8 @@ on('DamagedBy RememberedLKI', (fc, o) => damagers(fc, o).some((id) => remembers(
 // ---- how it was cast ----
 for (const [word, alt] of [['surged', 'surge'], ['spectacle', 'spectacle'], ['webSlinged', 'webslinging'], ['sneaked', 'sneak']]) on(word, (_fc, o) => o.cast?.alt === alt);
 on('foretold', (_fc, o) => o.foretoldTurn !== undefined || o.cast?.alt === 'foretell');
-on('wasCastFromCommand', (_fc, o) => o.cast?.from === 'command');
-on('wasCastFromGraveyardByYou', (fc, o) => o.cast?.from === 'graveyard' && o.controller === fc.controller);
+on('wasCastFromCommand', (_fc, o) => o.cast?.from === 'command' && !o.cast.copied);
+on('wasCastFromGraveyardByYou', (fc, o) => o.cast?.from === 'graveyard' && !o.cast.copied && o.controller === fc.controller);
 on('CastSaSource', (fc, o) => fc.selfIds.includes(o.id));
 
 // ---- state ----

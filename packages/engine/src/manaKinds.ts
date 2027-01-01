@@ -11,6 +11,8 @@ export function manaKindsOf(g: G, o: GameObject): string[] {
   for (const t of ['Treasure', 'Cave', 'Desert']) if (c.subtypes.includes(t)) out.push(t);
   if (c.supertypes.some((s) => s.toLowerCase() === 'snow')) out.push('Snow');
   if (c.types.includes('creature')) out.push('Creature');
+  // Shadow the Hedgehog
+  if (c.types.includes('artifact')) out.push('Artifact');
   if (c.triggers.some((t) => t.raw.includes('ManaFromCard'))) out.push(`card:${o.id}`);
   return out;
 }

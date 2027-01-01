@@ -28,6 +28,7 @@ export class G {
   cacheVer = -1;
   effectCache: unknown = null;
   /** Wrath of God, Blood Artist */
+  held: import('./state.js').GameEvent[] | null = null;
   simul: { events: import('./state.js').GameEvent[]; lkis: import('./state.js').LKI[] } | null = null;
   computing = new Map<ObjectId, Chars>();
   nestedChars = new Map<ObjectId, Chars>();

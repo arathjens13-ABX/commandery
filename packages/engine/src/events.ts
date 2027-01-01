@@ -37,6 +37,7 @@ function bump(s: G['s'], key: string, n = 1): void {
 
 export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
   const s = g.s;
+  if (g.held && ((ev.type === 'ChangesZone' && ev.to === 'battlefield') || ev.type === 'TokenCreated')) { g.held.push(ev); return; }
   if ((ev.type === 'Sacrificed' || ev.type === 'Discarded') && ev.player) {
     const t = (s.turnInfo.tally ??= {});
     const k = `${ev.type === 'Sacrificed' ? 'sac' : 'disc'}:${ev.player}`;
@@ -256,6 +257,8 @@ function commonTriggerChecks(g: G, tc: TrigCtx, _ev: GameEvent): boolean {
   // Gruul Scrapper
   if (p.ManaSpent) for (const sym of new Set(p.ManaSpent.trim().split(/\s+/))) if ((tc.source.cast?.byColor?.[sym as 'W'] ?? 0) < p.ManaSpent.trim().split(/\s+/).filter((x) => x === sym).length) return false;
   if (p.Adamant && !(tc.source.cast?.byColor && Object.entries(tc.source.cast.byColor).some(([col, n]) => (n ?? 0) >= 3 && (p.Adamant === 'Any' || col === ({ White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' } as Record<string, string>)[p.Adamant])))) return false;
+  // Sarevok, Deathbringer
+  if (p.Revolt === 'None' && g.s.turnInfo.entered.some((e) => e.from === 'battlefield')) return false;
   if (p.Revolt === 'True' && !g.s.turnInfo.entered.some((e) => e.from === 'battlefield' && e.controller === ctrl)) return false;
   if (p.Delirium === 'True' && !conditionOk(ctx, { Condition: 'Delirium' })) return false;
   if (p.LifeAmount) {

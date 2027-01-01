@@ -9,7 +9,7 @@ import { chooseCards } from '../effects/util.js';
 import { putCountersOn } from '../effects/putCounter.js';
 import { counterKey, registerBoolValue } from '../values.js';
 import { validCard } from '../triggers/common.js';
-import { matchesFilter } from '../filters.js';
+import { filterCtxOf, matchesFilter } from '../filters.js';
 import { trigFc } from '../triggers/common.js';
 
 function t(line: string): ScriptAbility {
@@ -76,13 +76,24 @@ registerEffect('DevourNote', {
   *resolve(ctx) {
     const me = ctx.source && ctx.g.obj(ctx.source.id);
     const entering = ctx.scratch.replacedEvent as Record<string, unknown> | undefined;
-    if (entering) entering.devoured = ctx.remembered.length;
-    if (me) (me.special ??= {}).devoured = ctx.remembered.length;
+    if (entering) { entering.devoured = ctx.remembered.length; entering.devouredIds = ctx.remembered.join(','); }
+    if (me) { (me.special ??= {}).devoured = ctx.remembered.length; me.special.devouredIds = ctx.remembered.join(','); }
     ctx.remembered.length = 0;
     if (me) me.remembered = [];
   },
 });
-registerValue('Count$Devoured', (ctx) => Number(ctx.source?.special?.devoured ?? 0));
+registerValue('Count$Devoured', (ctx, arg) => {
+  const src = ctx.source ?? ctx.sourceLki?.obj;
+  if (!arg || arg === 'Card') return Number(src?.special?.devoured ?? 0);
+  // Voracious Dragon
+  const fc = filterCtxOf(ctx);
+  return String(src?.special?.devouredIds ?? '').split(',').filter((id) => {
+    const was = ctx.g.s.lki[ctx.g.s.turnInfo.entered.find((e) => e.id === id)?.oldId ?? id];
+    if (!was) return false;
+    fc.lki = new Map([[was.obj.id, was]]);
+    return matchesFilter(fc, arg, was.obj);
+  }).length;
+});
 
 // CR 702.175
 registerKeyword('Offspring', {
