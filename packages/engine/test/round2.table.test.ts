@@ -175,8 +175,8 @@ describe('engine suspect 3: Explore', () => {
     expect(again.length).toBeGreaterThan(0);
   });
   it('coverage: an Effect whose embedded static uses an unhandled param is Partial, not Full (static analysis matches runtime)', () => {
-    // Garland, Royal Kidnapper
-    expect(cardSupport(c('Garland, Royal Kidnapper')).level).not.toBe('full');
+    // Karlach, Raging Tiefling
+    expect(cardSupport(c('Karlach, Raging Tiefling')).level).not.toBe('full');
   });
   it('Grell Philosopher counts as automatic', () => {
     expect(cardSupport(c('Grell Philosopher')).level).toBe('full');
