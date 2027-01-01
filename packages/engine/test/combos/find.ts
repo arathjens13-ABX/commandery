@@ -27,6 +27,7 @@ const STAND_IN: Record<string, string> = {
   'Creature with "When this creature ETBs, create 2+ creature tokens"': 'Deranged Hermit', 'Artifact / Creature with "{T}: Add Mana" that can tap upon ETB (Mana Rock)': 'Sol Ring', 'Mana Ritual': 'Seething Song',
   'Permanent Castable for {C}': 'Sol Ring', 'Permanent Castable for {C}{C}': 'Mind Stone', 'Artifact Castable for {0} that survives': 'Mox Amber', 'Extra Turn Spell': 'Time Warp',
   'Creature with MV=0 and toughness=0': 'Walking Ballista', 'Creature Castable for One Colored Mana': 'Birds of Paradise', 'Mana Dork That Adds at Least {G}': 'Llanowar Elves', 'Creature with "Sacrifice a Goblin:"': 'Skirk Prospector',
+  'Cards Allowing a Creature to Tap for Free': 'Cryptolith Rite', 'Spacecraft': 'Atmospheric Greenhouse', 'Spacecraft or Planet': 'Atmospheric Greenhouse', 'Eldrazi Creature Card with MV=4, 5 or 6': 'Thought-Knot Seer', 'Merfolk Creature With Free Tap Ability': 'Merfolk Looter', 'Creature with Saddle 4 or less': 'Giant Beaver',
   'Vehicle with Crew 4 or less': "Smuggler's Copter", 'Card That Gives Indestructible': 'Darksteel Plate', 'Card That Copies a Creature': 'Clone', 'Creature with Affinity': 'Frogmite',
 };
 /** "You have a way to ..." */
@@ -78,6 +79,7 @@ export function table(co: Combo, seat = 3) {
   };
   const life = Math.max(0, ...[...co.pre.matchAll(/at least (\d+)(?= life)|life total is (?:at least )?(\d+)/gi)].map((m) => Number(m[1] ?? m[2])));
   if (life > 30) g.player(me).life = life + 20;
+  if (!lead.length && /control your commander/i.test(co.pre)) add('Kenrith, the Returned King', me, 'battlefield').commanderKey = g.mustObj(g.s.lists[me].command[0]!).commanderKey;
   if (!lead.length) g.s.lists[me].command = [];
   if (/share a name/i.test(co.pre)) g.s.lists[me].library = g.s.lists[me].library.slice(0, 0);
   for (const p of g.alivePlayers()) {

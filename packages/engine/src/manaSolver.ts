@@ -30,7 +30,7 @@ export interface SolveOpts {
 
 type Req =
   | { k: 'sym'; accept: ManaSymbol[]; feed?: SolverTap }
-  | { k: 'two'; c: ManaSymbol; feed?: SolverTap } // color or 2 generic
+  | { k: 'two'; c: ManaSymbol; life?: boolean; feed?: SolverTap } // color or 2 generic
   | { k: 'phy'; accept: ManaSymbol[]; feed?: SolverTap } // color or 2 life
   | { k: 'gen'; feed?: SolverTap }
   | { k: 'release'; extra: ManaSymbol[] };
@@ -49,7 +49,7 @@ function toReqs(slots: CostSlot[], feed?: SolverTap): Req[] {
       case 'color': colored.push({ k: 'sym', accept: [s.c], feed }); break;
       case 'colorless': colored.push({ k: 'sym', accept: ['C'], feed }); break;
       case 'hybrid': flex.push({ k: 'sym', accept: s.opts as ManaSymbol[], feed }); break;
-      case 'twobrid': flex.push({ k: 'two', c: s.c, feed }); break;
+      case 'twobrid': flex.push({ k: 'two', c: s.c, life: s.life, feed }); break;
       case 'phyrexian': flex.push({ k: 'phy', accept: s.opts as ManaSymbol[], feed }); break;
     }
   }
@@ -86,20 +86,24 @@ export function solveCost(slots: CostSlot[], pool: ManaPool, sources: SolverSour
       }
       case 'two': {
         if (attemptSym([r.c], n.next, r.feed)) return true;
-        return rec({ r: { k: 'gen', feed: r.feed }, next: { r: { k: 'gen', feed: r.feed }, next: n.next } });
+        if (rec({ r: { k: 'gen', feed: r.feed }, next: { r: { k: 'gen', feed: r.feed }, next: n.next } })) return true;
+        return !!r.life && withLife(n.next);
       }
       case 'phy': {
         if (attemptSym(r.accept, n.next, r.feed)) return true;
-        if (opts.allowLife && opts.life - 2 * (phyLife + 1) > 0) {
-          phyLife++;
-          if (rec(n.next)) return true;
-          phyLife--;
-        }
-        return false;
+        return withLife(n.next);
       }
       case 'sym': return attemptSym(r.accept, n.next, r.feed);
       case 'gen': return attemptSym('any', n.next, r.feed);
     }
+  }
+
+  function withLife(rest: Node | null): boolean {
+    if (!opts.allowLife || opts.life - 2 * (phyLife + 1) <= 0) return false;
+    phyLife++;
+    if (rec(rest)) return true;
+    phyLife--;
+    return false;
   }
 
   function attemptSym(accept: ManaSymbol[] | 'any', rest: Node | null, feed?: SolverTap): boolean {

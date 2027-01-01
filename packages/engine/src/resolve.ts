@@ -6,7 +6,7 @@ import type { StackItem, GameObject, GameEvent } from './state.js';
 import type { Ctx } from './registry.js';
 import type { Gen } from './util.js';
 import { getEffect } from './registry.js';
-import { subAbility } from './abilities.js';
+import { subAbility, sacrificesAnyNumber } from './abilities.js';
 import { conditionOk, evalNum, UnsupportedValue } from './values.js';
 import { resolveDefined, UnsupportedDefined } from './defined.js';
 import { parseCosts, payParts, canPayParts } from './costs.js';
@@ -122,7 +122,8 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     return;
   }
   // Snort, Desecration Demon
-  const eachKey = p.Optional === 'True' && !p.OptionalDecider && EACH_MAY.has(ab.api) ? (['Defined', 'DefinedPlayer'] as const).find((k) => EACH_PLAYER.test(p[k] ?? '') && (k === 'DefinedPlayer' || p[k] !== 'Remembered')) : undefined;
+  const picksHowMany = ab.api === 'Sacrifice' && !p.OptionalDecider && sacrificesAnyNumber(p);
+  const eachKey = p.Optional === 'True' && !picksHowMany && !p.OptionalDecider && EACH_MAY.has(ab.api) ? (['Defined', 'DefinedPlayer'] as const).find((k) => EACH_PLAYER.test(p[k] ?? '') && (k === 'DefinedPlayer' || p[k] !== 'Remembered')) : undefined;
   if (eachKey) {
     const yes: PlayerId[] = [];
     const all = resolveDefinedPlayers(ctx, p[eachKey]!);
@@ -138,7 +139,7 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     p = ab.params;
   }
   // Kwain, Itinerant Meddler, Transforming Flourish
-  if (!eachKey && ((p.OptionalDecider && !(p.OptionalDecider === 'True' && ab.api === 'Draw')) || (p.Optional === 'True' && ab.api !== 'Play'))) {
+  if (!eachKey && !picksHowMany && ((p.OptionalDecider && !(p.OptionalDecider === 'True' && ab.api === 'Draw')) || (p.Optional === 'True' && ab.api !== 'Play'))) {
     // Phelddagrif
     const aimed = p.OptionalDecider === 'Opponent' && /^(Player|Opponent)\b/.test(p.ValidTgts ?? '');
     const deciders = aimed ? ctx.targets.flatMap((t) => (t.kind === 'player' ? [t.id as PlayerId] : [])) : p.OptionalDecider ? resolveDefinedPlayers(ctx, p.OptionalDecider) : [ctx.controller];

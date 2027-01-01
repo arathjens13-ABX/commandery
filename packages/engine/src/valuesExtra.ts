@@ -28,7 +28,7 @@ function definedNs(ns: string, def: string): void {
     let r;
     const from = def === 'TriggeredCard' && ctx.event?.from === 'battlefield' && ctx.event.to !== 'battlefield' ? 'TriggeredCardLKICopy' : def;
     try { r = resolveDefined(ctx, from); } catch (e) { if (e instanceof UnsupportedDefined) throw new UnsupportedValue(full); throw e; }
-    const objs = only ?? [...r.objects.map((o) => objOrLki(ctx, o.id) ?? o), ...(def === 'Remembered' ? sacrificedTokens(ctx) : [])];
+    const objs = only ?? [...r.objects.map((o) => objOrLki(ctx, o.id) ?? o), ...(def === 'Remembered' ? sacrificedTokens(ctx).filter((t) => !r.objects.some((o) => o.id === t.id)) : [])];
     const sum = (f: (o: GameObject) => number) => objs.reduce((a, o) => a + f(o), 0);
     const psum = (f: (p: PlayerId) => number) => r.players.reduce((a, p) => a + f(p), 0);
     const g = ctx.g;
@@ -95,7 +95,7 @@ function definedNs(ns: string, def: string): void {
 }
 const damageToOpponents = (ctx: Ctx, p: PlayerId): number => ctx.g.opponentsThisTurn(p).reduce((a, o) => a + (ctx.g.s.turnInfo.damageDealtToPlayers[o] ?? 0), 0);
 const DEFS: Record<string, string> = {
-  ParentTargeted: 'ParentTarget', TriggeredCard: 'TriggeredCard', Triggered: 'TriggeredCard', RememberedLKI: 'Remembered', TriggerRemembered: 'Remembered',
+  ParentTargeted: 'ParentTarget', TriggeredCard: 'TriggeredCard', Triggered: 'TriggeredCard', RememberedLKI: 'RememberedLKI', TriggerRemembered: 'Remembered',
   TriggeredAttacker: 'TriggeredAttacker', TriggeredBlocker: 'TriggeredBlocker', Enchanted: 'Enchanted', Equipped: 'Equipped', Imprinted: 'Imprinted', Exiled: 'Exiled', Sacrificed: 'Sacrificed', Discarded: 'Discarded',
   TriggeredTarget: 'TriggeredTarget', TriggeredCardController: 'TriggeredCardController', ChosenCard: 'ChosenCard', RevealedCards: 'RevealedCards', TargetedPlayer: 'TargetedPlayer', TargetedController: 'TargetedController', TriggeredPlayer: 'TriggeredPlayer', Targeted: 'Targeted',
   TriggerObjectsAttackers: 'TriggeredAttackers', TriggeredObject: 'TriggeredCard', TriggeredDefendingPlayer: 'TriggeredDefendingPlayer',

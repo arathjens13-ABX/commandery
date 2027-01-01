@@ -25,7 +25,7 @@ const RUNS = 'runs on';
 export function play(co: Combo, sc: Script, rounds = 3): Played {
   const db = loadDbSync();
   const { game, me } = table(co), g = game.g;
-  const nm = (id: string) => { const o = g.obj(id); return o ? chars(g, o).name : id; };
+  const nm = (id: string) => { const o = g.obj(id) ?? g.s.lki[id]?.obj; return o ? chars(g, o).name : id; };
   const out: Played = { rank: sc.rank, ok: false, rounds: 0, log: [], change: '' };
   const from = g.s.log.length;
   for (const [zone, names] of sc.put) for (const raw of names) {
@@ -37,6 +37,8 @@ export function play(co: Combo, sc: Script, rounds = 3): Played {
     if (zone === 'attach') { const [a, b] = raw.split(' to ') as [string, string]; const x = [...g.battlefieldOf(me), ...g.s.lists[me].hand.map((i) => g.mustObj(i))].find((o) => nm(o.id) === a)!; if (x.zone === 'hand') { g.s.lists[me].hand = g.s.lists[me].hand.filter((i) => i !== x.id); g.s.battlefield.push(x.id); x.zone = 'battlefield'; } if (/bestow/i.test(JSON.stringify(chars(g, x).keywords))) x.cast = { from: 'hand', x: 0, kicked: 0, alt: 'bestow', manaSpent: 3, colorsSpent: [] }; x.attachedTo = g.battlefieldOf(me).find((o) => nm(o.id) === b && o !== x)!.id; continue; }
     if (zone === 'put') { const o = g.battlefieldOf(me).find((o) => nm(o.id) === m[1]); if (!o) throw new Error('no ' + m[1]); o.counters[m[2]!] = Number(m[3]); continue; }
     if (zone === 'player') { const [a, b] = raw.split(' = ') as [string, string]; (g.battlefieldOf(me).find((o) => nm(o.id) === a)!.chosen as Record<string, unknown>).player = b === 'me' ? me : 'p2'; continue; }
+    if (zone === 'color') { const [a, b] = raw.split(' = ') as [string, string]; (g.battlefieldOf(me).find((o) => nm(o.id) === a)!.chosen as Record<string, unknown>).color = b; continue; }
+    if (zone === 'back') { const o = g.battlefieldOf(me).find((o) => nm(o.id) === raw)!; o.faceIndex = 1; g.touch(); continue; }
     if (zone === 'choose') { const [a, b] = raw.split(' = ') as [string, string]; (g.battlefieldOf(me).find((o) => nm(o.id) === a)!.chosen as Record<string, unknown>).type = b; continue; }
     if (zone === 'clear') { g.s.lists[me][raw as 'hand'] = []; continue; }
     if (zone === 'gone') { const o = [...g.battlefieldOf(me), ...(['hand', 'graveyard', 'library'] as const).flatMap((z) => g.s.lists[me][z].map((i) => g.mustObj(i)))].find((o) => nm(o.id) === raw)!; g.s.battlefield = g.s.battlefield.filter((i) => i !== o.id); for (const z of ['hand', 'graveyard', 'library'] as const) g.s.lists[me][z] = g.s.lists[me][z].filter((i) => i !== o.id); continue; }
@@ -52,33 +54,39 @@ export function play(co: Combo, sc: Script, rounds = 3): Played {
   const fail = (why: string) => { throw new Error(why); };
   const offers = (d: Decision) => { const rep = d.kind === 'priority' ? d.actions.find((a) => a.type === 'special' && a.special === 'repeat') : undefined; if (rep && 'costText' in rep) out.offer = rep.costText; };
   const settle = (want: string[], mode: string) => {
-    const size = g.s.stack.length; let asked = 0;
+    let asked = 0, passed = false;
     for (let i = 0; i < 400; i++) {
       if (game.isOver()) return;
       const q = game.pending()!, d = q.decision as Decision;
       if (d.kind === 'priority') {
         offers(d);
-        if (q.player === me && (mode === '!' || (mode === '~' ? g.s.stack.length < size || !g.s.stack.length : !g.s.stack.length))) { if (mode === '!' || mode === '~' || !g.s.stack.length) break; }
+        if (q.player === me && (mode === '!' || !g.s.stack.length || (mode === '~' && passed))) break;
+        if (q.player === me) passed = true;
         say({ kind: 'action', actionId: d.actions.find((a) => a.type === 'pass' && !a.until)!.id });
         continue;
       }
       asked++;
-      const mine = q.player === me, src = d.sourceId ? nm(d.sourceId) : '';
+      const mine = q.player === me, src = d.sourceId ? nm(d.sourceId) : g.asking.at(-1)?.name ?? '';
       // `Card:answer` answers only that card's question
       const fits = (w: string) => { const m = /^([^:]+):(.+)$/.exec(w); return !m ? w : src.startsWith(m[1]!) ? m[2]! : null; };
       const use = (test: (w: string) => boolean) => { if (!mine) return undefined; const k = want.findIndex((w) => { const f = fits(w.replace(/^\*/, '')); return f !== null && test(f); }); if (k < 0) return undefined; const w = want[k]!; if (w[0] !== '*') want.splice(k, 1); return fits(w.replace(/^\*/, ''))!; };
-      const called = (id: string, w: string) => id === w || g.s.stack.some((it) => it.id === id && it.sourceName === w) || nm(id) === w || (w === 'opp' && id === 'p2') || (w === 'me' && id === me) || (w === 'basic' && /^(Plains|Island|Swamp|Mountain|Forest|Wastes)$/.test(nm(id))) || (w === 'tapped' && !!g.obj(id)?.tapped) || (w.startsWith('token ') && !!g.obj(id)?.isToken && nm(id) === w.slice(6)) || (w.startsWith('nontoken ') && !g.obj(id)?.isToken && nm(id) === w.slice(9)) || (w.startsWith('tapped ') && !!g.obj(id)?.tapped && nm(id) === w.slice(7)) || (w.startsWith('untapped ') && !g.obj(id)?.tapped && nm(id) === w.slice(9)) || (w.startsWith('spell ') && g.s.stack.some((it) => it.id === id && it.sourceName === w.slice(6)));
+      const called = (id: string, w: string) => id === w || g.s.stack.some((it) => it.id === id && it.sourceName === w) || nm(id) === w || (w === 'opp' && id === 'p2') || (w === 'me' && id === me) || (w === 'basic' && /^(Plains|Island|Swamp|Mountain|Forest|Wastes)$/.test(nm(id))) || (w === 'tapped' && !!g.obj(id)?.tapped) || (w.startsWith('token ') && !!g.obj(id)?.isToken && nm(id) === w.slice(6)) || (w.startsWith('nontoken ') && !g.obj(id)?.isToken && nm(id) === w.slice(9)) || (w.startsWith('tapped ') && !!g.obj(id)?.tapped && nm(id) === w.slice(7)) || (w.startsWith('untapped ') && !g.obj(id)?.tapped && nm(id) === w.slice(9)) || (w.startsWith('hidden ') && !!g.obj(id)?.faceDown && g.def(g.mustObj(id))?.name === w.slice(7)) || (w.startsWith('card ') && !!g.obj(id) && g.def(g.mustObj(id))?.name.split(' //')[0] === w.slice(5)) || (w.startsWith('copy ') && g.s.stack.some((it) => it.id === id && it.isCopy && it.sourceName === w.slice(5))) || (w.startsWith('spell ') && g.s.stack.some((it) => it.id === id && it.sourceName === w.slice(6)));
       const takes = (all: string[], max: number) => { const own = (x: string) => g.obj(x)?.controller === me, ids = [...all.filter(own), ...all.filter((x) => !own(x))]; const got: string[] = []; while (got.length < max) { let hit: string | undefined; const w = use((w) => { hit = ids.find((x) => !got.includes(x) && called(x, w)); return !!hit; }); if (!w || !hit) break; got.push(hit); } return got; };
       if (d.kind === 'chooseTargets') {
         const t: Record<string, TargetRef[]> = {};
         for (const s of d.specs) { const ids = use((w) => w === 'none') ? [] : takes(s.legal.map((x) => x.id), s.max); t[s.id] = (ids.length || s.min === 0 ? ids.map((x) => s.legal.find((y) => y.id === x)!) : s.legal.slice(0, s.min)); }
         if ((d as { decline?: string }).decline && !Object.values(t).flat().length) say({ kind: 'cancel' }); else say({ kind: 'targets', targets: t });
       } else if (d.kind === 'chooseCards') {
-        const ids = use((w) => w === 'none') ? [] : use((w) => w === 'all') ? d.from.slice(0, d.max) : takes(d.from, d.max);
+        const named = takes(d.from, d.max), ids = named.length ? named : use((w) => w === 'none') ? [] : use((w) => w === 'all') ? d.from.slice(0, d.max) : named;
         say({ kind: 'cards', cards: ids.length >= d.min ? ids : [...ids, ...d.from.filter((x) => !ids.includes(x))].slice(0, d.min) });
       } else if (d.kind === 'chooseOption') {
         let o = d.options.find(() => false);
         use((w) => { o = d.options.find((x) => !x.disabled && (x.id === w || x.label === w || (w.startsWith('/') && new RegExp(w.slice(1), 'i').test(x.label)))); return !!o; });
+        if (o && d.max > 1) {
+          const got = [o];
+          while (got.length < d.max) { let more: typeof o; use((w) => { if (w[0] !== '/') return false; more = d.options.find((x) => !x.disabled && !got.includes(x) && new RegExp(w.slice(1), 'i').test(x.label)); return !!more; }); if (!more) break; got.push(more); }
+          say({ kind: 'options', ids: got.map((x) => x.id) }); continue;
+        }
         o ??= d.options.find((x) => /^(yes|pay)$/.test(x.id) && !x.disabled) ?? d.options.find((x) => !x.disabled);
         say({ kind: 'options', ids: d.min > 1 ? d.options.slice(0, d.min).map((x) => x.id) : [o!.id] });
       } else if (d.kind === 'payMana') { const no = !mine ? undefined : use((w) => w === 'cancel'); say(no || !d.canAutoPay ? { kind: 'cancel' } : { kind: 'payMana', auto: true }); }
@@ -101,7 +109,7 @@ export function play(co: Combo, sc: Script, rounds = 3): Played {
     for (let i = 0; i < 900 && !game.isOver(); i++) {
       const q = game.pending()!, d = q.decision;
       if (d.kind === 'declareAttackers' && q.player === me && attack) {
-        const names = [...attack], att = d.attackers.filter((a) => { const k = names.findIndex((n) => n === 'all' || nm(a.id) === n); if (k < 0) return false; if (names[k] !== 'all') names.splice(k, 1); return true; });
+        const names = [...attack], att = d.attackers.filter((a) => { const k = names.findIndex((n) => n === 'all' || nm(a.id) === n || (n.startsWith('token ') && !!g.obj(a.id)?.isToken && nm(a.id) === n.slice(6))); if (k < 0) return false; if (names[k] !== 'all') names.splice(k, 1); return true; });
         if (!att.length) fail(`cannot attack with ${attack.join()}`);
         say({ kind: 'attackers', attacks: att.map((a) => ({ attacker: a.id, target: a.canAttack[0]! })) }); attack = undefined;
         continue;
@@ -118,12 +126,15 @@ export function play(co: Combo, sc: Script, rounds = 3): Played {
     const [what = '', answers = ''] = raw.split(/ ?>/).map((x) => x.trim()), want = list(answers);
     const t = g.s.turn;
     if (/^attack /.test(what)) { const n = g.s.log.length; return walk(() => !g.s.stack.length && g.s.log.slice(n).some((l) => /Combat damage/.test(l.text)), want, list(what.slice(7))); }
+    if (/^strike /.test(what)) return walk(() => !g.s.stack.length, want, list(what.slice(7)));
+    if (what === 'next!') return walk(() => g.s.turn > t && g.s.activePlayer === me && g.s.step === 'main1' && !!g.s.stack.length, want);
     if (what === 'next') return walk(() => g.s.turn > t && g.s.activePlayer === me && g.s.step === 'main1' && !g.s.stack.length, want);
     if (what === 'combat') return walk(() => g.s.step === 'beginCombat' && !g.s.stack.length, want);
     if (what === 'main2') return walk(() => g.s.step === 'main2' && !g.s.stack.length, want);
     if (what === 'end') return walk(() => (g.s.turn > t || g.s.step === 'end') && !g.s.stack.length, want);
     if (what === 'pass') return settle(want, '');
     if (what === '~') return settle(want, '~');
+    if (/^wait /.test(what)) { for (let k = 0; k < 60; k++) { const d = game.pending()!.decision; if (d.kind === 'priority' && d.actions.some((x) => new RegExp(what.slice(5), 'i').test(x.label))) return; settle(want, '~'); } return fail(`waited for ${what.slice(5)}`); }
     const mode = /[!~]$/.exec(what)?.[0] ?? '', label = what.replace(/[!~]$/, '');
     const times = /^(\d+)x /.exec(label), re = new RegExp(label.replace(/^\d+x /, '').replace(/@/g, ','), 'i');
     for (let k = 0; k < Number(times?.[1] ?? 1); k++) {

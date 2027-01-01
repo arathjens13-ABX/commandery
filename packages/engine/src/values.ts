@@ -357,7 +357,7 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
     const defd = prefix === '' ? undefined : p['ConditionDefined'];
     if (defd !== undefined) {
       cands = [...resolveDefined(ctx, defd).objects];
-      if (/^(DelayTrigger)?Remembered(Card|LKI)?$/.test(defd)) cands.push(...sacrificedTokens(ctx));
+      if (/^(DelayTrigger)?Remembered(Card|LKI)?$/.test(defd)) cands.push(...sacrificedTokens(ctx).filter((t) => !cands.some((o) => o.id === t.id)));
     }
     else if (zone === 'battlefield') cands = g.inZone('battlefield');
     else if (zone === 'stack') {

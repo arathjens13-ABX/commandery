@@ -16,7 +16,7 @@ export function rememberRefs(ctx: Ctx, def: string): string[] {
   for (const d of def.split(',').map((x) => x.trim()).filter(Boolean)) {
     const r = resolveDefined(ctx, d);
     out.push(...r.objects.map((o) => o.id), ...r.players.map((p) => 'p:' + p));
-    if (/^Remembered(Card|LKI)?$/.test(d)) out.push(...sacrificedTokens(ctx).map((o) => o.id));
+    if (/^Remembered(Card|LKI)?$/.test(d)) out.push(...sacrificedTokens(ctx).map((o) => o.id).filter((id) => !out.includes(id)));
   }
   return out;
 }

@@ -1,16 +1,18 @@
-import type { PlayerId, StopSettings, Step, ObjectId } from '@commandery/shared';
+import type { PlayerId, StopSettings, Step, ObjectId, ScriptAbility } from '@commandery/shared';
 import type { G } from './core.js';
 import { BREATHE, type Gen } from './util.js';
 import { endInDraw, performSBA } from './sba.js';
 import { LOOP_NOTE, LOOP_REASON, isBot } from './loopWatch.js';
 import { putPendingTriggers, resolveTop } from './stack.js';
-import { legalActions, topStackGroup, castSpell, castPrepared, activateAbility, playLand, performSpecial, type ActionAux } from './cast.js';
+import { legalActions, topStackGroup, castSpell, castPrepared, activateAbility, playLand, performSpecial, activatedAbilities, type ActionAux } from './cast.js';
+import { svarAbility } from './abilities.js';
 import { chars } from './characteristics.js';
-import type { StackItem } from './state.js';
+import type { GameObject, StackItem } from './state.js';
 import { removeEffects } from './effectsUtil.js';
 import { evalNum } from './values.js';
 import { ctxForSource } from './values.js';
 import { cmp } from './filters.js';
+import { parseCosts } from './costs.js';
 import { emit } from './events.js';
 import { cardSupport } from './support.js';
 import { storageNudge } from './storageNudge.js';
@@ -76,6 +78,17 @@ export function hasRealAction(acts: ActionAux[]): boolean {
   return acts.some((a) => a.kind !== 'pass' && !(a.kind === 'activate' && a.action.type === 'activate' && a.action.isManaAbility));
 }
 
+// Lion's Eye Diamond, Ashnod's Altar
+function manaForCards(g: G, pid: PlayerId, acts: ActionAux[]): boolean {
+  const s = g.s;
+  if (s.activePlayer !== pid || s.stack.length || (s.step !== 'main1' && s.step !== 'main2')) return false;
+  return acts.some((a) => {
+    const o = a.kind === 'activate' && a.objId ? g.obj(a.objId) : undefined;
+    const ab = o && activatedAbilities(chars(g, o))[a.abIdx!];
+    return !!ab && parseCosts(ab.params.Cost).parts.some((x) => x.t === 'discard' || (x.t === 'sac' && !/^(CARDNAME|NICKNAME)$/.test(x.filter ?? 'CARDNAME')));
+  });
+}
+
 function manualToolsRelevant(g: G, pid: PlayerId): boolean {
   const s = g.s;
   if (s.activePlayer !== pid || s.stack.length > 0 || (s.step !== 'main1' && s.step !== 'main2')) return false;
@@ -129,9 +142,36 @@ function swapMoment(g: G, pid: PlayerId): boolean {
   return swaps.length > 0 && legalActions(g, pid).some((a) => (a.kind === 'activate' || a.kind === 'cast') && !!a.objId && swaps.includes(a.objId) && (a.kind === 'activate' || /sneak/i.test(a.action.label)));
 }
 
+const again = (g: G, o: GameObject, ab: ScriptAbility | undefined): boolean => {
+  const c = chars(g, o);
+  for (let a = ab, i = 0; a && i < 5; i++) {
+    if (a.api === 'AddPhase' && (a.params.ExtraPhase ?? 'Combat') === 'Combat') return true;
+    a = (a.params.SubAbility && svarAbility(c.svars, a.params.SubAbility)) || undefined;
+  }
+  return false;
+};
+// Najeela; Kiki-Jiki with Helm of the Host or Delina
+function combatMoment(g: G, pid: PlayerId, since: number): boolean {
+  const s = g.s;
+  if (s.activePlayer !== pid || s.stack.length || isBot(g, pid) || g.player(pid).yieldUntil || !['beginCombat', 'declareAttackers', 'combatDamage'].includes(s.step)) return false;
+  const mine = g.battlefieldOf(pid);
+  const fresh = new Set(mine.filter((o) => o.ctrlTs > since && chars(g, o).types.includes('creature')).map((o) => o.id));
+  const late = s.step === 'combatDamage' && mine.some((o) => activatedAbilities(chars(g, o)).some((ab) => again(g, o, ab)));
+  // Reflection of Kiki-Jiki
+  const more = s.step === 'beginCombat' && (s.turnInfo.tally?.combats ?? 0) > 1;
+  if (!fresh.size && !late && !more) return false;
+  return legalActions(g, pid).some((a) => {
+    const o = a.kind === 'activate' && a.objId ? g.obj(a.objId) : undefined;
+    if (!o || o.zone !== 'battlefield' || (a.action.type === 'activate' && a.action.isManaAbility)) return false;
+    const ab = activatedAbilities(chars(g, o))[a.abIdx!];
+    return fresh.has(o.id) || ((more || fresh.size > 0) && ab?.api === 'CopyPermanent') || (late && again(g, o, ab));
+  });
+}
+
 export function* priorityRound(g: G): Gen<void> {
   const s = g.s;
   let passes = 0;
+  const since = s.nextTs;
   s.priority = s.activePlayer;
   if (g.player(s.priority).status !== 'playing') s.priority = g.nextPlayer(s.activePlayer);
   g.loop.clear();
@@ -152,9 +192,9 @@ export function* priorityRound(g: G): Gen<void> {
     if (g.loop.known && !s2.stack.length) g.loop.clear();
     // Worldgorger Dragon
     const looping = g.loop.known && !isBot(g, pid) && (acts = legalActions(g, pid)).some((a) => a.kind !== 'pass');
-    if (!looping && !repeating && !watched && !wantsPriority(g, pid) && !swapMoment(g, pid)) {
+    if (!looping && !repeating && !watched && !wantsPriority(g, pid) && !swapMoment(g, pid) && !combatMoment(g, pid, since)) {
       passes++;
-    } else if (!looping && !repeating && !watched && autoPassEnabled(g, pid) && !hasRealAction((acts = legalActions(g, pid)))) {
+    } else if (!looping && !repeating && !watched && autoPassEnabled(g, pid) && !hasRealAction((acts = legalActions(g, pid))) && !manaForCards(g, pid, acts)) {
       passes++;
     } else {
       acts ??= legalActions(g, pid);

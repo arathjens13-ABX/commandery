@@ -17,7 +17,7 @@ export type CostSlot =
   | { t: 'colorless' }
   | { t: 'snow' }
   | { t: 'hybrid'; opts: Color[] | ('C' | Color)[] }
-  | { t: 'twobrid'; c: Color }
+  | { t: 'twobrid'; c: Color; life?: boolean }
   | { t: 'phyrexian'; opts: Color[] }
   | { t: 'x' };
 

@@ -86,6 +86,10 @@ function* orderTriggers(g: G, pid: string, ts: PendingTrigger[]): Gen<PendingTri
   const makes = (t: PendingTrigger) => t.ability.api === 'Token' || t.ability.api === 'CopyPermanent';
   const pumps = (t: PendingTrigger) => t.ability.api === 'PumpAll';
   if (ts.some(makes) && ts.some(pumps)) ts = [...ts.filter(pumps), ...ts.filter((t) => !pumps(t))];
+  // Esper Terra
+  const chapter = (t: PendingTrigger) => parseInt(t.trigger.params.ChapterNum ?? '', 10) || 0;
+  const saga = new Map(ts.map((t) => [t.source, ts.filter((x) => x.source === t.source && chapter(x)).sort((a, b) => chapter(b) - chapter(a))]));
+  ts = ts.map((t) => (chapter(t) ? saga.get(t.source)!.shift()! : t));
   const srcIds = [...new Set(ts.map((t) => t.source))].filter((id) => g.obj(id));
   if (srcIds.length < 2 || ts.some((t) => !srcIds.includes(t.source))) return ts;
   const resp = yield {

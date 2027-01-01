@@ -11,7 +11,7 @@ import { chooseCardsPrompt, describeFilter } from '../text.js';
 import type { PlayerId, ZoneName } from '@commandery/shared';
 import { registerEffect, getEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
-import { moveObject, shuffleLibrary, simultaneous, attachTo, hasProtectionFrom, type MoveOpts } from '../ops.js';
+import { moveObject, shuffleLibrary, simultaneous, attachTo, hasProtectionFrom, faceDownShape, type MoveOpts } from '../ops.js';
 import type { GameObject, Mods } from '../state.js';
 import type { G } from '../core.js';
 import type { Color } from '@commandery/shared';
@@ -105,9 +105,13 @@ export function* moveAll(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: 
 function* moveAllBatched(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: ZoneName, chooser: PlayerId): Gen<GameObject[]> {
   return yield* simultaneous(ctx.g, () => moveAllInner(ctx, ab, objs, dest, chooser));
 }
+// CR 614.12a: Echoing Deeps, Body Double
+const entersAsCopy = (g: G, o: GameObject): boolean => !o.faceDown && g.copiableFace(o).keywords.some((k) => k.startsWith('ETBReplacement:Copy'));
+
 function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: ZoneName, chooser: PlayerId): Gen<GameObject[]> {
   const g = ctx.g;
   const out: GameObject[] = [];
+  if (dest === 'battlefield' && objs.length > 1) objs = [...objs.filter((o) => entersAsCopy(g, o)), ...objs.filter((o) => !entersAsCopy(g, o))];
   for (const o of objs) {
     const cur = g.obj(o.id);
     if (!cur) continue;
@@ -122,6 +126,7 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
       continue;
     }
     const opts = moveOptsFor(ctx, ab, chooser);
+    opts.shape = faceDownShape(ab.params);
     // Teferi, Hero of Dominaria: third from the top
     const depth = (at: string | undefined) => (at === undefined ? 0 : evalNum(ctx, at));
     let deep = opts.position === 'bottom' ? -1 : depth(ab.params.LibraryPosition);
@@ -182,14 +187,6 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
     if (ab.params.RememberLKI === 'True' && cur.zone !== to && g.s.lki[cur.id]) ctx.remembered.push(cur.id);
     if (moved) {
       out.push(moved);
-      // Missy, Yedora, Grave Gardener
-      if (moved.faceDown && (ab.params.FaceDownSetType || ab.params.FaceDownPower || ab.params.FaceDownToughness)) {
-        const sp = (moved.special ??= {});
-        if (ab.params.FaceDownSetType) sp.fdTypes = ab.params.FaceDownSetType;
-        if (ab.params.FaceDownPower) sp.fdPower = parseInt(ab.params.FaceDownPower, 10) || 0;
-        if (ab.params.FaceDownToughness) sp.fdToughness = parseInt(ab.params.FaceDownToughness, 10) || 0;
-        g.touch();
-      }
       // The Foretold Soldier, Ethereal Valkyrie
       if (to === 'exile' && ab.params.Foretold === 'True') { moved.foretoldTurn = g.s.turn; if (ab.params.ForetoldCost === 'True') (moved.special ??= {}).foretoldReduce = 2; g.touch(); }
       if (to === 'battlefield' && ab.params.Unearth === 'True') {
