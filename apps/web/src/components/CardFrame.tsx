@@ -92,6 +92,10 @@ export function displayFromView(o: CardView, card?: ClientCard, token?: ClientTo
   const kws = readableKeywords(o.keywords);
   if (kws.length) notes.push('Keywords: ' + kws.join(', '));
   if (o.suspected) notes.push('Suspected');
+  // Celestial Archon
+  const bestow = o.keywords.find((k) => k.startsWith('Bestow:'))?.split(':')[1];
+  if (bestow && !o.attachedTo && o.zone === 'battlefield') notes.push("Not attached to a creature, so its “enchanted creature” text does nothing. It attaches only when cast for its bestow cost.");
+  if (bestow && o.zone === 'hand') notes.push(`Cast normally, it is a creature and boosts nothing else. To attach it to a creature, cast it for its bestow cost: ${symbolWords(bestow.split(/\s+/).map((x) => `{${x}}`).join(''))}`);
   if (o.prepared) notes.push(`Prepared: ${o.prepared.name} can be cast for ${symbolWords(o.prepared.manaCost)}`);
   const sick = o.summoningSick && o.zone === 'battlefield' && o.types?.includes('creature');
   const words = [...new Set([...(o.suspected ? ['suspected' as const] : []), ...(o.prepared ? ['prepared' as const] : []), ...(sick ? ['sick' as const] : []), ...(/\bemblem\b/i.test(`${o.name} ${o.typeLine}`) ? ['emblem' as const] : []), ...sortedCounters(o.counters).map(([k]) => counterTerm(k)), ...o.keywords.flatMap((k) => keywordTerm(k) ?? [])])];
