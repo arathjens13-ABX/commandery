@@ -1,4 +1,5 @@
-import type { Decision, ObjectId, PickRule } from '@commandery/shared';
+import { fateTitle, type Decision, type ObjectId, type PickRule } from '@commandery/shared';
+import { readablePrompt } from './forgeText';
 
 export const BIG_HAND = 8;
 
@@ -12,6 +13,8 @@ export interface HandChoice {
   max: number;
   cancellable: boolean;
   discard: boolean;
+  does?: string;
+  rest?: string;
   rule?: PickRule;
   canKeep: boolean;
 }
@@ -19,7 +22,7 @@ export interface HandChoice {
 export function handChoice(d: Decision | null, hand: ObjectId[]): HandChoice | null {
   if (d?.kind !== 'chooseCards' || !d.from.length || !d.from.every((id) => hand.includes(id))) return null;
   const discard = /\bdiscard/i.test(d.prompt);
-  return { id: d.id, prompt: d.prompt, from: d.from, min: d.min, max: d.max, cancellable: !!d.cancellable, discard, rule: d.rule, canKeep: discard && !d.rule && d.min === d.max && d.max > 1 && d.max < d.from.length };
+  return { id: d.id, prompt: fateTitle(readablePrompt(d.prompt), d.pick?.does), ...d.pick, from: d.from, min: d.min, max: d.max, cancellable: !!d.cancellable, discard, rule: d.rule, canKeep: discard && !d.rule && d.min === d.max && d.max > 1 && d.max < d.from.length };
 }
 
 export const fewerClicksToKeep = (n: number, discards: number): boolean => n - discards <= discards;

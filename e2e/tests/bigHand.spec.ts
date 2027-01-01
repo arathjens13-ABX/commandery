@@ -113,7 +113,7 @@ test("choosing from an opponent's hand keeps its own window, even while I hold a
   await expect(modal(page).locator('.tile')).toHaveCount(5);
   await modal(page).locator('.tile').nth(0).click();
   await modal(page).locator('.tile').nth(1).click();
-  await modal(page).getByRole('button', { name: /^Confirm/ }).click();
+  await modal(page).getByRole('button', { name: /^Discard/ }).click();
   await expect(answer(page)).toContainText('op-');
 });
 
@@ -126,7 +126,7 @@ test('picks that must fit together: the window shows the rule and greys out what
   await expect(modal(page).locator('.tile.hl-nofit')).toHaveCount(17);
   await pool(page).nth(5).click({ force: true });
   await expect(modal(page).locator('.pick-mark')).toHaveCount(3);
-  await modal(page).getByRole('button', { name: /^Choose 3/ }).click();
+  await modal(page).getByRole('button', { name: /^Put onto the battlefield \(3\)/ }).click();
   await expect(answer(page)).toContainText('"kind":"cards"');
 });
 
@@ -163,7 +163,7 @@ test('real game: draw a big hand, play from the window, then keep 7 at the end s
     const d = decision(page);
     const yes = d.getByRole('button', { name: /^Yes, pass/ });
     if (await yes.count()) { await page.waitForTimeout(400); await yes.click({ timeout: 2000 }).catch(() => {}); }
-    else await d.getByRole('button', { name: /^(Pass priority|No attackers|Confirm|Done|OK)/ }).first().click({ timeout: 2000 }).catch(() => {});
+    else await d.getByRole('button', { name: /^(Pass priority|No attackers|Confirm|Put |Discard|Choose none|Done|OK)/ }).first().click({ timeout: 2000 }).catch(() => {});
     await page.waitForTimeout(250);
   }
   await expect(decision(page)).toContainText('down to your maximum hand size');

@@ -1,3 +1,4 @@
+import { cardSays } from '../pickFate.js';
 import type { DecisionResponse } from '@commandery/shared';
 import type { DecisionReq } from '../util.js';
 // CR 701.38
@@ -50,10 +51,11 @@ registerEffect('Vote', {
       const fc = filterCtxOf(ctx);
       const cands = g.inZone('battlefield').filter((o) => !o.phasedOut && matchesFilter(fc, p.VoteCard!, o));
       if (!cands.length) { g.log(`${ctx.sourceName}: there is nothing to vote for.`); return; }
+      const says = cardSays(ctx, ab, /\bvotes?\b/i, 'most votes tied');
       for (const who of order) {
         const resp = yield {
           kind: 'chooseCards', purpose: 'other', player: voter(who), prompt: `${ctx.sourceName}: vote ${p.VoteMessage ?? 'for a permanent'}`, sourceId: ctx.source?.id,
-          from: cands.map((o) => o.id), min: 1, max: 1, cancellable: false,
+          from: cands.map((o) => o.id), min: 1, max: 1, cancellable: false, ...(says ? { pick: { rest: says } } : {}),
         };
         const id = resp.kind === 'cards' && resp.cards[0] && cands.some((o) => o.id === resp.cards[0]) ? resp.cards[0] : cands[0].id;
         votes.set(id, (votes.get(id) ?? 0) + 1);

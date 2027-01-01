@@ -58,7 +58,7 @@ export async function untilMyMain(page: Page, maxSteps = 150): Promise<void> {
     else if (/is (deciding|choosing)|has priority|^Waiting/.test(head) || !head) await page.waitForTimeout(300);
     else if (await page.locator('.tile.hl-legal').count()) {
       await page.locator('.tile.hl-legal').first().click({ timeout: 2000 }).catch(() => {});
-      await d.getByRole('button', { name: /^Confirm/ }).first().click({ timeout: 2000 }).catch(() => {});
+      await d.locator('.btn-primary').first().click({ timeout: 2000 }).catch(() => {});
     } else {
       const named = d.getByRole('button', { name: /^(Keep hand|No attackers|No blocks|Auto pay|Done|OK|Confirm)/ });
       if (await named.count()) await named.first().click({ timeout: 2000 }).catch(() => {});

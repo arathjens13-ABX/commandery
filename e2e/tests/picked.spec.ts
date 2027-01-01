@@ -107,7 +107,7 @@ test('real game: the card marked in a library search is the one that reaches the
   await expectPicked(tiles.nth(5), true);
   await expect(page.locator('.modal .pick-mark')).toHaveCount(1);
   const name = (await tiles.nth(5).getAttribute('aria-label'))!;
-  await page.locator('.modal-foot').getByRole('button', { name: /^Confirm/ }).click();
+  await page.locator('.modal-foot').getByRole('button', { name: /^(Confirm|Put into your hand)/ }).click();
   await expect(page.locator('.modal')).toHaveCount(0);
   await expect.poll(async () => (await handNames(page)).filter((n) => n === name).length).toBe(before.filter((n) => n === name).length + 1);
   await expect(decision(page)).toContainText('You have priority');
@@ -140,7 +140,7 @@ for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone'
     await expect(tiles.nth(twin)).not.toHaveClass(/hl-nofit/);
     await tiles.nth(twin).click();
     await expect(page.locator('.modal .pick-mark')).toHaveCount(2);
-    await page.locator('.modal-foot').getByRole('button', { name: /^Confirm/ }).click();
+    await page.locator('.modal-foot').getByRole('button', { name: /^(Confirm|Put into your hand)/ }).click();
     await expect(page.locator('.dev-out')).toContainText('"cards"');
     expect(errs).toEqual([]);
   });
@@ -186,7 +186,7 @@ test('real game: Tiamat finds five Dragons from one window', async ({ page }) =>
   expect(want.length).toBeGreaterThan(1);
   for (const n of want) await page.locator(`.modal .tile[aria-label="${n}"]`).click();
   await expect(page.locator('.modal .pick-mark')).toHaveCount(want.length);
-  await page.locator('.modal-foot').getByRole('button', { name: /^Confirm/ }).click();
+  await page.locator('.modal-foot').getByRole('button', { name: /^(Confirm|Put into your hand)/ }).click();
   await expect(page.locator('.modal')).toHaveCount(0);
   await expect.poll(() => handNames(page)).toEqual(expect.arrayContaining(want));
   expect(errs).toEqual([]);
