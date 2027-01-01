@@ -148,6 +148,8 @@ export interface ContEffect {
   name?: string;
   /** ForgetCounter$: Aquitect's Will */
   whileCounter?: string;
+  /** Garland, Royal Kidnapper */
+  whileMonarch?: PlayerId;
   id: number;
   ts: number;
   from?: string;
@@ -341,6 +343,8 @@ export interface StackItem {
 
 export interface TurnInfo {
   mustBlock?: Record<ObjectId, ObjectId | ''>;
+  /** Lost in Thought, Volrath's Curse */
+  ignored?: ObjectId[];
   /** Guardian Archon */
   playerProt?: Record<PlayerId, PlayerId[]>;
   /** Lumbering Laundry */

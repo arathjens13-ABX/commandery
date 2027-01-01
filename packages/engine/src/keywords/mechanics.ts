@@ -568,7 +568,8 @@ registerEffect('KWPlot', {
   *resolve(ctx) {
     const g = ctx.g;
     const me = ctx.source && g.obj(ctx.source.id);
-    if (!me || me.zone !== 'hand') return;
+    // Fblthp, Lost on the Range
+    if (!me || (me.zone !== 'hand' && !(me.zone === 'library' && g.s.lists[me.owner].library.at(-1) === me.id))) return;
     const moved = yield* moveObject(g, me.id, 'exile', {});
     if (!moved) return;
     (moved.special ??= {}).plotted = g.s.turn;

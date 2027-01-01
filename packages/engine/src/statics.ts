@@ -15,6 +15,8 @@ export function activeStatics(g: G, mode: string, also?: GameObject): StaticCtx[
       // Forge allows comma lists
       const modes = st.api.split(',');
       if (!modes.includes(mode)) continue;
+      // Lost in Thought, Volrath's Curse
+      if (st.params.IgnoreEffectCost && g.s.turnInfo.ignored?.includes(o.id)) continue;
       const zone = (st.params.EffectZone ?? 'Battlefield').toLowerCase();
       if (zone !== 'all' && !zone.split(',').includes(o.zone)) continue;
       try { if (!conditionOk(ctxForSource(g, o, c.svars), st.params)) continue; } catch (e) { if (e instanceof UnsupportedValue || e instanceof UnsupportedDefined) continue; throw e; }

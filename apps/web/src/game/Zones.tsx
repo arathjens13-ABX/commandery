@@ -105,7 +105,7 @@ export function Piles({ p }: { p: PlayerView }) {
   const dEx = useDropZone('exile', isYou && !g.readOnly);
   const menu = (e: { clientX: number; clientY: number }, items: MenuItem[]) => openMenu(e.clientX, e.clientY, items);
   const zoneMenu = (zone: 'graveyard' | 'exile'): MenuItem[] => [{ header: true, label: zone === 'graveyard' ? 'Graveyard' : 'Exile' }, { label: 'Look through', onClick: () => g.openZone(p.id, zone) }];
-  const playTop: MenuItem[] = top?.play ? [{ label: `Play the top card (${top.name})`, disabled: !!fullWhy(v, top) || !g.hl[top.id], title: fullWhy(v, top) ?? undefined, onClick: () => g.onObjectClick(top.id) }, { separator: true }] : [];
+  const playTop: MenuItem[] = top && (top.play || g.hl[top.id]) ? [{ label: `Play the top card (${top.name})`, disabled: !!fullWhy(v, top) || !g.hl[top.id], title: fullWhy(v, top) ?? undefined, onClick: () => g.onObjectClick(top.id) }, { separator: true }] : [];
   const libTitle = drawHere ? 'Draw your card for the turn' : top ? `Library: ${p.libraryCount} cards. You know the top card: ${top.name}. Click to inspect it.` : `Library: ${p.libraryCount} cards`;
   return (
     <div className="zpiles" aria-label={`${p.name}: library, graveyard and exile`}>
