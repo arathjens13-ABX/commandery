@@ -202,6 +202,7 @@ export function DecisionPanel({ view, ix, respond, openHand }: { view: GameView;
       if (d.purpose === 'storeCounter') return <StorePanel key={d.id} d={d} title={title} respond={respond} view={view} />;
       return <OptionPanel key={d.id} d={d} title={title} respond={respond} view={view} />;
     case 'chooseNumber':
+      if (d.purpose === 'repeat') return <RepeatPanel key={d.id} d={d} title={title} respond={respond} />;
       return <NumberPanel key={d.id} d={d} title={title} respond={respond} />;
     case 'chooseMana':
       return <ManaPanel key={d.id} d={d} title={title} respond={respond} view={view} />;
@@ -279,7 +280,7 @@ function MulliganPanel({ d, title, respond }: { d: DecisionOf<'mulligan'>; title
 function actionTag(a: LegalAction): string | null {
   if (a.type === 'cast' && a.alt) return a.alt;
   if (a.type === 'activate' && a.isManaAbility) return 'mana';
-  if (a.type === 'special') return a.special;
+  if (a.type === 'special') return a.special === 'repeat' ? null : a.special;
   return null;
 }
 
@@ -289,10 +290,10 @@ function ActionButton({ a, onGo, keyHint, hero, leadsTo }: { a: LegalAction; onG
   return (
     <button
       className={cx('btn', a.type === 'pass' ? '' : 'btn-action', hero && 'btn-primary btn-hero', unaffordable && 'btn-unaffordable')}
-      data-peek={a.type === 'pass' ? '' : undefined}
+      data-peek={a.type === 'pass' || isRepeat(a) ? '' : undefined}
       data-coach={a.type === 'pass' ? (a.until ?? 'pass') : undefined}
       onClick={onGo}
-      title={symbolWords(leadsTo ? `If everyone passes: ${leadsTo}` : unaffordable ? `${a.label} — you can't pay for this right now (you can still start and cancel)` : a.label)}
+      title={symbolWords(leadsTo && isRepeat(a) ? `${a.label}. ${leadsTo}` : leadsTo ? `If everyone passes: ${leadsTo}` : unaffordable ? `${a.label} — you can't pay for this right now (you can still start and cancel)` : a.label)}
     >
       <GameText text={a.label} />
       {keyHint && <kbd className="kbd">{keyHint}</kbd>}
@@ -302,6 +303,8 @@ function ActionButton({ a, onGo, keyHint, hero, leadsTo }: { a: LegalAction; onG
     </button>
   );
 }
+
+const isRepeat = (a: LegalAction): a is Extract<LegalAction, { type: 'special' }> => a.type === 'special' && a.special === 'repeat';
 
 const DOUBLE_PRESS_MS = 350;
 
@@ -329,7 +332,7 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
   const confirmPass = useSettings((s) => s.confirmPass);
   const [asked, setAsked] = useState<number | null>(null);
   const go = (a: LegalAction) => respond({ kind: 'action', actionId: a.id });
-  const loose = (a: LegalAction) => !('card' in a) || (a.type === 'special' && a.special === 'other');
+  const loose = (a: LegalAction) => !('card' in a) || (a.type === 'special' && (a.special === 'other' || a.special === 'repeat'));
   const free = d.actions.filter(loose);
   const sel = ix.st.actionCard;
   const cardActions = sel ? d.actions.filter((a) => 'card' in a && a.card === sel) : [];
@@ -359,9 +362,8 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
       />
       <div className="row gap wrap">
         {pa.plain && <ActionButton key={pa.plain.id} a={pa.plain} onGo={() => pass(pa.plain!)} keyHint={keyHint(pa.plain)} hero={!picking} leadsTo={passOutcome(g.view)} />}
-        {free.filter((a) => a !== pa.plain && a !== pa.group).map((a) => (
-          <ActionButton key={a.id} a={a} onGo={() => go(a)} keyHint={keyHint(a)} />
-        ))}
+        {free.filter(isRepeat).map((a) => <ActionButton key={a.id} a={{ ...a, costText: '' }} onGo={() => go(a)} leadsTo={`Each time: ${a.costText}`} />)}
+        {free.filter((a) => a !== pa.plain && a !== pa.group && !isRepeat(a)).map((a) => <ActionButton key={a.id} a={a} onGo={() => go(a)} keyHint={keyHint(a)} />)}
         {!d.manualAllowed && <span className="muted small">(manual tools unavailable)</span>}
       </div>
       {sel && (
@@ -1079,6 +1081,43 @@ function NumberPanel({ d, title, respond }: { d: DecisionOf<'chooseNumber'>; tit
             Cancel
           </button>
         )}
+      </div>
+    </Shell>
+  );
+}
+
+const TIMES = [10, 100, 1000];
+const times = (n: number) => `${n.toLocaleString('en-US')} time${n === 1 ? '' : 's'}`;
+
+function RepeatPanel({ d, title, respond }: { d: DecisionOf<'chooseNumber'>; title: string; respond: Respond }) {
+  const [text, setText] = useState(String(Math.min(10, d.max)));
+  const n = Math.max(d.min, Math.min(d.max, Math.trunc(Number(text)) || d.min));
+  const go = (value: number) => respond({ kind: 'number', value });
+  const cancel = () => respond({ kind: 'cancel' });
+  const [ask, each] = title.split(' Each time: ');
+  return (
+    <Shell kind="number" title={ask} hint={`Up to ${times(d.max)}`}>
+      <Keys onPrimary={() => go(n)} onCancel={cancel} />
+      {each && <div className="repeat-each" data-peek="">Each time: <GameText text={each} /></div>}
+      {!!d.stops?.length && (
+        <div className="row gap wrap">
+          {d.stops.map((s) => (
+            <button key={s.value} className="btn btn-action" data-peek="" onClick={() => go(s.value)}>
+              {s.label} <span className="muted small">{times(s.value)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="row gap wrap">
+        <input className="input num-input repeat-input" type="number" inputMode="numeric" min={d.min} max={d.max} value={text} onChange={(e) => setText(e.target.value)} aria-label="How many times" />
+        <button className="btn btn-primary" data-peek="" onClick={() => go(n)}>Repeat {times(n)}</button>
+        <button className="btn" data-peek="" onClick={cancel}>Cancel</button>
+      </div>
+      <div className="row gap wrap">
+        {TIMES.filter((x) => x < d.max).map((x) => (
+          <button key={x} className="btn btn-xs" onClick={() => setText(String(x))}>{x.toLocaleString('en-US')}</button>
+        ))}
+        <button className="btn btn-xs" onClick={() => setText(String(d.max))}>Most: {d.max.toLocaleString('en-US')}</button>
       </div>
     </Shell>
   );

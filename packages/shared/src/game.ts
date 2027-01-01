@@ -287,7 +287,7 @@ export type LegalAction =
       id: string;
       type: 'special';
       card: ObjectId;
-      special: 'turnFaceUp' | 'foretell' | 'suspend' | 'plot' | 'planarDie' | 'other';
+      special: 'turnFaceUp' | 'foretell' | 'suspend' | 'plot' | 'planarDie' | 'repeat' | 'other';
       label: string;
       costText: string;
     };
@@ -381,6 +381,7 @@ export type ChoicePurpose =
   | 'manualRequest' // consent to an opponent's manual op (unrated)
   | 'storeCounter'
   | 'turnDraw'
+  | 'repeat'
   | 'other';
 
 /** Ghostly Prison, Archangel of Tithes */
@@ -443,7 +444,7 @@ export type Decision = { id: number; player: PlayerId; prompt: string; sourceId?
       piles: { id: string; label: string; min: number; max: number; ordered: boolean }[];
     }
   | { kind: 'chooseOption'; purpose: ChoicePurpose; options: ChoiceOption[]; min: number; max: number; cancellable: boolean }
-  | { kind: 'chooseNumber'; purpose: ChoicePurpose; min: number; max: number; cancellable: boolean }
+  | { kind: 'chooseNumber'; purpose: ChoicePurpose; min: number; max: number; cancellable: boolean; /** Repeating a combo: useful places to stop */ stops?: { label: string; value: number }[] }
   | {
       kind: 'payMana';
       cost: string;

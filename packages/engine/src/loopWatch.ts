@@ -16,7 +16,7 @@ const KEEP = MAX_PERIOD * GROWING_CYCLES + 1;
 export const LOOP_NOTE = 'This keeps repeating. If nobody stops it, the game is a draw.';
 export const LOOP_REASON = 'an endless loop that nobody stopped';
 
-type Snap = Map<string, number>;
+export type Snap = Map<string, number>;
 interface Tick { key: string; snap: Snap; rng: string }
 type Verdict = { kind: 'endless'; period: number } | { kind: 'skip'; cycles: number; step: Snap } | null;
 
@@ -25,12 +25,12 @@ const isStat = (k: string) => k.startsWith('stat|');
 /** Going up ends it */
 const endsUp = (k: string) => /^(poison|worst|shrink)\|/.test(k);
 
-function objName(g: G, o: GameObject): string {
+export function objName(g: G, o: GameObject): string {
   if (o.copyFace) return o.copyFace.name;
   return o.token ? `t:${o.token.script}:${o.token.face.name}` : `${o.cardId}/${o.faceIndex}`;
 }
 
-function snapshot(g: G): Snap {
+export function snapshot(g: G): Snap {
   const s = g.s;
   const m: Snap = new Map();
   const add = (k: string, n = 1) => { if (n) m.set(k, (m.get(k) ?? 0) + n); };
@@ -65,15 +65,15 @@ function snapshot(g: G): Snap {
   return m;
 }
 
-const keyOf = (it: StackItem) => `${it.kind}|${it.controller}|${it.sourceName}|${it.trigger?.raw ?? ''}|${it.ability.raw}`;
+export const keyOf = (it: StackItem) => `${it.kind}|${it.controller}|${it.sourceName}|${it.trigger?.raw ?? ''}|${it.ability.raw}`;
 
-function diff(a: Snap, b: Snap): Snap {
+export function diff(a: Snap, b: Snap): Snap {
   const d: Snap = new Map();
   for (const [k, n] of b) { const x = n - (a.get(k) ?? 0); if (x) d.set(k, x); }
   for (const [k, n] of a) if (!b.has(k)) d.set(k, -n);
   return d;
 }
-const same = (a: Snap, b: Snap) => a.size === b.size && [...a].every(([k, n]) => b.get(k) === n);
+export const same = (a: Snap, b: Snap) => a.size === b.size && [...a].every(([k, n]) => b.get(k) === n);
 
 export class LoopWatch {
   /** A loop was found and the players were told */
@@ -94,10 +94,11 @@ export class LoopWatch {
   clear(): void { this.reset(); this.known = false; }
   get warned(): boolean { return this.drawAt > 0; }
 
-  answered(g: G, d: Decision, r: DecisionResponse): void {
+  answered(g: G, d: Decision, r: DecisionResponse): string {
     const kind = choiceKind(d, r);
     if (kind === 'free') this.reset();
     else if (kind === 'required' && !isBot(g, d.player)) this.open = true;
+    return kind;
   }
 
   tick(g: G, canAct: () => boolean): 'draw' | 'warn' | null {

@@ -6,6 +6,7 @@ import type { Chars } from './characteristics.js';
 import { rngInt, rngShuffle, rngCoin } from './rng.js';
 import { scrubLogText } from './sanitize.js';
 import { LoopWatch } from './loopWatch.js';
+import { ComboWatch } from './repeat.js';
 
 import { noteCreatureTypes } from './creatureTypes.js';
 export class G {
@@ -18,6 +19,7 @@ export class G {
   resolvingTargets: string[] = [];
   asking: import('./why.js').AskFrame[] = [];
   readonly loop = new LoopWatch();
+  readonly combo = new ComboWatch();
   s!: GameState;
   readonly db: CardDatabase;
   readonly cfg: GameConfig;
@@ -159,6 +161,7 @@ export class G {
   log(text0: string, opts: { kind?: LogEntry['kind']; player?: PlayerId; visibleTo?: PlayerId[]; choice?: LogEntry['choice']; by?: string; extraFrom?: string } = {}): void {
     const s = this.s;
     const text = scrubLogText(text0);
+    if (this.combo.hushed(this, text)) return;
     const refs: Record<ObjectId, LogRef> = {};
     for (const m of `${text}${opts.by ?? ''}${opts.extraFrom ?? ''}`.matchAll(/\[\[(o\d+)\]\]/g)) {
       const o = s.objects[m[1]];

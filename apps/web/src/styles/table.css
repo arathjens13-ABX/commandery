@@ -446,3 +446,4 @@ button.mcell:hover { filter: brightness(1.15); outline: 1px solid var(--accent);
 .modal .why-row { margin-bottom: 12px; }
 .modal .why-text { max-height: 7.2em; }
 .decision-peek .why-text { font-size: 13px; max-height: 2.8em; }
+.pip.pip-many, .wt-orb.pip-many { width: auto; border-radius: 99px; padding: 0 7px; }

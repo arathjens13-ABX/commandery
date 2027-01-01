@@ -68,6 +68,8 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; }
 .input:focus { border-color: var(--accent); }
 .input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .num-input { width: 64px; text-align: center; }
+.repeat-input { width: 110px; }
+.repeat-each { margin-bottom: 8px; }
 textarea.input { width: 100%; resize: vertical; }
 select.input { padding: 4px 6px; }
 .badge { display: inline-block; font-size: 11px; line-height: 16px; padding: 0 6px; border-radius: 9px; background: var(--panel2); border: 1px solid var(--border); color: var(--muted); vertical-align: middle; }

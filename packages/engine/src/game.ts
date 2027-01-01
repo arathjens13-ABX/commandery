@@ -109,11 +109,21 @@ export class GameImpl implements Game {
       }
       const auto = this.autoAnswer(req);
       if (auto) { r = gen.next(auto); continue; }
+      const repeating = !!g.combo.run;
+      if (repeating) {
+        const same = g.combo.answer(g, req, (a) => validateResponse(g, req as Decision, req.aux, a) === null);
+        if (same) {
+          if (g.loop.answered(g, req as Decision, same) !== 'none') g.loop.reset();
+          r = gen.next(same);
+          continue;
+        }
+      }
       const id = ++g.s.nextDecision;
       const { aux, ...rest } = req as DecisionReq & { aux?: unknown };
       const decision = { ...rest, id } as unknown as Decision;
       if (g.loop.warned && decision.kind !== 'priority' && !isBot(g, decision.player)) decision.prompt += ` (${LOOP_NOTE})`;
       this.pend = { player: actorFor(g, decision.player), decision, aux };
+      if (repeating && !g.combo.run) this.refreshPending();
       g.touch();
       return;
     }
@@ -121,6 +131,7 @@ export class GameImpl implements Game {
 
   refreshPending(): void {
     if (this.pend && this.pend.decision.kind === 'priority') {
+      this.g.combo.mark(this.g, this.pend.decision.player);
       const acts = legalActions(this.g, this.pend.decision.player);
       (this.pend.decision as Extract<Decision, { kind: 'priority' }>).actions = acts.map((a) => a.action);
       const aux = this.pend.aux as ActionAux[] | undefined;
@@ -175,6 +186,7 @@ export class GameImpl implements Game {
     if (err) return { ok: false, error: err };
     this.inputs.push({ player, type: 'respond', decisionId, response });
     this.g.loop.answered(this.g, p.decision, response);
+    this.g.combo.saw(this.g, p.decision, response);
     this.pend = null;
     this.step(response);
     this.applyConcessions();
@@ -220,6 +232,7 @@ export class GameImpl implements Game {
     if (perm.ok === false) return { ok: false, error: perm.error };
     this.inputs.push({ player, type: 'manual', op });
     this.g.loop.reset();
+    this.g.combo.reset();
     this.suspended = p;
     this.pend = null;
     // CR 903.9a
@@ -277,6 +290,7 @@ export class GameImpl implements Game {
     if (err) return { ok: false, error: `no valid default: ${err}` };
     this.inputs.push({ player: p.player, type: 'timeout', decisionId: p.decision.id });
     this.g.loop.answered(this.g, p.decision, resp);
+    this.g.combo.saw(this.g, p.decision, resp);
     this.pend = null;
     this.step(resp);
     this.applyConcessions();

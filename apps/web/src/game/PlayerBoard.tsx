@@ -10,7 +10,7 @@ import { CardTile, Battlefield } from './BFCard';
 import { CommanderPortrait } from '../lobby/visuals';
 import { useGame } from './ctx';
 import { MayPlayMark } from './MayPlay';
-import { groupBattlefield, playerName } from './helpers';
+import { poolCount, groupBattlefield, playerName } from './helpers';
 import { attackedByText } from './combat';
 import { KnownHand, LibraryTop } from './Reveals';
 import { ShownLife } from './HitFx';
@@ -200,8 +200,8 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
           {pool.length > 0 && (
             <span className="pool" title="Mana pool">
               {pool.map((k) => (
-                <span key={k} className={`pip pip-md pip-${k === 'C' ? 'c' : k.toLowerCase()}`} title={`${p.manaPool[k]} ${k}`}>
-                  {p.manaPool[k]}
+                <span key={k} className={`pip pip-md pip-${k === 'C' ? 'c' : k.toLowerCase()}${p.manaPool[k] > 99 ? ' pip-many' : ''}`} title={`${p.manaPool[k]} ${k}`}>
+                  {poolCount(p.manaPool[k])}
                 </span>
               ))}
             </span>

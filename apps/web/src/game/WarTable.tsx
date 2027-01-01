@@ -8,7 +8,7 @@ import { TABLE_THEMES, useSettings, type TableTheme } from '../lib/settings';
 import { cx, plural } from '../lib/util';
 import { CardTile } from './BFCard';
 import { useGame } from './ctx';
-import { STEP_LABELS, STEP_ORDER } from './helpers';
+import { poolCount, STEP_LABELS, STEP_ORDER } from './helpers';
 import { useDropZone } from './Zones';
 import { stormCount } from './Trackers';
 import { useLifeShown } from './HitFx';
@@ -153,8 +153,8 @@ export function ManaOrbs({ p }: { p: PlayerView | undefined }) {
       <div className="wt-orbs">
         {pool.length === 0 && <span className="muted small">empty</span>}
         {pool.map((k) => (
-          <span key={k} className={`wt-orb wt-orb-${k.toLowerCase()}`} title={`${p.manaPool[k]} ${POOL_NAMES[k]}`}>
-            {p.manaPool[k]}
+          <span key={k} className={`wt-orb wt-orb-${k.toLowerCase()}${p.manaPool[k] > 99 ? ' pip-many' : ''}`} title={`${p.manaPool[k]} ${POOL_NAMES[k]}`}>
+            {poolCount(p.manaPool[k])}
           </span>
         ))}
       </div>
