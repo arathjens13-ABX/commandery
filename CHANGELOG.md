@@ -6,6 +6,7 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 ## [Unreleased]
 
 ### Fixed from game reports
+- **Noxious Gearhulk** gains life equal to the toughness the creature had on the table, with Auras, counters and other bonuses. It used the printed number. The same goes for 30 or so cards that destroy, exile or sacrifice something and then use its power, toughness or counters, such as Disciple of Bolas, Saw in Half, Kalitas, Bloodchief of Ghet, Devour Flesh and Parting Thoughts.
 - **Fall from Favor** lets the creature untap while its controller is the monarch. It never did.
 - **Cemetery Protector, Cemetery Illuminator, Thought Prison, Godsend, Ashiok's Erasure and Circle of Confinement** compare spells with the card they exiled. They never matched.
 - **Prahv** stops your attacks once you have cast a spell that turn.

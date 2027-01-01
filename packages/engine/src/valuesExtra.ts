@@ -19,6 +19,16 @@ function charsFor(ctx: Ctx, o: GameObject) {
   return lki ? lki.chars : chars(ctx.g, o);
 }
 
+// CR 608.2h: Noxious Gearhulk
+function lastKnown(ctx: Ctx, list: string[]): GameObject[] {
+  const { lki, objects, turnInfo } = ctx.g.s;
+  return list.filter((r) => !r.startsWith('p:')).flatMap((r) => {
+    if (objects[r]?.zone === 'battlefield') return [objects[r]];
+    const left = lki[r] ?? lki[turnInfo.entered.find((e) => e.id === r && e.from === 'battlefield')?.oldId ?? ''];
+    return left?.obj ?? objects[r] ?? [];
+  });
+}
+
 function definedNs(ns: string, def: string): void {
   const read = (ctx: Ctx, arg: string, full: string, only?: GameObject[]): number => {
     const rest = full.slice(full.indexOf('$') + 1);
@@ -28,7 +38,7 @@ function definedNs(ns: string, def: string): void {
     let r;
     const from = def === 'TriggeredCard' && ctx.event?.from === 'battlefield' && ctx.event.to !== 'battlefield' ? 'TriggeredCardLKICopy' : def;
     try { r = resolveDefined(ctx, from); } catch (e) { if (e instanceof UnsupportedDefined) throw new UnsupportedValue(full); throw e; }
-    const objs = only ?? [...r.objects.map((o) => objOrLki(ctx, o.id) ?? o), ...(def === 'Remembered' ? sacrificedTokens(ctx).filter((t) => !r.objects.some((o) => o.id === t.id)) : [])];
+    const objs = only ?? (def === 'RememberedLKI' ? lastKnown(ctx, ctx.remembered) : undefined) ?? [...r.objects.map((o) => objOrLki(ctx, o.id) ?? o), ...(def === 'Remembered' ? sacrificedTokens(ctx).filter((t) => !r.objects.some((o) => o.id === t.id)) : [])];
     const sum = (f: (o: GameObject) => number) => objs.reduce((a, o) => a + f(o), 0);
     const psum = (f: (p: PlayerId) => number) => r.players.reduce((a, p) => a + f(p), 0);
     const g = ctx.g;
