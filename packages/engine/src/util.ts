@@ -60,3 +60,6 @@ export function splitTop(s: string, sep: string | RegExp): string[] {
 }
 
 export const topSlice = <T>(lib: readonly T[], n: number): T[] => (n > 0 ? lib.slice(-n) : []);
+
+/** CR 727: Karn Liberated. Thrown out of the running turn; gameLoop starts the new game. */
+export class RestartSignal extends Error {}

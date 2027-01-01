@@ -371,6 +371,13 @@ registerValue('ReplacedCardLKI$CardPower', (ctx) => {
   const o = (ctx.scratch.replacedOld ?? ctx.scratch.replacedCard) as GameObject | undefined;
   return o ? Math.max(0, ctx.g.s.lki[o.id]?.chars.power ?? chars(ctx.g, o).power ?? 0) : 0;
 });
+// Kalain, Reclusive Painter
+registerValue('ReplacedCardLKI$CastTotalManaSpent', (ctx, arg) => {
+  const o = (ctx.scratch.replacedOld ?? ctx.scratch.replacedCard) as GameObject | undefined;
+  const cast = o ? ctx.g.obj(o.id)?.cast ?? o.cast : undefined;
+  const kind = (arg ?? '').trim();
+  return (kind ? cast?.kinds?.[kind] : cast?.manaSpent) ?? 0;
+});
 registerValue('Count$YouFaceDilemmaThisTurn', (ctx) => tallyOf(ctx, `dilemma:${ctx.controller}`));
 registerValue('Count$YouScryThisTurn', (ctx) => tallyOf(ctx, `scry:${ctx.controller}`));
 registerValue('Count$RegeneratedThisTurn', (ctx) => { const o = sourceObj(ctx); return o ? tallyOf(ctx, `regen:${o.id}`) : 0; });

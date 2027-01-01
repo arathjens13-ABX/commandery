@@ -162,6 +162,10 @@ registerReplacement('AddCounter', {
     const ctx = ctxForSource(rc.g, rc.source, rc.svars);
     ctx.event = ev;
     const n = evalNum(ctx, sub.params.Amount ?? 'X');
+    // Melira, the Living Cure: 2 lets this one through, then 1 stops the rest of the turn
+    if (ev.target?.kind === 'player' && svarAbility(rc.svars, sub.params.SubAbility)?.params.AfterReplacement === 'True') {
+      (rc.g.s.turnInfo.tally ??= {})[`lock:${ev.target.id}:${ev.extra?.counter as string}`] ??= 2;
+    }
     return { ev: { ...ev, amount: n } };
   },
 });

@@ -371,6 +371,8 @@ export interface LastTurn {
 export interface GameState {
   /** Space Beleren */
   chosenSector?: string;
+  /** Karn Liberated */
+  restart?: { by: PlayerId; cards: { cardId: string; owner: PlayerId }[] };
   /** Illusionary Mask */
   maskMana?: { total: number; byColor?: Partial<Record<string, number>> };
   /** First Response, Command the Stage */

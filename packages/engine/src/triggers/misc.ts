@@ -298,10 +298,12 @@ registerTrigger('PayCumulativeUpkeep', {
 registerTrigger('Evolved', { handledParams: ['ValidCard'], events: ['Evolved'], matches(tc, ev) { return validCard(tc, ev); } });
 // Soulherder
 registerTrigger('Exiled', {
-  handledParams: ['ValidCard', 'Origin', 'ValidCause'],
+  handledParams: ['ValidCard', 'Origin', 'ValidCause', 'WhileKeyword'],
   events: ['ChangesZone'],
   matches(tc, ev) {
     if (ev.to !== 'exile') return false;
+    // Market Gnome: exiled for a craft cost
+    if (tc.trig.params.WhileKeyword && !(tc.trig.params.WhileKeyword === 'Ability.Craft' && ev.extra?.cause === 'exileCtrlOrGrave')) return false;
     const o = tc.trig.params.Origin;
     if (o && o !== 'Any' && !o.split(',').map((x) => x.trim().toLowerCase()).includes(String(ev.from).toLowerCase())) return false;
     return validCard(tc, ev);

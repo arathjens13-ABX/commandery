@@ -1,3 +1,4 @@
+import { RestartSignal } from './util.js';
 // Running an ability chain
 import { addCounters } from './ops.js';
 import type { ScriptAbility, PlayerId } from '@commandery/shared';
@@ -77,6 +78,7 @@ function* runOne(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   try {
     yield* runOneInner(ctx, ab);
   } catch (e) {
+    if (e instanceof RestartSignal) throw e;
     if (e instanceof UnsupportedValue || e instanceof UnsupportedDefined || e instanceof EngineUnsupported) yield* manualFallback(ctx, ab, e.message);
     else {
       ctx.g.log(`Engine error while resolving ${ctx.sourceName} (${ab.api}): ${(e as Error).message}`, { kind: 'system' });
@@ -184,6 +186,7 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   try {
     yield* h.resolve(ctx, ab);
   } catch (e) {
+    if (e instanceof RestartSignal) throw e;
     if (e instanceof UnsupportedValue || e instanceof UnsupportedDefined || e instanceof EngineUnsupported) {
       yield* manualFallback(ctx, ab, e.message);
     } else {

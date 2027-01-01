@@ -452,6 +452,10 @@ export function addCounters(g: G, target: TargetRef, type: string, n: number, pl
   }
   const p = g.player(target.id);
   if (queryStatic(g, 'CantPutCounter', target.id, { counter: type })) return 0;
+  // Melira, the Living Cure
+  const lock = g.s.turnInfo.tally?.[`lock:${p.id}:${type}`];
+  if (lock === 1) return 0;
+  if (lock === 2) { g.s.turnInfo.tally![`lock:${p.id}:${type}`] = 1; n = 1; }
   if (type === 'POISON') p.poison += n;
   else p.counters[type] = (p.counters[type] ?? 0) + n;
   g.touch();
@@ -478,6 +482,20 @@ function counterRemovalForbidden(g: G, o: GameObject, type: string): boolean {
     }
   }
   return false;
+}
+// Deification
+function keepsLastLoyalty(g: G, o: GameObject): boolean {
+  return g.s.battlefield.some((id) => {
+    const src = g.obj(id);
+    if (!src) return false;
+    const c = chars(g, src);
+    return c.replacements.some((r) => {
+      if (r.api !== 'RemoveCounter' || r.params.IsDamage !== 'True' || r.params.Result !== 'LT1') return false;
+      const fc = filterCtxFor(g, src.controller, src, c.svars);
+      if (r.params.IsPresent && !g.battlefieldOf(src.controller).some((x) => matchesFilter(fc, r.params.IsPresent, x))) return false;
+      return matchesFilter(fc, r.params.ValidCard ?? 'Card', o);
+    });
+  });
 }
 export function removeCounters(g: G, target: TargetRef, type: string, n: number): number {
   if (target.kind === 'object') {
@@ -637,7 +655,7 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
     const kind = tc.types.includes('planeswalker') ? 'LOYALTY' : tc.types.includes('battle') ? 'DEFENSE' : undefined;
     if (kind) {
       const had = t.counters[kind] ?? 0;
-      t.counters[kind] = Math.max(0, had - amt);
+      t.counters[kind] = Math.max(kind === 'LOYALTY' && had > 0 && keepsLastLoyalty(g, t) ? 1 : 0, had - amt);
       if (had > t.counters[kind]) emit(g, { type: 'CounterRemoved', card: t.id, amount: had - t.counters[kind], extra: { counter: kind } });
     }
     if (tc.types.includes('creature')) {
@@ -645,7 +663,11 @@ export function* dealDamage(g: G, source: GameObject | null, target: TargetRef, 
       // Everlasting Torment
       const wither = (srcChars && hasKeyword(srcChars, 'Wither')) || queryStatic(g, 'WitherDamage', null);
       if (infect || wither) yield* countersFromDamage(g, target, 'M1M1', amt, srcObj?.controller);
-      else t.damage += amt;
+      else {
+        t.damage += amt;
+        // Ogre Enforcer
+        if (srcObj) { const tl = (g.s.turnInfo.tally ??= {}); tl[`dmgfrom:${t.id}:${srcObj.id}`] = (tl[`dmgfrom:${t.id}:${srcObj.id}`] ?? 0) + amt; }
+      }
       if (srcChars && hasKeyword(srcChars, 'Deathtouch')) t.deathtouched = true;
     }
   } else {

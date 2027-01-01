@@ -21,7 +21,7 @@ export function rememberRefs(ctx: Ctx, def: string): string[] {
 }
 
 registerEffect('ImmediateTrigger', {
-  handledParams: ['Execute', 'TriggerDescription', 'RememberObjects', 'RememberSVarAmount', 'UnlessCost', 'UnlessPayer', 'UnlessSwitched', 'Secondary', 'TriggerAmount', 'XColor', 'XAnnounceTitle', 'AnnounceMax', 'RememberEach'],
+  handledParams: ['AfterReplacement', 'Execute', 'TriggerDescription', 'RememberObjects', 'RememberSVarAmount', 'UnlessCost', 'UnlessPayer', 'UnlessSwitched', 'Secondary', 'TriggerAmount', 'XColor', 'XAnnounceTitle', 'AnnounceMax', 'RememberEach'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const exec = svarAbility(ctx.svars, ab.params.Execute);
@@ -68,7 +68,7 @@ function* runWithBase(ctx: Ctx, subName: string, ref: string, useImprinted: bool
 }
 
 registerEffect('RepeatEach', {
-  handledParams: ['RepeatSubAbility', 'RepeatPlayers', 'RepeatCards', 'DefinedCards', 'UseImprinted', 'Zone', 'StartingWith', 'ClearRememberedBeforeLoop', 'ClearRemembered', 'DamageMap', 'ChangeZoneTable', 'ChooseOrder', 'AmountFromVotes', 'RepeatTargeted', 'RepeatTypesFrom', 'RepeatSpellAbilities', 'RepeatOptionalForEachPlayer', 'RepeatOptionalMessage', 'OptionPrompt', 'NextTurnForEachPlayer'],
+  handledParams: ['LoseLifeMap', 'RepeatSubAbility', 'RepeatPlayers', 'RepeatCards', 'DefinedCards', 'UseImprinted', 'Zone', 'StartingWith', 'ClearRememberedBeforeLoop', 'ClearRemembered', 'DamageMap', 'ChangeZoneTable', 'ChooseOrder', 'AmountFromVotes', 'RepeatTargeted', 'RepeatTypesFrom', 'RepeatSpellAbilities', 'RepeatOptionalForEachPlayer', 'RepeatOptionalMessage', 'OptionPrompt', 'NextTurnForEachPlayer'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;

@@ -3,7 +3,7 @@ import { loseLife } from '../ops.js';
 import { playersOf, num } from './util.js';
 
 registerEffect('LoseLife', {
-  handledParams: ['LifeAmount', 'Defined', 'ValidTgts', 'RememberLost'],
+  handledParams: ['NumCards', 'LifeAmount', 'Defined', 'ValidTgts', 'RememberLost'],
   aiKind: 'drain',
   *resolve(ctx, ab) {
     const n = num(ctx, ab, 'LifeAmount', 1);

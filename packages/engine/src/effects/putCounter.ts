@@ -414,7 +414,7 @@ registerEffect('PutCounterAll', {
 });
 
 registerEffect('RemoveCounter', {
-  handledParams: ['CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'RememberAmount', 'RememberRemoved', 'Choices', 'ChoiceZone', 'ChoiceOptional', 'UpTo', 'ChoiceNum'],
+  handledParams: ['CounterNumShared', 'CounterType', 'CounterNum', 'Defined', 'ValidTgts', 'RememberAmount', 'RememberRemoved', 'Choices', 'ChoiceZone', 'ChoiceOptional', 'UpTo', 'ChoiceNum'],
   *resolve(ctx, ab) {
     // Eventide's Shadow, Amy Pond
     if (ab.params.Choices) { yield* removeChosen(ctx, ab); return; }

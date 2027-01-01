@@ -227,7 +227,7 @@ export function blockerLimits(g: G, attacker: GameObject, defender: PlayerId): {
 registerStatic('AdditionalLandDrop', { handledParams: ['Num', 'Player', ...COND], amount: (sc) => parseInt(sc.st.params.Num ?? '1', 10) || 1 });
 registerStatic('DoesntUntap', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });
 
-registerStatic('AlternativeCost', { handledParams: ['ValidSA', 'ValidCard', 'ValidPlayer', 'Cost', ...COND] });
+registerStatic('AlternativeCost', { handledParams: ['XAlternative', 'ValidSA', 'ValidCard', 'ValidPlayer', 'Cost', ...COND] });
 registerStatic('CantRegenerate', { handledParams: ['ValidCard', ...COND], applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); } });
 registerStatic('CantPreventDamage', { handledParams: ['ValidSource', 'ValidTarget', 'IsCombat', ...COND], applies(sc, subject, extra) { if (sc.st.params.IsCombat === 'True' && !extra?.combat) return false; return !sc.st.params.ValidSource || (!!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidSource', subject)); } });
 

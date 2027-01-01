@@ -92,6 +92,16 @@ registerTrigger('RolledDie', {
     return true;
   },
 });
+// Grip of Chaos
+registerTrigger('SpellAbilityCopy', {
+  handledParams: ['IsSingleTarget'],
+  events: ['SpellCopied'],
+  matches(tc, ev) {
+    if (tc.trig.params.IsSingleTarget !== 'True') return true;
+    const item = tc.g.s.stack.find((i) => i.sourceId === ev.card);
+    return !!item && Object.values(item.targets ?? {}).flat().length === 1;
+  },
+});
 // Parnesse, the Subtle Brush, The Twelfth Doctor
 registerTrigger('SpellCopy', {
   handledParams: ['ValidActivatingPlayer', 'ValidCard'],

@@ -1,3 +1,4 @@
+import { RestartSignal } from './util.js';
 import { getStatic } from './registry.js';
 import { effectiveMaxHandSize } from './statics/continuous.js';
 import { radiation } from './radiation.js';
@@ -172,10 +173,69 @@ export function* gameLoop(g: G): Gen<void> {
   yield* mulliganPhase(g);
   for (let guard = 0; guard < 100000; guard++) {
     if (g.finished()) return;
-    yield* takeTurn(g);
+    try {
+      yield* takeTurn(g);
+    } catch (e) {
+      if (!(e instanceof RestartSignal)) throw e;
+      yield* restartGame(g);
+      continue;
+    }
     if (g.finished()) return;
     nextTurnPlayer(g);
   }
+}
+
+/** CR 727: Karn Liberated */
+function* restartGame(g: G): Gen<void> {
+  const old = g.s;
+  const { by, cards } = old.restart!;
+  const s = buildGame({ ...g.cfg, randomizeFirst: false, opening: undefined }).s;
+  g.s = s;
+  s.rng = old.rng;
+  s.nextDecision = old.nextDecision;
+  s.nextSeq = old.nextSeq;
+  s.ver = old.ver + 1;
+  s.version = old.version + 1;
+  s.log = old.log;
+  s.elimGroups = old.elimGroups;
+  s.startingPlayer = s.activePlayer = by;
+  g.charCache.clear();
+  g.nestedChars.clear();
+  g.computing.clear();
+  g.effectCache = null;
+  g.cacheVer = -1;
+  g.asking = [];
+  g.simul = null;
+  g.lifelinkBuf = null;
+  g.resolvingCtrl = g.resolvingSource = g.resolvingKeyword = undefined;
+  g.resolvingTargets = [];
+  g.log(`The game restarts. ${g.pn(by)} goes first.`, { kind: 'system' });
+  for (const was of old.players) {
+    const p = g.player(was.id);
+    p.stops = was.stops;
+    if (was.status === 'playing') continue;
+    p.status = was.status;
+    const lists = s.lists[p.id];
+    for (const id of Object.values(lists).flat()) delete s.objects[id];
+    for (const zone of Object.keys(lists) as (keyof typeof lists)[]) lists[zone] = [];
+  }
+  // the cards left in exile start outside the library
+  const kept: ObjectId[] = [];
+  for (const card of cards) {
+    if (g.player(card.owner).status !== 'playing') continue;
+    const lists = s.lists[card.owner];
+    for (const zone of ['library', 'command'] as const) {
+      const i = lists[zone].findIndex((id) => s.objects[id].cardId === card.cardId);
+      if (i < 0) continue;
+      const [id] = lists[zone].splice(i, 1);
+      delete s.objects[id];
+      break;
+    }
+    kept.push(createCardObject(g, card.cardId, card.owner, 'exile').id);
+  }
+  for (const p of s.players) shuffleLibrary(g, p.id);
+  yield* mulliganPhase(g);
+  for (const id of kept) if (g.obj(id)?.zone === 'exile') yield* moveObject(g, id, 'battlefield', { controller: by });
 }
 
 function nextTurnPlayer(g: G): void {

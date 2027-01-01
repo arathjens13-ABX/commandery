@@ -84,7 +84,7 @@ export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>, spe
     for (let i = 0; i < abs.length; i++) {
       const ab = abs[i];
       if (!isManaAbility(ab) || !activationAllowed(g, player, o, c, ab, i)) continue;
-      const pc = parseCosts(ab.params.Cost);
+      const pc = parseCosts(abilityCost(ab));
       if (pc.unsupported.length || pc.hasX) continue;
       // Cabal Coffers
       const isFilter = pc.slots.length > 0;
@@ -198,7 +198,7 @@ function* activateManaAbilityInner(g: G, player: PlayerId, obj: GameObject, abId
   const c = chars(g, obj);
   const ab = activatedAbilities(c)[abIdx];
   if (!ab) return false;
-  const pc = parseCosts(ab.params.Cost);
+  const pc = parseCosts(abilityCost(ab));
   if (!canPayParts(g, player, obj, pc)) return false;
   if (feed && feed.length) {
     const pool = g.player(player).mana;
@@ -490,7 +490,7 @@ function planPayment(g: G, player: PlayerId, slots: CostSlot[], srcs: ManaSource
 }
 
 function tapOnly(ab: ScriptAbility): boolean {
-  const pc = parseCosts(ab.params.Cost);
+  const pc = parseCosts(abilityCost(ab));
   return pc.tap && !pc.untap && !pc.parts.length && !pc.slots.length;
 }
 
@@ -817,7 +817,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
           const cand = g.s.objects[id];
           if (!cand || !matchesFilter(fc, sp.Affected ?? 'Card', cand)) continue;
           const prev = map.get(id);
-          map.set(id, { ...prev, free: sp.MayPlayWithoutManaCost === 'True' || !!prev?.free, source: prev?.source ?? e.source, ...(prev?.anyMana ?? anyManaOf(sp) ? { anyMana: prev?.anyMana ?? anyManaOf(sp) } : {}) });
+          map.set(id, { ...prev, free: sp.MayPlayWithoutManaCost === 'True' || !!prev?.free, source: prev?.source ?? e.source, ...(sp.MayPlayAltManaCost && !prev ? { altCost: sp.MayPlayAltManaCost } : {}), ...(prev?.anyMana ?? anyManaOf(sp) ? { anyMana: prev?.anyMana ?? anyManaOf(sp) } : {}) });
         }
       }
     }
@@ -866,6 +866,9 @@ export function prunePlayGrants(g: G): void {
   if (keep.length !== g.s.playGrants.length) { g.s.playGrants = keep; g.touch(); }
 }
 
+/** Heirloom Epic */
+const abilityCost = (ab: ScriptAbility) => (ab.params.TapCreaturesForMana === 'True' ? ab.params.Cost?.replace(/^(\d+)\b/, 'TapCreatures<$1>') : ab.params.Cost);
+
 function staticAlternativeCosts(g: G, player: PlayerId, obj: GameObject): { cost: string; label: string; limitKey?: string; flash?: boolean }[] {
   const out: { cost: string; label: string; limitKey?: string; flash?: boolean }[] = [];
   const consider = (st: ScriptAbility, src: GameObject, svars: Record<string, string>, si = 0) => {
@@ -887,16 +890,21 @@ function staticAlternativeCosts(g: G, player: PlayerId, obj: GameObject): { cost
       return;
     }
     if (!st.api.split(',').includes('AlternativeCost') || !p.Cost) return;
-    if (p.ValidSA && p.ValidSA !== 'Spell' && p.ValidSA !== 'Spell.Self') return;
+    // Kentaro, the Smiling Cat
+    const sub = p.XAlternative ? /^Spell\.(\w+)$/.exec(p.ValidSA ?? '')?.[1] : undefined;
+    if (p.ValidSA && p.ValidSA !== 'Spell' && p.ValidSA !== 'Spell.Self' && !sub) return;
     const fc = filterCtxFor(g, src.controller, src, svars);
     fc.selfIds = [src.id];
+    if (sub && !matchesFilter(fc, `Card.${sub}`, obj)) return;
     if (p.ValidCard && !matchesFilter(fc, p.ValidCard, obj)) return;
     if (p.ValidSA === 'Spell.Self' && src.id !== obj.id) return;
     if (p.ValidPlayer && !matchesFilter(fc, p.ValidPlayer, player)) return;
     const ez = (p.EffectZone ?? 'Battlefield').toLowerCase();
     if (ez !== 'all' && !ez.split(',').includes(src.zone)) return;
     try { if (!conditionOk(ctxForSource(g, src, svars), p)) return; } catch { return; }
-    out.push({ cost: p.Cost, label: p.Description ?? 'alternative cost' });
+    // Kentaro, the Smiling Cat
+    const cost = p.XAlternative === 'Count$CardManaCost' ? String(chars(g, obj).cmc) : p.Cost;
+    out.push({ cost, label: p.Description ?? 'alternative cost' });
   };
   const c0 = chars(g, obj);
   for (const st of c0.statics) consider(st, obj, c0.svars);
@@ -1560,7 +1568,7 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
     for (let i = 0; i < abs.length; i++) {
       const ab = abs[i];
       if (!canActivate(g, player, o, c, ab, i)) continue;
-      const pc = parseCosts(ab.params.Cost);
+      const pc = parseCosts(abilityCost(ab));
       const label = abilityLabel(g, o, ab);
       out.push({
         kind: 'activate', objId: o.id, abIdx: i,
@@ -1929,7 +1937,7 @@ export function activationAllowed(g: G, player: PlayerId, o: GameObject, c: Char
 export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab: ScriptAbility, idx: number): boolean {
   if (!activationAllowed(g, player, o, c, ab, idx)) return false;
   const p = ab.params;
-  const pc = parseCosts(p.Cost);
+  const pc = parseCosts(abilityCost(ab));
   const mana = isManaAbility(ab);
   const ctx = ctxForSource(g, o, c.svars);
   ctx.controller = player;
@@ -2616,7 +2624,7 @@ function* activateAbilityInner(g: G, player: PlayerId, objId: ObjectId, abIdx: n
     restoreSnapshot(g, snap);
     return false;
   };
-  const pc = parseCosts(ab.params.Cost);
+  const pc = parseCosts(abilityCost(ab));
   const ctx = ctxFor(g, { controller: player, source: obj, svars: c.svars });
   let x = 0;
   if (pc.hasX || ab.params.Announce === 'X') {
