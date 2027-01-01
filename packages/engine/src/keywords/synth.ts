@@ -14,8 +14,10 @@ function ab(line: string): ScriptAbility {
 }
 
 registerKeyword('Equip', {
-  abilities(_g, _o, arg) {
-    const [cost, filter] = arg.split(':');
+  abilities(_g, _o, arg, ch) {
+    const [cost0, filter] = arg.split(':');
+    // Bludgeon Brawl
+    const cost = cost0 === 'X' && /ConvertedManaCost/.test(arg) ? String(ch.cmc ?? 0) : cost0;
     return [ab(`AB$ Attach | Cost$ ${cost} | ValidTgts$ ${filter || 'Creature.YouCtrl'} | TgtPrompt$ Select target creature you control | SorcerySpeed$ True | Equip$ True | SpellDescription$ Equip ${cost}`)];
   },
 });
@@ -326,7 +328,6 @@ registerKeyword('Soulshift', {
 registerKeyword('Craft', {
   abilities(_g, _o, arg) {
     const cost = arg.split(':')[0];
-    if (/XMin/.test(cost)) return [];
     return [ab(`AB$ ChangeZone | Cost$ ${cost} Exile<1/CARDNAME> | Defined$ Self | Origin$ Exile | Destination$ Battlefield | Transformed$ True | Craft$ True | SorcerySpeed$ True | SpellDescription$ Craft`)];
   },
 });

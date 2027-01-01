@@ -54,6 +54,13 @@ export function cleanupEffects(g: G): void {
     if (e.ends?.unattach && !e.objs?.includes(src.attachedTo as ObjectId)) return true;
     return false;
   });
+  // Giant Oyster
+  const gone = (d: (typeof s.delayed)[number]) => {
+    if (d.lasts?.duration !== 'whileSource' && d.lasts?.duration !== 'whileControl') return false;
+    const src = d.source ? s.objects[d.source] : undefined;
+    return !src || src.zone !== 'battlefield' || (d.lasts.duration === 'whileControl' && src.controller !== d.controller) || (!!d.lasts.untap && !src.tapped);
+  };
+  if (s.delayed.some(gone)) { s.delayed = s.delayed.filter((d) => !gone(d)); g.touch(); }
 }
 
 function stepName(s: Step): Step {

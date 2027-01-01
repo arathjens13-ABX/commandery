@@ -13,6 +13,9 @@ const faced = (ctx: Ctx) => {
   emit(ctx.g, { type: 'FacesDilemma', player: ctx.controller, card: ctx.source?.id });
 };
 
+// Chira, All In
+const atRandom = (ctx: Ctx) => emit(ctx.g, { type: 'FacesDilemma', player: ctx.controller, card: ctx.source?.id, extra: { random: true } });
+
 registerEffect('Charm', {
   handledParams: ['Choices', 'CharmNum', 'MinCharmNum', 'CanRepeatModes', 'Defined', 'ChoiceRestriction', 'AdditionalDescription', 'Random', 'RandomCompare', 'RandomCompareSVar', 'Pawprint', 'Chooser', 'XColor'],
   *castTimeAbilities(ctx, ab) {
@@ -52,6 +55,7 @@ registerEffect('Charm', {
       const pool = ctx.g.shuffleArr(options.filter((o) => !o.disabled).map((o) => o.id));
       ctx.modes = pool.slice(0, hi);
       ctx.g.log(`${ctx.sourceName}: randomly chosen mode: ${ctx.modes.map((id) => options.find((o) => o.id === id)?.label ?? id).join('; ')}.`);
+      atRandom(ctx);
       return ctx.modes.map((id) => svarAbility(ctx.svars, id)!);
     }
     if (ab.params.CanRepeatModes === 'True') {

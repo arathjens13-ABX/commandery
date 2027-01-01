@@ -53,9 +53,15 @@ export function applyLifeGainReplacements(g: G, player: PlayerId, n: number): nu
   return applyAmountReplacements(g, 'GainLife', 'LifeGained', player, n);
 }
 
+// Serra the Benevolent's emblem
+function worksIn(r: ScriptAbility, o: GameObject): boolean {
+  if (o.zone === 'command' && o.isToken && !r.params.ActiveZones) return true;
+  return (r.params.ActiveZones ?? 'Battlefield').toLowerCase().split(',').includes(o.zone);
+}
+
 export function applyAmountReplacements(g: G, api: string, varName: string, player: PlayerId, n: number): number {
   let amount = n;
-  const apply = (src: GameObject, ctrl: PlayerId, line: ScriptAbility, svars: Record<string, string>, remembered?: string[]): boolean => {
+  const apply = (src: GameObject | undefined, ctrl: PlayerId, line: ScriptAbility, svars: Record<string, string>, remembered?: string[]): boolean => {
     const p = line.params;
     if (!playerOk(g, p.ValidPlayer, ctrl, player, remembered)) return false;
     if (p.Prevent === 'True') { amount = 0; return true; }
@@ -81,15 +87,14 @@ export function applyAmountReplacements(g: G, api: string, varName: string, play
     const c = chars(g, o);
     for (const r of c.replacements) {
       if (r.api !== api || amount <= 0) continue;
-      const zone = (r.params.ActiveZones ?? 'Battlefield').toLowerCase().split(',');
-      if (!zone.includes(o.zone)) continue;
+      if (!worksIn(r, o)) continue;
       apply(o, o.controller, r, c.svars);
     }
   }
   for (const e of g.s.effects) {
     if (!e.repl || e.repl.line.api !== api || amount <= 0) continue;
     const src = e.source ? g.obj(e.source) ?? g.s.lki[e.source]?.obj : undefined;
-    if (src) apply(src, e.controller, e.repl.line, e.repl.svars, e.repl.remembered);
+    apply(src, e.controller, e.repl.line, e.repl.svars, e.repl.remembered);
   }
   return amount;
 }
@@ -97,7 +102,7 @@ export function applyAmountReplacements(g: G, api: string, varName: string, play
 /** Bloodletter of Aclazotz, Ali from Cairo */
 export function applyLifeReduced(g: G, player: PlayerId, n: number, isDamage: boolean): number {
   let amount = n;
-  const apply = (src: GameObject, ctrl: PlayerId, line: ScriptAbility, svars: Record<string, string>): void => {
+  const apply = (src: GameObject | undefined, ctrl: PlayerId, line: ScriptAbility, svars: Record<string, string>): void => {
     const p = line.params;
     const m = /^(.*?)(?:\.lifeGE(\d+))?$/.exec(p.ValidPlayer ?? '');
     const life = g.player(player).life;
@@ -126,9 +131,15 @@ export function applyLifeReduced(g: G, player: PlayerId, n: number, isDamage: bo
     const c = chars(g, o);
     for (const r of c.replacements) {
       if (r.api !== 'LifeReduced' || amount <= 0) continue;
-      if (!(r.params.ActiveZones ?? 'Battlefield').toLowerCase().split(',').includes(o.zone)) continue;
+      if (!worksIn(r, o)) continue;
       apply(o, o.controller, r, c.svars);
     }
+  }
+  // Angel's Grace
+  for (const e of g.s.effects) {
+    if (e.repl?.line.api !== 'LifeReduced' || amount <= 0) continue;
+    const src = e.source ? g.obj(e.source) ?? g.s.lki[e.source]?.obj : undefined;
+    apply(src, e.controller, e.repl.line, e.repl.svars);
   }
   return amount;
 }
@@ -168,7 +179,7 @@ export function applyVarReplacements(g: G, api: string, player: PlayerId, vars: 
     const c = chars(g, o);
     for (const r of c.replacements) {
       if (r.api !== api) continue;
-      if (!(r.params.ActiveZones ?? 'Battlefield').toLowerCase().split(',').includes(o.zone)) continue;
+      if (!worksIn(r, o)) continue;
       apply(o, o.controller, r, c.svars);
     }
   }

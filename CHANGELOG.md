@@ -87,6 +87,15 @@ Found by playing the most popular Commander combos through the game.
 - **Automatic payment** uses as many colors as it can for cards that count them, such as Pentad Prism, Engineered Explosives, Prismatic Ending and Bring to Light. Etched Oracle could die at once.
 - **Costs in questions** are written in words: "remove X +1/+1 counters" instead of "SubCounter<X/P1P1>".
 - **The game log** says "from graveyard" or "without paying its mana cost" instead of "(mayplay)" and "(free)".
+- **Cards that hand a bonus on to something else** now do so: the five Runes on an Equipment, Dan Lewis, Gemcutter Buccaneer, Bram, Arterial Alchemy, Armed with Proof, Bludgeon Brawl, Sedge Sliver, Inspiring Leader, Criminal Past and Dancer's Chakrams.
+- **March of the Machines, Karn, Titania's Song and similar cards** give the artifact its power and toughness.
+- **Craft with one or more cards** can be used: Altar of the Wretched, Saheeli's Lattice, Sunbird Standard, Paleontologist's Pick-Axe, The Enigma Jewel and Ore-Rich Stalactite.
+- **Auras like "enchant creature you control"** fall off when the creature changes hands (about 120 cards).
+- **"Until your next turn" and "until your next end step"** end at the right time, as on Jace, Architect of Thought and Season of the Bold.
+- **Angel's Grace, Angel of Grace and the emblem of Serra the Benevolent** keep you at 1 life.
+- **Tresserhorn's Lord, The Legend of Yangchen and Shakedown Heavy** let the right player draw.
+- **Lightning Storm** can be charged by any player while it waits. **Spy Kit** gives its creature every creature name. **Mages' Contest** is a bidding war between two players.
+- **Fabrication Foundry, Baron Helmut Zemo, The Capitoline Triad, Ooze Flux, Jetfire, Rasputin, Bösium Strip, Volrath's Shapeshifter, Spellweaver Volute, Goldberry, Chira and Kitsune** do what they say.
 
 ### Endless loops
 - **A loop nobody can stop is now a draw**, as the rules say: Worldgorger Dragon with Animate Dead, three Oblivion Rings, Polyraptor with Marauding Raptor. They used to run on and on and hold up every other game on the server.

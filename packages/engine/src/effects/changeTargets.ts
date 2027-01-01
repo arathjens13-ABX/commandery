@@ -71,7 +71,7 @@ registerEffect('ChangeTargets', {
         item.targets = next;
         g.log(`The target${cur.length > 1 ? 's' : ''} of ${item.sourceName} change${cur.length > 1 ? '' : 's'} at random.`);
         g.touch();
-        announceTargets(g, item, false, ctx.source ? g.nameOf(ctx.source) : ctx.item?.sourceName);
+        announceTargets(g, item, false, ctx.source ? g.nameOf(ctx.source) : ctx.item?.sourceName, ctx.controller);
         continue;
       }
       const optional = ab.params.Optional === 'True';

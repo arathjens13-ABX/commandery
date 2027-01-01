@@ -141,6 +141,8 @@ export function evalNum(ctx: Ctx, expr: string | number | undefined): number {
 
 function evalBase(ctx: Ctx, base: string, depth: number): number | string {
   const b = base.trim();
+  // Bludgeon Brawl
+  if (b === 'ConvertedManaCost' && ctx.svars[b] === undefined) return evalBase(ctx, 'Count$CardManaCost', depth + 1);
   if (/^[+-]?\d+$/.test(b)) return parseInt(b, 10);
   const dollar = b.indexOf('$');
   if (dollar > 0) {

@@ -25,9 +25,9 @@ function usesOtherZones(g: G, o: GameObject): boolean {
   return r;
 }
 
-export function emitDiscardedAll(g: G, player: PlayerId, ids: (string | undefined)[]): void {
+export function emitDiscardedAll(g: G, player: PlayerId, ids: (string | undefined)[], random = false): void {
   const cards = ids.filter((x): x is string => !!x);
-  if (cards.length) emit(g, { type: 'DiscardedAll', player, amount: cards.length, card: cards[0], extra: { cards } });
+  if (cards.length) emit(g, { type: 'DiscardedAll', player, amount: cards.length, card: cards[0], extra: { cards, ...(random ? { random } : {}) } });
 }
 
 function bump(s: G['s'], key: string, n = 1): void {
@@ -155,6 +155,9 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
       const trig: ScriptAbility = { kind: 'T', api: d.mode, params: d.params, raw: '' };
       const tc: TrigCtx = { g, source: fake, lki: d.lki, controller: d.controller, trig, svars: d.svars, remembered: d.remembered };
       if (!matchesEvent(handler, tc, ev)) continue;
+      // Hallow
+      const ex = d.execute.params;
+      if (d.params.Static === 'True' && d.execute.api === 'ChangeZone' && ex.Defined === 'Self' && ex.Origin === 'Command' && !ex.SubAbility) { s.delayed = s.delayed.filter((x) => x.id !== d.id); continue; }
       s.pending.push({
         id: ++s.nextMisc, source: d.source ?? fake.id, lki: d.lki, controller: d.controller, ability: d.execute, trigger: trig, svars: d.svars, event: ev,
         isDelayed: true, remembered: [...d.remembered], desc: d.params.TriggerDescription ?? d.params.SpellDescription, ...(d.imprinted ? { imprinted: [...d.imprinted] } : {}),
