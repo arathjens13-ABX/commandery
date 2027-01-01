@@ -67,6 +67,7 @@ registerEffect('Counter', {
       if (abIdx >= 0) {
         const ai = g.s.stack[abIdx];
         g.s.stack.splice(abIdx, 1);
+        g.leftStack(ai);
         g.log(`${ai.sourceName}'s ${ai.kind} ability is countered.`);
         if (ab.params.RememberCounteredSA === 'True') ctx.remembered.push(ai.id);
         g.touch();

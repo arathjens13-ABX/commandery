@@ -48,6 +48,21 @@ Found by playing the most popular Commander combos through the game.
 - **Land Grant and Sasaya** let you reveal your hand, and **Sarevok** takes life only when nothing left the battlefield that turn.
 - **Terra, Jill, Clive** and the others that turn into Sagas get their first chapter. Two chapters at once happen in order.
 - **Spark Double** and other extra counters come on top of a planeswalker's own loyalty. **Saw in Half** works on tokens.
+- **Cards that discard at random as a cost** can be used: Stormbind, Mage il-Vec, Meteor Storm, Sonic Burst, Devastating Dreams, Balduvian Horde and about 20 more. Nobody could pay for them.
+- **Grandeur** works: Baru, Korlash, Linessa, Oriss, Page and Skoa discard another copy of themselves.
+- **Spells and abilities with a second target that depends on the first** can be used: Goblin Welder, Searing Blaze, Mutiny, Fiery Annihilation, The Fall of Kroog, Breaking of the Fellowship, Yosei, Cloak and Dagger.
+- **Targets limited by X** (Tameshi, Ruthless Technomancer, Killing Glare, Gang Up, March of Burgeoning Life) no longer hide the card.
+- **Nivmagus Elemental, Synthesis Pod, Weight of Conscience, Illuminated Folio, Benthic Explorers, Jandor's Ring, Skeleton Scavengers and Heir to Dragonfire** can pay their costs.
+- **Copying a spell or ability that was countered** or has left the stack still works: Double Vision, Swarm Intelligence, Kalamax, storm, Rings of Brighthearth and about 150 more.
+- **Eye of the Storm** copies every spell it holds and leaves its own copies alone.
+- **Convoke and delve** pay for two-color symbols, as for Hogaak and Merrow Skyswimmer.
+- **Mystic Reflection, Infinite Reflection, Essence of the Wild, Thunderbond Vanguard and Storyweave** change the creatures that enter.
+- **Kaervek's Spite, Soulblast and Tomb of Urami** sacrifice everything as their cost.
+- **Barren Glory and The Cheese Stands Alone** can win the game.
+- **Living Plane with Humility** takes away the lands' mana, **Pariah on Cho-Manno** protects you, and **Barbara Wright** gives your Sagas read ahead.
+- **Touch the Spirit Realm** that exiles itself returns at once.
+- **Frenetic Efreet** can't be sacrificed while it is phased out.
+- **Bronze Bombshell or Phylactery Lich with Assault Suit**, and Transcendence with Lich's Mastery, are draws.
 - **Echoing Deeps and Body Double** can copy a card that comes back from the graveyard with them.
 - **Nykthos, Metalworker, Nyx Lotus, Selvala** and the like add their mana at once, as mana abilities do. Nobody can respond and Rings of Brighthearth stays quiet.
 - **Your main phase waits** while Lion's Eye Diamond, Ashnod's Altar or a similar card could still be used.

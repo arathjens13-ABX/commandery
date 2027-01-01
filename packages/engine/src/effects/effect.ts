@@ -315,6 +315,8 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         if (!trig) throw new EngineUnsupported(`Effect trigger ${nm}`);
         const exec = svarAbility(ctx.svars, trig.params.Execute) as ScriptAbility | undefined;
         if (!exec) throw new EngineUnsupported('Effect trigger without Execute');
+        // Mystic Reflection
+        if (trig.params.Static === 'True' && ctx.svars[trig.params.CheckSVar ?? ''] === 'Imprinted$Amount' && p.ReplacementEffects) continue;
         // Ertai's Meddling
         const owner = p.EffectOwner ? resolveDefined(ctx, p.EffectOwner).players[0] ?? ctx.controller : ctx.controller;
         const imprinted = (p.ImprintCards ?? '').split(',').map((x) => x.trim()).filter(Boolean).flatMap((n) => resolveDefined(ctx, n).objects.map((o) => o.id));

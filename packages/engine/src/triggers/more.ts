@@ -77,7 +77,7 @@ registerTrigger('Always', {
   events: ['Always'],
   matches(tc) {
     if (alreadyQueued(tc, true)) return false;
-    return (tc.g.s.abilityUses[alwaysKey(tc.g.s.turn, tc.source.id, tc.trig)] ?? 0) < 5;
+    return (tc.g.s.abilityUses[alwaysKey(tc.g.s.turn, tc.source.id, tc.trig)] ?? 0) < 100;
   },
 });
 

@@ -111,6 +111,7 @@ export function legalTargetsFor(ctx: Ctx, ab: ScriptAbility): TargetRef[] {
   fc.event = ctx.event;
   fc.eventPlayer = ctx.event?.player;
   fc.x = ctx.x; fc.scratch = ctx.scratch;
+  if (byParent(ab)) fc.targets = ctx.parentTargets;
   const out: TargetRef[] = [];
   // CR 115.4
   const objSpec = spec.split(',').flatMap((part) => (/^any(?![a-z])/i.test(part) ? ['Creature', 'Planeswalker', 'Battle'].map((t) => t + part.slice(3)) : [part])).join(',');
@@ -182,12 +183,29 @@ export function targetCounts(ctx: Ctx, ab: ScriptAbility): { min: number; max: n
   return { min, max: Math.max(min, Math.min(max, cap)) };
 }
 
+// Searing Blaze, Yosei
+const byParent = (ab: ScriptAbility): boolean => /ParentTarget/.test(ab.params.TargetsWithDefinedController ?? '') || /(?<!NotDefined)ParentTarget/.test(ab.params.ValidTgts ?? '');
+
 export function collectNeeds(ctx: Ctx, root: ScriptAbility, modes: string[] = []): TargetNeed[] {
   const needs: TargetNeed[] = [];
+  const promptOf = (ab: ScriptAbility) => (ab.params.TgtPrompt ? cleanText(ab.params.TgtPrompt, { name: ctx.sourceName }) : defaultPrompt(ab));
   const visit = (key: string, ab: ScriptAbility) => {
     if (!targetsRequired(ab)) return;
+    const prev = needs[needs.length - 1];
+    if (prev && byParent(ab)) {
+      // Goblin Welder, Mutiny
+      const each = prev.legal.map((t) => {
+        const cx = { ...ctx, targets: [t], parentTargets: [t] };
+        return { t, ...targetCounts(cx, ab), legal: legalTargetsFor(cx, ab).filter((x) => ab.params.TargetUnique !== 'True' || x.id !== t.id) };
+      });
+      const ok = each.filter((e) => e.legal.length >= e.min);
+      if (prev.min > 0) prev.legal = ok.map((e) => e.t);
+      const legal = ok.flatMap((e) => e.legal);
+      needs.push({ key, ab, prompt: promptOf(ab), min: Math.min(...ok.map((e) => e.min), each.length ? Infinity : 0) || 0, max: Math.max(0, ...ok.map((e) => e.max)), legal: legal.filter((t, i) => legal.findIndex((x) => x.id === t.id) === i) });
+      return;
+    }
     const { min, max } = targetCounts(ctx, ab);
-    needs.push({ key, ab, prompt: ab.params.TgtPrompt ? cleanText(ab.params.TgtPrompt, { name: ctx.sourceName }) : defaultPrompt(ab), min, max, legal: legalTargetsFor(ctx, ab) });
+    needs.push({ key, ab, prompt: promptOf(ab), min, max, legal: legalTargetsFor(ctx, ab) });
   };
   for (const { key, ab } of chainOf(ctx.svars, root)) visit(key, ab);
   for (const m of modes) {
@@ -256,7 +274,7 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     }
   }
   for (const [i, n] of needs.entries()) {
-    if (i > 0 && (n.ab.params.TargetsWithDefinedController === 'ParentTarget' || n.ab.params.TargetUnique === 'True' || otherThanParent(n) || PAIRED.some((k) => n.ab.params[k]))) { later.push(n); continue; }
+    if (i > 0 && (byParent(n.ab) || n.ab.params.TargetUnique === 'True' || otherThanParent(n) || PAIRED.some((k) => n.ab.params[k]))) { later.push(n); continue; }
     if (n.legal.length < n.min) return 'fail';
     // Echo Chamber
     if (n.ab.params.TargetingPlayerControls === 'True') { ask.push(n); continue; }
@@ -288,7 +306,7 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
   for (let n of later) {
     const taken = needs.slice(0, needs.indexOf(n)).flatMap((m) => result[m.key] ?? []);
     // Loaming Shaman
-    if (n.ab.params.TargetsWithDefinedController === 'ParentTarget') {
+    if (byParent(n.ab)) {
       const sofar = { ...ctx, targets: taken, parentTargets: taken };
       n = { ...n, ...targetCounts(sofar, n.ab), legal: legalTargetsFor(sofar, n.ab) };
     }
@@ -397,11 +415,13 @@ function g0(ctx: Ctx, player: PlayerId) {
 export function recheckTargets(ctx: Ctx, abs: { key: string; ab: ScriptAbility }[]): { fizzled: boolean } {
   let hadAny = false;
   let anyLegal = false;
+  let parents: TargetRef[] = [];
   for (const { key, ab } of abs) {
     const t = ctx.allTargets[key];
     if (!t || !targetsRequired(ab)) continue;
     if (t.length > 0) hadAny = true;
-    const legal = legalTargetsFor(ctx, ab);
+    const legal = legalTargetsFor(byParent(ab) ? { ...ctx, targets: parents, parentTargets: parents } : ctx, ab);
+    parents = [...t];
     const kept = t.filter((x) => {
       if (x.kind === 'object') {
         const o = ctx.g.obj(x.id);

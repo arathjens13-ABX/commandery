@@ -34,6 +34,7 @@ export interface Chars {
   controller: string;
   text: string;
   abilitiesLost: boolean;
+  manaLost?: boolean;
   /** Changeling / "is every creature type" */
   allCreatureTypes?: boolean;
   faceDown: boolean;
@@ -420,6 +421,8 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       break;
     case 'ability':
       if (m.removeAllAbilities) {
+        // Humility and Living Plane
+        if (!(m.addSubtypes ?? []).some((t) => t in BASIC_LAND_MANA)) c.manaLost = true;
         c.keywords = []; c.abilities = []; c.triggers = []; c.statics = []; c.replacements = []; c.abilitiesLost = true; c.text = '';
       }
       // Blood Sun
@@ -630,7 +633,7 @@ function layerRelevant(e: EffInst, layer: string): boolean {
 const BASIC_LAND_MANA: Record<string, string> = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
 /** CR 305.6 */
 function addIntrinsicLandAbilities(c: Chars): void {
-  if (!c.types.includes('land')) return;
+  if (!c.types.includes('land') || c.manaLost) return;
   for (const st of c.subtypes) {
     const col = BASIC_LAND_MANA[st];
     if (!col) continue;

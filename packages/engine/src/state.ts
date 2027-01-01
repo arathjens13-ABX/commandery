@@ -56,6 +56,8 @@ export interface GameObject {
   regenThen?: (RegenThen | null)[];
   /** Mulligan / draw bookkeeping */
   drawnTurn?: number;
+  /** Jandor's Ring */
+  drawnNo?: number;
   /** Foretold, plotted, suspended, etc. */
   special?: Record<string, number | string | boolean>;
   /** Space Beleren */
@@ -172,7 +174,7 @@ export interface ContEffect {
   mods: Mods;
   playerFx?: { player: PlayerId; key: string; value: number | string | boolean }[];
   st?: { line: ScriptAbility; svars: Record<string, string>; remembered: string[]; sourceName: string };
-  repl?: { line: ScriptAbility; svars: Record<string, string>; remembered: string[]; sourceName: string; imprinted?: string[]; left?: number };
+  repl?: { line: ScriptAbility; svars: Record<string, string>; remembered: string[]; sourceName: string; imprinted?: string[]; left?: number; spent?: boolean };
   abilities?: { list: import('@commandery/shared').ScriptAbility[]; svars: Record<string, string>; remembered: string[]; sourceName: string; delayed?: number[]; forgetMoved?: 'exile' };
   shield?: { target: import('@commandery/shared').TargetRef; remaining: number; combatOnly?: boolean; sourceName: string; then?: { sub: string; svars: Record<string, string>; on: import('@commandery/shared').TargetRef } };
 }
@@ -401,6 +403,8 @@ export interface GameState {
   playGrants?: PlayGrant[];
   pending: PendingTrigger[];
   lki: Record<ObjectId, LKI>;
+  /** Left the stack with a trigger still waiting on it, CR 608.2h */
+  left?: Record<string, { item: StackItem; obj?: GameObject }>;
   lkiOrder: ObjectId[];
   rng: RngState;
   nextObj: number;
