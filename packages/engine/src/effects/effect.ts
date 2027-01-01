@@ -342,8 +342,8 @@ function rememberedObjects(ctx: Ctx, p: Record<string, string>): string[] {
   return out;
 }
 
-export const LIVE_LOOK_PLAY = ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'MayPlay', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayPlayWithoutManaCost', 'Description', 'EffectZone'];
-export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost', 'MayPlayPlayer', 'Condition', 'Duration', 'AddKeyword', 'ValidAfterStack'];
+export const LIVE_LOOK_PLAY = ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'MayPlay', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayPlayWithoutManaCost', 'MayPlayAltManaCost', 'Description', 'EffectZone'];
+export const EFFECT_PLAY_PARAMS = ['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'MayPlayLimit', 'MayPlayIgnoreType', 'MayPlayIgnoreColor', 'MayLookAt', 'Description', 'Secondary', 'MayPlayDontGrantZonePermissions', 'MayPlayText', 'CheckSVar', 'SVarCompare', 'MayPlayAltManaCost', 'MayPlayPlayer', 'Condition', 'Duration', 'AddKeyword', 'ValidAfterStack', 'RaiseCost'];
 const PLAY_OK = new Set(EFFECT_PLAY_PARAMS);
 
 function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, string>): void {
@@ -391,6 +391,8 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
       source: ctx.source?.id, sourceName: ctx.sourceName,
       ...(/^Affinity:/.test(sp.AddKeyword ?? '') ? { affinity: sp.AddKeyword.slice('Affinity:'.length) } : sp.AddKeyword === 'Undaunted' ? { undaunted: true } : {}),
       ...(sp.MayPlayAltManaCost ? { altCost: sp.MayPlayAltManaCost } : {}),
+      // Osteomancer Adept
+      ...(sp.RaiseCost ? { raiseCost: sp.RaiseCost } : {}),
       ...(sp.Condition === 'PlayerTurn' ? { ownTurn: true } : {}),
       ...(sp.MayPlayIgnoreType === 'True' ? { anyMana: 'type' as const } : sp.MayPlayIgnoreColor === 'True' ? { anyMana: 'color' as const } : {}),
       ...(sp.CheckSVar ? { check: { svar: sp.CheckSVar, cmp: sp.SVarCompare, svars: { ...ctx.svars } } } : {}),

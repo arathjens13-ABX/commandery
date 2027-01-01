@@ -247,7 +247,7 @@ export function unknownFilterParts(spec: string): string[] {
     for (const p of alt.props) {
       let t = p.text;
       if (t.startsWith('!')) t = t.slice(1);
-      if (['Spell', 'Instant', 'Sorcery'].includes(alt.type.trim()) && ['MayPlaySource', 'Kicked', 'Flashback', 'Dash', 'Blitz', 'Warp', 'singleTarget', 'Modal', 'ManaFromCard', 'StrictlySelf'].includes(t) || /^numTargets (EQ|GE|LE)\d+$/.test(t)) continue;
+      if (['Spell', 'Instant', 'Sorcery', 'Land', 'LandAbility'].includes(alt.type.trim()) && ['MayPlaySource', 'Kicked', 'Flashback', 'Dash', 'Blitz', 'Warp', 'singleTarget', 'Modal', 'ManaFromCard', 'StrictlySelf'].includes(t) || /^numTargets (EQ|GE|LE)\d+$/.test(t)) continue;
       // Nowhere to Run, Zabaz, the Glimmerwasp
       if (['Ward', 'Modular'].includes(t) && alt.type.trim() === 'Triggered') continue;
       if (['Unlock', 'MorphUp'].includes(t) && alt.type.trim() === 'Static') continue;

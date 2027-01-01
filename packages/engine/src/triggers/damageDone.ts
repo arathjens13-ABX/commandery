@@ -32,10 +32,13 @@ function onceKey(tc: TrigCtx, ev: GameEvent, tag: string): string {
 for (const m of ['DamageDone', 'DamageDoneOnce', 'DamageDealtOnce']) {
   const once = m !== 'DamageDone';
   registerTrigger(m, {
-    handledParams: ['ValidSource', 'ValidTarget', 'CombatDamage', 'NoPrevention', 'ValidSourceController', 'IsPresent', 'DamageAmount', 'ValidCause', 'TargetRelativeToCause'],
+    handledParams: ['AtLeastOneInstance', 'ValidSource', 'ValidTarget', 'CombatDamage', 'NoPrevention', 'ValidSourceController', 'IsPresent', 'DamageAmount', 'ValidCause', 'TargetRelativeToCause'],
     events: ['DamageDone'],
     matches(tc, ev) {
       if (!check(tc, ev)) return false;
+      // Matoc, Lavamancer
+      const each = /^EQ(\d+)$/.exec(tc.trig.params.AtLeastOneInstance ?? '');
+      if (each && ev.amount !== Number(each[1])) return false;
       // Imodane, the Pyrohammer
       if (tc.trig.params.ValidCause === 'Spell.numTargets EQ1') {
         const aimed = tc.g.resolvingTargets;

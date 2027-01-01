@@ -727,6 +727,8 @@ registerFilterProp('firstTurnControlled', (fc, c) => typeof c !== 'string' && c.
 registerFilterProp('CanEnchantSource', (fc, c) => typeof c !== 'string' && !!fc.source && fc.source.zone === 'battlefield' && auraLegal(fc.g, c, fc.source));
 
 registerKeyword('CARDNAME can be your commander.', { passive: true });
+// Ogre Enforcer
+registerKeyword("CARDNAME can't be destroyed by lethal damage unless lethal damage dealt by a single source is marked on it.", { passive: true });
 
 // CR 702.22
 registerKeyword('Banding', { passive: true });

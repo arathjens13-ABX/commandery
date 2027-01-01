@@ -16,7 +16,7 @@ import { REPLACE_TOKEN_TYPES } from './replacements/counters.js';
 import { lifeGainReplacer, millReplacer, replaceChain } from './replacements/lifeGain.js';
 import { SUPPORTED_ATTRIBUTES } from './effects/attributes.js';
 
-const CONDITIONS = new Set(['MaxSpeed', 'PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'OptionalCost', 'Bargain', 'True', 'Monarch', 'Blessing', 'Night', 'Day', 'EnduringStory', 'FatefulHour', 'Evolve', 'Foretold', 'Revolt', 'Surge', 'Ferocious', 'ExtraTurn']);
+const CONDITIONS = new Set(['MaxSpeed', 'PlayerTurn', 'NotPlayerTurn', 'Threshold', 'Hellbent', 'Metalcraft', 'Delirium', 'Kicked', 'Kicked 1', 'Kicked 2', 'OptionalCost', 'Bargain', 'True', 'Monarch', 'Blessing', 'Night', 'Day', 'EnduringStory', 'FatefulHour', 'Evolve', 'Foretold', 'Revolt', 'Surge', 'Ferocious', 'ExtraTurn']);
 const LINE_PARAMS = new Set([
   'Condition', 'CheckSVar', 'SVarCompare', 'CheckSecondSVar', 'SecondSVarCompare', 'IsPresent', 'PresentZone', 'PresentCompare', 'PresentPlayer', 'TriggerZones', 'Execute', 'TriggerDescription',
   'Description', 'Secondary', 'Static', 'NoResolvingCheck', 'ActivationLimit', 'ResolvingCheck', 'OncePerEffect', 'Optional', 'OptionalDecider', 'PlayerTurn', 'OpponentTurn',

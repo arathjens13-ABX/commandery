@@ -1,3 +1,4 @@
+import { RestartSignal } from '../util.js';
 import { queryStatic } from '../statics.js';
 import { activeStatics } from '../statics.js';
 import { conditionOk, compareStr } from '../values.js';
@@ -525,7 +526,7 @@ function followMoved(ctx: Ctx, o: GameObject): GameObject | undefined {
 }
 
 registerEffect('ChangeZoneAll', {
-  handledParams: ['ShowCurrentCard', 'ETB', 'ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'ExileFaceDown', 'RandomOrder', 'UseAllOriginZones', 'StaticEffect', 'AlreadyRevealed', 'Duration', 'ChangeNum', 'WithCountersType', 'AtEOT', 'ChooseFromDefined', 'TypeLimit'],
+  handledParams: ['AbilityCount', 'ShowCurrentCard', 'ETB', 'ChangeType', 'Origin', 'Destination', 'Defined', 'DefinedPlayer', 'Tapped', 'RememberChanged', 'LibraryPosition', 'GainControl', 'Shuffle', 'ChangeTypeDesc', 'Chooser', 'UnlessCost', 'Imprint', 'Optional', 'FaceDown', 'ExileFaceDown', 'RandomOrder', 'UseAllOriginZones', 'StaticEffect', 'AlreadyRevealed', 'Duration', 'ChangeNum', 'WithCountersType', 'AtEOT', 'ChooseFromDefined', 'TypeLimit'],
   aiKind: 'wrath',
   *resolve(ctx, ab) {
     const g = ctx.g;
@@ -601,3 +602,21 @@ for (const api of ['ChangeZone', 'ChangeZoneAll']) {
     if (before) { const keep = ctx.remembered.filter((id) => !before.has(id)); ctx.remembered.length = 0; ctx.remembered.push(...keep); }
   };
 }
+
+// Karn Liberated
+registerEffect('RestartGame', {
+  handledParams: ['RestrictFromZone', 'RestrictFromValid', 'Ultimate', 'Planeswalker'],
+  *resolve(ctx) {
+    const g = ctx.g;
+    const source = ctx.source ?? ctx.sourceLki?.obj;
+    const cards = (source?.linked ?? []).flatMap((id) => {
+      const o = g.obj(id);
+      if (!o || o.zone !== 'exile' || !o.cardId) return [];
+      const c = chars(g, o);
+      if (c.subtypes.includes('Aura') || c.types.every((t) => t === 'instant' || t === 'sorcery')) return [];
+      return [{ cardId: o.cardId, owner: o.owner }];
+    });
+    g.s.restart = { by: ctx.controller, cards };
+    throw new RestartSignal();
+  },
+});

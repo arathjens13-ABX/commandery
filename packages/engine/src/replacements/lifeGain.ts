@@ -254,7 +254,7 @@ for (const api of ['RollDice', 'RollPlanarDice', 'Proliferate', 'Scry', 'CopySpe
 }
 // Event$ RemoveCounter | Layer$ CantHappen
 registerReplacement('RemoveCounter', {
-  handledParams: ['ActiveZones', 'ValidCard', 'ValidCounterType', 'Layer', 'Description', 'EffectZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
+  handledParams: ['IsDamage', 'Result', 'ReplaceWith', 'ActiveZones', 'ValidCard', 'ValidCounterType', 'Layer', 'Description', 'EffectZone', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone'],
   applies() { return false; },
   *apply(_rc, ev) { return { ev }; },
 });

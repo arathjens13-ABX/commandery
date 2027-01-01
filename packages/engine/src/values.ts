@@ -301,6 +301,9 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
       case 'Surge': if ((ctx.item?.alt ?? ctx.source?.cast?.alt) !== 'surge') return false; break;
       case 'ExtraTurn': if (g.s.extraTurnNow !== g.s.turn) return false; break;
       case 'Kicked': if (!(ctx.item?.kicked || ctx.source?.cast?.kicked)) return false; break;
+      // Illuminate
+      case 'Kicked 1': if (!(ctx.item?.paid?.kicker1 ?? ctx.source?.cast?.paid?.kicker1)) return false; break;
+      case 'Kicked 2': if (!(ctx.item?.paid?.kicker2 ?? ctx.source?.cast?.paid?.kicker2)) return false; break;
       case 'OptionalCost': if (p.ConditionOptionalPaid === undefined && !optionalPaid(ctx)) return false; break;
       case 'Bargain': if (!bargained(ctx)) return false; break;
       case 'True': break;

@@ -22,7 +22,7 @@ import { staticFc, staticNum } from './statics/common.js';
 
 export interface CostPart {
   orChoose?: boolean;
-  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'rollDice' | 'behold' | 'forage' | 'revealChosen' | 'damageYou' | 'graveToBottom' | 'handToTop' | 'addMana' | 'flipCoin' | 'exileFromStack' | 'gainControl';
+  t: 'sac' | 'discard' | 'life' | 'exileFromGrave' | 'exileAnyGrave' | 'exiledToGrave' | 'exileCtrlOrGrave' | 'exileFromHand' | 'exile' | 'subCounter' | 'addCounter' | 'tapXType' | 'untapXType' | 'return' | 'mill' | 'gainLife' | 'unattach' | 'reveal' | 'energy' | 'draw' | 'exert' | 'removeAnyCounter' | 'exileFromTop' | 'waterbend' | 'tapPower' | 'collectEvidence' | 'blight' | 'rollDice' | 'behold' | 'forage' | 'manaOf' | 'revealChosen' | 'damageYou' | 'graveToBottom' | 'handToTop' | 'addMana' | 'flipCoin' | 'exileFromStack' | 'gainControl';
   n: string; // count expression (int or 'X')
   filter?: string;
   desc?: string;
@@ -117,6 +117,10 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         // Close Encounter
         case 'ChooseCard': part('behold', { filter: (a[1] ?? 'Card').replace(/;/g, ','), desc: a[2], counter: 'choose' }); break;
         case 'Waterbend': part('waterbend'); break;
+        // Heirloom Epic
+        case 'TapCreatures': part('waterbend', { filter: 'Creature' }); break;
+        // Back from the Brink, Merseine
+        case 'Mana': part('manaOf', { filter: a[0].split('\\')[1] }); break;
         // Arc-Slogger, Phyrexian Devourer
         case 'ExileFromTop': part('exileFromTop'); break;
         // Tainted Specter, Timestream Navigator
@@ -298,6 +302,12 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
         if (tappable < n && !canAffordSlots(g, ctrl, parseManaCost(`{${n - tappable}}`).slots, new Set(source ? [source.id] : []))) return false;
         break;
       }
+      case 'manaOf': {
+        const parts = pc.parts.filter((q) => q.t === 'exileFromGrave');
+        const from = p.filter === 'Exiled' ? parts.flatMap((q) => costCandidates(g, ctrl, source, q, ctx)) : hostOf(g, source);
+        if (!from.some((o) => g.face(o).manaCost && canAffordSlots(g, ctrl, parseManaCost(g.face(o).manaCost!).slots, new Set()))) return false;
+        break;
+      }
       case 'collectEvidence': if (g.inZone('graveyard', ctrl).reduce((a, o) => a + chars(g, o).cmc, 0) < n) return false; break;
       case 'revealChosen': if (!source || (p.filter === 'Type' ? !source.chosen.type : source.chosen.player === undefined)) return false; break;
       case 'forage': if (g.inZone('graveyard', ctrl).length < 3 && !g.battlefieldOf(ctrl).some((o) => chars(g, o).subtypes.includes('Food'))) return false; break;
@@ -378,16 +388,23 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         g.touch();
         break;
       }
+      case 'manaOf': {
+        const card = p.filter === 'Exiled' ? (scratch.exiled as GameObject[] | undefined)?.at(-1) : hostOf(g, source)[0];
+        const cost = card ? g.face(card).manaCost : undefined;
+        if (!cost) return false;
+        if ((yield* payManaSlots(g, ctrl, parseManaCost(cost).slots, source, cancellable, source ? g.nameOf(source) : '', undefined)) === null) return false;
+        break;
+      }
       case 'waterbend': {
         const cands = waterbendCands(g, ctrl, source, pc, taken);
         let chosen: GameObject[] = [];
         if (cands.length) {
-          const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Waterbend ${n}: tap artifacts and creatures to help pay (each pays for {1})`, sourceId: source?.id, from: cands.map((o) => o.id), min: 0, max: Math.min(n, cands.length), cancellable };
+          const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: p.filter ? `Tap creatures to help pay ${n} (each pays for {1})` : `Waterbend ${n}: tap artifacts and creatures to help pay (each pays for {1})`, sourceId: source?.id, from: cands.map((o) => o.id), min: 0, max: Math.min(n, cands.length), cancellable };
           if (resp.kind === 'cancel') return false;
           chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)).slice(0, n) : [];
         }
         for (const o of chosen) { taken.add(o.id); tapObject(g, o, true); }
-        bent(g, ctrl, 'water');
+        if (!p.filter) bent(g, ctrl, 'water');
         const left = n - chosen.length;
         if (left > 0) {
           const spent = yield* payManaSlots(g, ctrl, parseManaCost(`{${left}}`).slots, source, cancellable, source ? g.nameOf(source) : '', source && pc.tap ? new Set([source.id]) : undefined);
@@ -675,6 +692,9 @@ export function tapPowerOf(g: G, o: GameObject, source: GameObject | undefined, 
   return Math.max(0, value);
 }
 
+const hostOf = (g: G, source: GameObject | undefined): GameObject[] => { const h = source?.attachedTo ? g.obj(source.attachedTo) : undefined; return h ? [h] : []; };
+
 function waterbendCands(g: G, ctrl: PlayerId, source: GameObject | undefined, pc: ParsedCosts, taken: Set<string>): GameObject[] {
-  return g.battlefieldOf(ctrl).filter((o) => !o.tapped && !taken.has(o.id) && !(source && o.id === source.id && pc.tap) && chars(g, o).types.some((t) => t === 'artifact' || t === 'creature'));
+  const only = pc.parts.find((q) => q.t === 'waterbend')?.filter;
+  return g.battlefieldOf(ctrl).filter((o) => !o.tapped && !taken.has(o.id) && !(source && o.id === source.id && pc.tap) && chars(g, o).types.some((t) => t === 'creature' || (t === 'artifact' && !only)));
 }

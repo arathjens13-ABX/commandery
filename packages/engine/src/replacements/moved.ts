@@ -107,6 +107,7 @@ registerReplacement('Moved', {
       }
       const vctx = ctxForSource(g, eo ?? rc.source, rc.svars);
       vctx.x = eo?.cast?.x ?? 0;
+      if (eo) vctx.scratch.replacedCard = eo; // Kalain, Reclusive Painter
       // Spark Double
       const only = /^ReplacedNewCard\.(Creature|Planeswalker)$/.exec(sub.params.Defined ?? '')?.[1];
       if (only && eo && !chars(g, eo).types.includes(only.toLowerCase())) continue;
