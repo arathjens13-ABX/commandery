@@ -171,6 +171,8 @@ registerEffect('Mana', {
 function addTo(ctx: Ctx, ab: ScriptAbility, syms: ManaSymbol[]): void {
   const who = ab.params.Defined && ab.params.Defined !== 'You' ? resolveDefined(ctx, ab.params.Defined).players : [ctx.controller];
   for (const pid of who.length ? who : [ctx.controller]) {
+    // Rousing Refrain
+    if (ab.params.SubAbility && ctx.item?.kind === 'spell' && syms.length) ctx.g.log(`${ctx.g.pn(pid)} adds ${syms.length > 6 && new Set(syms).size === 1 ? `${syms.length} {${syms[0]}}` : syms.map((sy) => `{${sy}}`).join('')}.`);
     const pool = ctx.g.player(pid).mana;
     for (const sy of syms) pool[sy]++;
     if (ab.params.CombatMana === 'True' && syms.length) {

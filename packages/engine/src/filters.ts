@@ -82,7 +82,7 @@ export function parseFilter(spec: string): ParsedAlt[] {
     .replace(/^TriggeredCard\.(shares\w+With|SharesColorWith)(?=\+|$)/, 'Card.$1 TriggeredCard');
   // Aegar, the Freezing Flame
   const spec1 = spec0.replace(/\bDamagedBy(\w+\.YouCtrl(?:;\w+\.YouCtrl)*)/g, (_m, by: string) => `DamagedByYour ${by.replace(/\.YouCtrl/g, '').replace(/;/g, '|')}`);
-  r = splitTop(spec1.replace('HasCardsInCommand_Effect.named', 'HasCardsInCommand_Effect_named').replace(/((?:named|sharesNameWith )[^,.+;]*); /g, '$1 '), /[,;]/).map((alt) => {
+  r = splitTop(spec1.replace('HasCardsInCommand_Effect.named', 'HasCardsInCommand_Effect_named').replace(/((?:named|sharesNameWith )[^,.+;]*)[,;] (?![A-Z]\w*\.)/g, '$1 '), /[,;]/).map((alt) => {
     alt = alt.trim();
     alt = alt.replace(/^(Card|Creature|Permanent|Artifact|Land|Enchantment|Equipment)~/, '$1.');
     // Silumgar, the Drifting Death
@@ -92,7 +92,7 @@ export function parseFilter(spec: string): ParsedAlt[] {
     const dot = alt.indexOf('.');
     const type = dot < 0 ? alt : alt.slice(0, dot);
     // Steel Hellkite
-    const rest = dot < 0 ? '' : alt.slice(dot + 1).replace(/\b(ControlledBy|OwnedBy|attacking) (Player|Opponent)\./g, '$1 $2~').replace(/\bhasAbility Activated\.otherAbility/g, 'hasAbility Activated~otherAbility').replace(/\bCastSa Spell\.(\w+)/g, 'CastSa Spell~$1').replace(/\bEnchantedBy Aura\.(\w+)/g, 'EnchantedBy Aura~$1').replace(/(ThisTurnBy |ThisGameBy )(\w+)\./g, '$1$2~')
+    const rest = dot < 0 ? '' : alt.slice(dot + 1).replace(/\b(ControlledBy|OwnedBy|attacking) (Player|Opponent)\./g, '$1 $2~').replace(/\b(ControlledBy|OwnedBy) (You|\w+Controller)\./g, '$1 $2~').replace(/(With) (?:Remembered|Imprinted)\.ExiledWithSource\b/g, '$1 ExiledWithSource').replace(/\bhasAbility Activated\.otherAbility/g, 'hasAbility Activated~otherAbility').replace(/\bCastSa Spell\.(\w+)/g, 'CastSa Spell~$1').replace(/\bEnchantedBy Aura\.(\w+)/g, 'EnchantedBy Aura~$1').replace(/(ThisTurnBy |ThisGameBy )(\w+)\./g, '$1$2~')
       .replace(/((?:With|To|Valid|ValidThisTurn) (?:Card|Creature|Permanent|Artifact|Land|Enchantment|Equipment|Player))\./g, '$1~')
       .replace(/\bcontrols([A-Z]\w*)\.([^+.]+)/g, 'controls$1~$2');
     const props = rest

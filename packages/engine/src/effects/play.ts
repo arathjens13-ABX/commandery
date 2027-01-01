@@ -65,6 +65,11 @@ registerEffect('Play', {
     const amount = p.Amount === 'All' ? cands.length : p.Amount !== undefined ? Math.max(0, evalNum(ctx, p.Amount)) : 1;
     const optional = p.Optional === 'True';
     const free = p.WithoutManaCost === 'True';
+    // CR 107.3b
+    const noX = (list: GameObject[]) => {
+      const names = free ? [...new Set(list.filter((o) => /\{X\}/.test(g.face(o).manaCost ?? '')).map((o) => g.nameOf(o)))] : [];
+      return names.length ? ` (X is 0 for ${names.join(', ')})` : '';
+    };
     let played = 0;
     // Primeval Spawn, Rod of Absorption
     let budget = p.WithTotalCMC !== undefined ? Math.max(0, evalNum(ctx, p.WithTotalCMC)) : Infinity;
@@ -82,7 +87,7 @@ registerEffect('Play', {
         batch = false;
       }
       if (!batch && optional && left > 1 && p.AllowRepeats !== 'True') {
-        const how = `${ctx.sourceName}: choose cards to cast${free ? ' without paying their mana costs' : ''}, in the order you want to cast them`;
+        const how = `${ctx.sourceName}: choose cards to cast${free ? ' without paying their mana costs' : ''}, in the order you want to cast them${noX(cands)}`;
         queue = yield* chooseCards(ctx, who, cands, 0, left, how, 'other', budget === Infinity ? undefined : totalRule(g, cands, 'mana value', budget));
         if (!queue.length) break;
         batch = true;
@@ -95,9 +100,9 @@ registerEffect('Play', {
       } else
       if (cands.length === 1 && (amount >= 1)) {
         pick = cands[0];
-        if (optional && !(yield* yesNo(ctx, who, `${ctx.sourceName}: cast ${g.nameOf(pick)}${free ? ' without paying its mana cost' : ''}?`))) break;
+        if (optional && !(yield* yesNo(ctx, who, `${ctx.sourceName}: cast ${g.nameOf(pick)}${free ? ' without paying its mana cost' : ''}${noX([pick])}?`))) break;
       } else {
-        const ch = yield* chooseCards(ctx, who, cands, optional ? 0 : 1, 1, `${ctx.sourceName}: choose a card to cast${free ? ' without paying its mana cost' : ''}`);
+        const ch = yield* chooseCards(ctx, who, cands, optional ? 0 : 1, 1, `${ctx.sourceName}: choose a card to cast${free ? ' without paying its mana cost' : ''}${noX(cands)}`);
         pick = ch[0];
       }
       if (!pick) break;
@@ -116,7 +121,7 @@ registerEffect('Play', {
         const copy = named ?? newObject(g, { owner: who, controller: who, zone: 'exile', cardId: pick.cardId, faceIndex: pick.faceIndex, copyFace: pick.copyFace });
         if (!named) g.s.lists[who].exile.push(copy.id);
         const before = g.s.stack.length;
-        const ok = yield* castNow(ctx, ab, who, copy, free);
+        const ok = yield* castNow(ctx, ab, who, copy, free, true);
         const item = g.s.stack.length > before ? g.s.stack[g.s.stack.length - 1] : undefined;
         // CR 707.10, 111.12
         if (ok && item) { item.isCopy = true; const so = g.obj(item.id); if (so) so.isToken = true; played++; }
@@ -134,15 +139,15 @@ registerEffect('Play', {
   },
 });
 
-function* castNow(ctx: Ctx, ab: ScriptAbility, who: PlayerId, card: GameObject, free: boolean): Gen<boolean> {
+function* castNow(ctx: Ctx, ab: ScriptAbility, who: PlayerId, card: GameObject, free: boolean, copy = false): Gen<boolean> {
   const g = ctx.g;
   const name = g.nameOf(card);
   // PlayCost$: Amped Raptor, Mind's Dilation, The Face of Boe
   const asked = !free && ab.params.PlayCost ? ab.params.PlayCost.trim() : undefined;
   const cost = asked === 'SuspendCost' ? chars(g, card).keywords.find((k) => k.startsWith('Suspend:'))?.split(':')[2] : asked;
   if (asked && !cost) return false;
-  const set = () => { forcedPlay.objId = card.id; forcedPlay.free = free; forcedPlay.more = ab.params.PlayRaiseCost?.trim(); forcedPlay.less = ab.params.PlayReduceCost ? evalNum(ctx, ab.params.PlayReduceCost) : undefined; forcedPlay.cost = cost; forcedPlay.alt = ab.params.CastFaceDown === 'True' ? 'facedown' : cost ? 'altcost' : undefined; forcedPlay.anyMana = /AnyType->AnyType/.test(ab.params.ManaConversion ?? '') ? 'type' : /AnyType->AnyColor/.test(ab.params.ManaConversion ?? '') ? 'color' : undefined; };
-  const clear = () => { forcedPlay.objId = null; forcedPlay.more = undefined; forcedPlay.less = undefined; forcedPlay.cost = undefined; forcedPlay.alt = undefined; forcedPlay.anyMana = undefined; };
+  const set = () => { forcedPlay.objId = card.id; forcedPlay.free = free; forcedPlay.copy = copy; forcedPlay.more = ab.params.PlayRaiseCost?.trim(); forcedPlay.less = ab.params.PlayReduceCost ? evalNum(ctx, ab.params.PlayReduceCost) : undefined; forcedPlay.cost = cost; forcedPlay.alt = ab.params.CastFaceDown === 'True' ? 'facedown' : cost ? 'altcost' : undefined; forcedPlay.anyMana = /AnyType->AnyType/.test(ab.params.ManaConversion ?? '') ? 'type' : /AnyType->AnyColor/.test(ab.params.ManaConversion ?? '') ? 'color' : undefined; };
+  const clear = () => { forcedPlay.objId = null; forcedPlay.copy = undefined; forcedPlay.more = undefined; forcedPlay.less = undefined; forcedPlay.cost = undefined; forcedPlay.alt = undefined; forcedPlay.anyMana = undefined; };
   set();
   let opts;
   try { opts = castOptionsFor(g, who, card); } finally { clear(); }

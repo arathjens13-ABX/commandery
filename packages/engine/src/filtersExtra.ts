@@ -158,6 +158,10 @@ for (const w of ['DefendingPlayer', 'TriggeredSpellAbilityTargetsOrController', 
   'TriggeredTargetController', 'TriggeredActivator', 'TriggeredAttackingPlayer', 'AttackingPlayer', 'NextOpponentToYourLeft', 'NextPlayerToYourLeft']) {
   r('ControlledBy ' + w, (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.controller); });
   r('OwnedBy ' + w, (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.owner); });
+  if (!/^You$|Controller$/.test(w)) continue;
+  // Fall from Favor, Prahv
+  registerFilterPropPrefix(`ControlledBy ${w}~`, (fc, c, arg) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.controller) && matchesFilter(fc, `Player.${arg}`, o.controller); });
+  registerFilterPropPrefix(`OwnedBy ${w}~`, (fc, c, arg) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.owner) && matchesFilter(fc, `Player.${arg}`, o.owner); });
 }
 r('OwnedBy TriggeredDefendingPlayer', (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, 'TriggeredDefendingPlayer').includes(o.owner); });
 

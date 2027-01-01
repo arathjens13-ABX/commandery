@@ -322,6 +322,8 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         if (!trig) throw new EngineUnsupported(`Effect trigger ${nm}`);
         const exec = svarAbility(ctx.svars, trig.params.Execute) as ScriptAbility | undefined;
         if (!exec) throw new EngineUnsupported('Effect trigger without Execute');
+        // Mystic Reflection
+        if (trig.params.Static === 'True' && ctx.svars[trig.params.CheckSVar ?? ''] === 'Imprinted$Amount' && p.ReplacementEffects) continue;
         // Garland, Royal Kidnapper: whileMonarch ends the control instead
         if (trig.api === 'Always' && /HasPropertyisMonarch$/.test(ctx.svars[trig.params.CheckSVar ?? ''] ?? '')) continue;
         // Ertai's Meddling

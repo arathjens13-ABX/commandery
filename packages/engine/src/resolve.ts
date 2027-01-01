@@ -65,6 +65,8 @@ export function* runChain(ctx: Ctx, ab: ScriptAbility, key = '', inherited?: imp
     if (ctx.scratch.__abortChain) { delete ctx.scratch.__abortChain; break; }
     // Decimate, Fumarole, Volcanic Offering
     if (cur.api === 'TargetOnly' && prevTargetOnly) inh = [...inh, ...ctx.targets.filter((t) => !inh.some((x) => x.kind === t.kind && x.id === t.id))];
+    // The Fall of Kroog
+    else if (/(?<!NotDefined)ParentTarget/.test(cur.params.ValidTgts ?? '') && !ctx.targets.some((t) => t.kind === 'player')) inh = [...inh.filter((t) => t.kind === 'player'), ...ctx.targets];
     else inh = ctx.targets;
     prevTargetOnly = cur.api === 'TargetOnly';
     const sub = subAbility(ctx.svars, cur);

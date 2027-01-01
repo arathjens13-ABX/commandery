@@ -85,6 +85,8 @@ export interface CardView {
   artFace?: number;
   support?: 'full' | 'partial' | 'manual';
   chosenTypes?: string[];
+  /** Arcane Bombardment: cards in exile */
+  exiledWith?: string[];
   /** Space Beleren */
   sector?: string;
   revealed?: boolean;

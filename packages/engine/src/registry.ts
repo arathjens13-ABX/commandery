@@ -85,7 +85,7 @@ export interface ReplacementCtx {
   repl: ScriptAbility;
   svars: Record<string, string>;
   remembered?: string[];
-  effect?: { imprinted?: string[]; left?: number };
+  effect?: { imprinted?: string[]; left?: number; spent?: boolean };
 }
 export interface ReplResult {
   ev: GameEvent;
