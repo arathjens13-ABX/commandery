@@ -66,6 +66,8 @@ export interface ManaSource {
   /** Crucible of the Spirit Dragon */
   unit?: { key: string; max: number };
   pick?: ManaPick;
+  /** Draugr Necromancer: options from this index on are the wild colors */
+  wild?: number;
 }
 
 function restrictionAllows(g: G, src: GameObject, svars: Record<string, string>, restrict: string, spell: GameObject): boolean {
@@ -122,6 +124,13 @@ export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>, spe
         const to = produceManaRules(g, player, o, options[0].length).find((r) => (r.type && r.type !== 'Any') || (r.only && r.only !== 'Any'));
         if (to) options = [...new Map(options.map((opt) => (to.only ? [to.only as ManaSymbol] : opt.map(() => to.type as ManaSymbol))).map((opt) => [opt.join(''), opt])).values()];
       }
+      // Draugr Necromancer: snow mana as any color
+      let wild: number | undefined;
+      if (spell?.special?.snowWild && c.supertypes.includes('Snow')) {
+        wild = options.length;
+        const seen = new Set(options.map((opt) => opt.join('')));
+        options = [...options, ...(['W', 'U', 'B', 'R', 'G'] as const).map((col) => options![0].map((): ManaSymbol => col)).filter((opt) => !seen.has(opt.join('')))];
+      }
       // Pillar of Origins, Cavern of Souls
       const restricted = !!ab.params.RestrictValid;
       if (restricted && !(spell && restrictionAllows(g, o, c.svars, ab.params.RestrictValid!, spell))) continue;
@@ -133,7 +142,7 @@ export function manaSources(g: G, player: PlayerId, exclude?: Set<ObjectId>, spe
       if (isFilter) rank += 200;
       const slotText = isFilter ? slotsToText(pc.slots) : '';
       out.push({
-        obj: o, abIdx: i, ab, options, rank, inputs: isFilter ? pc.slots : undefined, ...(pick && !pick.oneColor && pick.amount > 1 ? { pick } : {}),
+        obj: o, abIdx: i, ab, options, rank, ...(wild !== undefined ? { wild } : {}), inputs: isFilter ? pc.slots : undefined, ...(pick && !pick.oneColor && pick.amount > 1 ? { pick } : {}),
         costText: [slotText, pc.tap ? '{T}' : '', ...pc.parts.map((p) => costWords(p.raw, g.nameOf(o)))].filter(Boolean).join(', '),
       });
     }
@@ -636,8 +645,15 @@ export function* payManaSlots(g: G, player: PlayerId, asked: CostSlot[], source:
     const t = todo.splice(idx, 1)[0];
     const o = g.obj(t.src.obj.id);
     if (!o) continue;
-    const ok = yield* activateManaAbility(g, player, o, t.src.abIdx, t.option, t.src.inputs ? feedFor(t) ?? [] : undefined, 0, t.exact);
+    const swap = t.src.wild !== undefined && t.option >= t.src.wild ? t.src.options[t.option] : undefined;
+    const had = { ...g.player(player).mana };
+    const ok = yield* activateManaAbility(g, player, o, t.src.abIdx, swap ? 0 : t.option, t.src.inputs ? feedFor(t) ?? [] : undefined, 0, t.exact);
     if (!ok) return null;
+    if (swap) {
+      const mana = g.player(player).mana;
+      let i = 0;
+      for (const sy of MANA_SYMBOLS) while (mana[sy] > had[sy] && i < swap.length) { mana[sy]--; mana[swap[i++]]++; }
+    }
   }
   const pnow = g.player(player).mana;
   const added = emptyPool();
@@ -747,7 +763,7 @@ export interface CastOption {
   commander: boolean;
   timing?: 'sorcery' | 'instant';
   limitKey?: string;
-  anyMana?: 'color' | 'type';
+  anyMana?: 'color' | 'type' | 'snow';
 }
 
 /** CR 702.61 */
@@ -761,8 +777,8 @@ function faceFor(g: G, obj: GameObject, idx: number): CardFace | undefined {
   return d.faces[idx];
 }
 
-export interface MayPlayGrant { free: boolean; /** MayPlayWithFlash$ */ flash?: boolean; /** MayPlayLimit$ */ limitKey?: string; /** the object granting it */ source?: ObjectId; /** MayPlayAltManaCost$: Bolas's Citadel */ altCost?: string; /** RaiseCost$: Into the Pit, Dragon Man, Reformed Robot */ raiseCost?: string; /** MayPlayIgnoreColor / IgnoreType */ anyMana?: 'color' | 'type'; /** Sabin, Master Monk, Brokkos, Apex of Forever */ onlyAlt?: string; /** Kess, Dissident Mage */ exileAfter?: boolean }
-const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost', 'ValidAfterStack', 'RaiseCost', 'MayPlayText', 'MayPlayIgnoreColor', 'MayPlayIgnoreType', 'MayPlayWithFlash', 'ValidSA', 'MayPlayPlayer', 'ReplaceGraveyard', 'MayLookAt', 'Secondary']);
+export interface MayPlayGrant { free: boolean; /** MayPlayWithFlash$ */ flash?: boolean; /** MayPlayLimit$ */ limitKey?: string; /** the object granting it */ source?: ObjectId; /** MayPlayAltManaCost$: Bolas's Citadel */ altCost?: string; /** RaiseCost$: Into the Pit, Dragon Man, Reformed Robot */ raiseCost?: string; /** MayPlayIgnoreColor / IgnoreType */ anyMana?: 'color' | 'type' | 'snow'; /** Sabin, Master Monk, Brokkos, Apex of Forever */ onlyAlt?: string; /** Kess, Dissident Mage */ exileAfter?: boolean }
+const MAYPLAY_OK = new Set(['Mode', 'MayPlay', 'Affected', 'AffectedZone', 'EffectZone', 'MayPlayWithoutManaCost', 'Description', 'Condition', 'CheckSVar', 'SVarCompare', 'IsPresent', 'PresentCompare', 'PresentZone', 'PresentPlayer', 'MayPlayLimit', 'MayPlayAltManaCost', 'ValidAfterStack', 'RaiseCost', 'MayPlayText', 'MayPlayIgnoreColor', 'MayPlayIgnoreType', 'MayPlaySnowIgnoreColor', 'MayPlayWithFlash', 'ValidSA', 'MayPlayPlayer', 'ReplaceGraveyard', 'MayLookAt', 'Secondary']);
 function mayPlayFor(g: G, src: GameObject, who: string | undefined, player: PlayerId, card: GameObject): boolean {
   switch (who) {
     case undefined: return src.controller === player;
@@ -773,7 +789,9 @@ function mayPlayFor(g: G, src: GameObject, who: string | undefined, player: Play
     default: return false;
   }
 }
-const anyManaOf = (p: Record<string, string>): 'color' | 'type' | undefined => (p.MayPlayIgnoreType === 'True' ? 'type' : p.MayPlayIgnoreColor === 'True' ? 'color' : undefined);
+const anyManaOf = (p: Record<string, string>): 'color' | 'type' | 'snow' | undefined => (p.MayPlayIgnoreType === 'True' ? 'type' : p.MayPlayIgnoreColor === 'True' ? 'color' : p.MayPlaySnowIgnoreColor === 'True' ? 'snow' : undefined);
+// Draugr Necromancer
+const snowSpell = (o: GameObject): GameObject => ({ ...o, special: { ...o.special, snowWild: true } });
 const mayPlayCache = new WeakMap<G, { ver: number; player: PlayerId; map: Map<ObjectId, MayPlayGrant> }>();
 
 export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGrant> {
@@ -936,7 +954,7 @@ function staticAlternativeCosts(g: G, player: PlayerId, obj: GameObject): { cost
 }
 
 /** CR 608.2g */
-export const forcedPlay: { objId: ObjectId | null; free: boolean; cost?: string; alt?: string; anyMana?: 'color' | 'type'; less?: number; more?: string } = { objId: null, free: false };
+export const forcedPlay: { objId: ObjectId | null; free: boolean; cost?: string; alt?: string; anyMana?: 'color' | 'type' | 'snow'; less?: number; more?: string } = { objId: null, free: false };
 
 const TWO_SPELLS = new Set<string>(['modal_dfc', 'split', 'adventure', 'omen']);
 
@@ -1274,9 +1292,16 @@ function isInstantSpeed(c: Chars, g: G, obj: GameObject, player: PlayerId): bool
   return c.types.includes('instant') || hasKeyword(c, 'Flash') || queryStatic(g, 'CastWithFlash', obj, { player });
 }
 
+// Quantum Reduction
+function canTeamwork(g: G, obj: GameObject, player: PlayerId): boolean {
+  const k = g.def(obj)?.faces[0]?.keywords.find((x) => keywordName(x) === 'Teamwork');
+  return !!k && canPayParts(g, player, obj, parseCosts(`tapPower<${Number(keywordArg(k)) || 1}/Creature/creatures>`), 0);
+}
+
 // 601.3e
 function flashCondition(g: G, obj: GameObject, player: PlayerId): string | null {
   return FLASH_IF_READ.find((c) => queryStatic(g, 'CastWithFlash', obj, { player, conditional: c })
+    && (c !== 'Spell.Teamwork' || canTeamwork(g, obj, player))
     && (!c.startsWith('Spell.IsTargeting ') || g.inZone('battlefield').some((o) => matchesFilter(filterCtxFor(g, player, obj), c.slice('Spell.IsTargeting Valid '.length), o)))) ?? null;
 }
 
@@ -1325,7 +1350,7 @@ export function totalCastSlots(g: G, player: PlayerId, opt: CastOption, x: numbe
     }
   }
   // Chromatic Orrery, Mycosynth Lattice
-  const conv = opt.alt !== 'facedown' ? opt.anyMana ?? manaAsAnyType(g, player, opt.obj) : null;
+  const conv = opt.alt === 'facedown' || opt.anyMana === 'snow' ? null : opt.anyMana ?? manaAsAnyType(g, player, opt.obj);
   if (conv) slots = slots.map((sl) => (sl.t === 'color' || (conv === 'type' && sl.t === 'colorless') ? { t: 'generic' as const, n: 1 } : sl));
   // False Dawn
   else if (opt.alt !== 'facedown' && activeStatics(g, 'ManaConvert').some((sc) => sc.st.params.ManaConversion === 'White->AnyColor' && (sc.st.params.ValidPlayer === undefined || matchesFilter(staticFc(sc), sc.st.params.ValidPlayer, player)))) {
@@ -1579,6 +1604,9 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
   // Xantcha, Oft-Nabbed Goat
   const othersWithActivator = g.inZone('battlefield').filter((o) => o.controller !== player && !o.phasedOut && activatedAbilities(chars(g, o)).some((a) => a.params.Activator));
   const abilityObjs: GameObject[] = [...g.battlefieldOf(player), ...othersWithActivator, ...g.inZone('hand', player), ...g.inZone('graveyard', player), ...g.inZone('exile', player), ...g.inZone('command', player)];
+  const topId = g.s.lists[player].library.at(-1);
+  const libTop = topId ? g.s.objects[topId] : undefined;
+  if (libTop && plotsFromLibrary(g, player, libTop)) abilityObjs.push(libTop);
   for (const o of abilityObjs) {
     if (o.phasedOut) continue;
     const c = chars(g, o);
@@ -1618,6 +1646,15 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
         action: { id: id(), type: 'special', card: g.s.variant!.plane!, special: 'planarDie', label: 'Roll the planar die', costText: n ? `{${n}}` : 'Free' },
       });
     }
+  }
+  // Lost in Thought, Volrath's Curse
+  for (const o of g.inZone('battlefield')) {
+    const cost = ignoreCostFor(g, player, o);
+    if (!cost || !canPayParts(g, player, o, cost, 0)) continue;
+    out.push({
+      kind: 'special', objId: o.id, abIdx: -3,
+      action: { id: id(), type: 'special', card: o.id, special: 'other', label: `Ignore ${g.nameOf(o)} until end of turn`, costText: costTextOf(cost, g.nameOf(o)) },
+    });
   }
   void p;
   out.push(...effectAbilityActions(g, player, id));
@@ -1685,6 +1722,8 @@ function castCheck(g: G, player: PlayerId, o: GameObject, opt: CastOption): { wa
   const sp = fc.abilities.find((a) => a.kind === 'SP');
   if (sp && !phaseRestrictionOk(g, sp.params)) return { wait: 'step', slots: [] };
   if (g.player(player).epic?.length || queryStatic(g, 'CantBeCast', o, { player })) return { wait: 'stopped', slots: [] };
+  // Draugr Necromancer
+  const paying = opt.anyMana === 'snow' ? snowSpell(o) : o;
   const give = discountX(g, player, opt), full = totalCastSlots(g, player, opt, 0);
   let slots = give ? totalCastSlots(g, player, opt, give) : full;
   const named = opt.alt === 'facedown' ? undefined : announcedName(fc);
@@ -1693,15 +1732,15 @@ function castCheck(g: G, player: PlayerId, o: GameObject, opt: CastOption): { wa
   if (opt.alt !== 'facedown') slots = reduceForAffordability(g, player, o, slots);
   if (opt.alt === 'harmonize') slots = addGeneric(slots, -Math.max(0, ...g.battlefieldOf(player).filter((c) => !c.tapped && chars(g, c).types.includes('creature')).map((c) => chars(g, c).power ?? 0)));
   // X spells
-  if (!canAffordSlots(g, player, slots, undefined, o) && hasKeyword(chars(g, o), 'Bargain') && g.battlefieldOf(player).some((x) => matchesFilter(filterCtxFor(g, player, o), 'Artifact,Enchantment,Card.token', x))) {
+  if (!canAffordSlots(g, player, slots, undefined, paying) && hasKeyword(chars(g, o), 'Bargain') && g.battlefieldOf(player).some((x) => matchesFilter(filterCtxFor(g, player, o), 'Artifact,Enchantment,Card.token', x))) {
     const had = o.special;
     o.special = { ...had, bargaining: true };
     slots = totalCastSlots(g, player, opt, 0);
     if (had) o.special = had; else delete o.special;
   }
-  if (!canAffordSlots(g, player, slots, undefined, o)) {
+  if (!canAffordSlots(g, player, slots, undefined, paying)) {
     const reduced = opt.alt === 'facedown' ? slots : defilers(g, player, o).filter((sc) => canPayParts(g, player, o, parseCosts(sc.st.params.Cost))).reduce((s, sc) => strikeOne(s, sc.st.params.ReduceColor!), slots);
-    if (reduced.length === slots.length || !canAffordSlots(g, player, reduced, undefined, o)) return { wait: 'mana', slots: reduced };
+    if (reduced.length === slots.length || !canAffordSlots(g, player, reduced, undefined, paying)) return { wait: 'mana', slots: reduced };
   }
   // extra costs
   if (opt.extra && !canPayParts(g, player, o, opt.extra)) return { wait: 'cost', slots };
@@ -1795,6 +1834,19 @@ export function* performSpecial(g: G, player: PlayerId, act: ActionAux): Gen<boo
 function* performSpecialInner(g: G, player: PlayerId, act: ActionAux): Gen<boolean> {
   if (act.effectId !== undefined) return yield* performEffectAbility(g, player, act.effectId, act.abIdx ?? 0);
   if (act.abIdx === -2) return yield* g.combo.start(g, player, (p) => legalActions(g, p).some((a) => a.kind !== 'pass' && !(a.action.type === 'activate' && a.action.isManaAbility)));
+  if (act.abIdx === -3) {
+    const o = g.obj(act.objId!);
+    const cost = o && ignoreCostFor(g, player, o);
+    if (!o || !cost) return false;
+    const snap = structuredClone(g.s);
+    const ctx = ctxForSource(g, o, g.face(o).svars);
+    ctx.controller = player;
+    if (!(yield* payParts(g, player, o, cost, 0, ctx, {}, true))) { restoreSnapshot(g, snap); return false; }
+    (g.s.turnInfo.ignored ??= []).push(o.id);
+    g.log(`${g.pn(player)} ignores ${g.r(o)} until end of turn.`, { kind: 'action', player });
+    g.touch();
+    return true;
+  }
   if (act.abIdx === -1) {
     if (!canRollPlanarDie(g, player)) return false;
     const n = planarDieCost(g);
@@ -1894,6 +1946,18 @@ export function phaseRestrictionOk(g: G, p: Record<string, string>, step: string
   return true;
 }
 
+// CR 702.170: Fblthp, Lost on the Range
+function plotsFromLibrary(g: G, player: PlayerId, o: GameObject): boolean {
+  return o.zone === 'library' && g.s.lists[player].library.at(-1) === o.id && queryStatic(g, 'PlotZone', o, { player });
+}
+
+// Lost in Thought, Volrath's Curse
+function ignoreCostFor(g: G, player: PlayerId, o: GameObject): ParsedCosts | null {
+  if (o.phasedOut || !o.attachedTo || g.s.turnInfo.ignored?.includes(o.id) || g.obj(o.attachedTo)?.controller !== player) return null;
+  const cost = chars(g, o).statics.find((s) => s.params.IgnoreEffectCost)?.params.IgnoreEffectCost;
+  return cost ? parseCosts(cost) : null;
+}
+
 /** Mox Jasper */
 export function activationAllowed(g: G, player: PlayerId, o: GameObject, c: Chars, ab: ScriptAbility, idx: number): boolean {
   const p = ab.params;
@@ -1901,7 +1965,8 @@ export function activationAllowed(g: G, player: PlayerId, o: GameObject, c: Char
   // CR 702.57
   if (p.Forecast === 'True' && (s.step !== 'upkeep' || s.activePlayer !== player || (s.abilityUses[`act:${o.id}:${idx}@${s.turn}`] ?? 0) >= 1)) return false;
   const zones = ((p.ActivationZone ?? (p.Forecast === 'True' ? 'Hand' : 'Battlefield')) + (p.AdditionalActivationZone ? `,${p.AdditionalActivationZone}` : '')).toLowerCase().split(',').map((z) => z.trim());
-  if (!zones.includes(o.zone)) return false;
+  // Fblthp, Lost on the Range
+  if (!zones.includes(o.zone) && !(ab.api === 'KWPlot' && plotsFromLibrary(g, player, o))) return false;
   if (p.Activator) {
     if (o.zone !== 'battlefield' || !matchesFilter(filterCtxFor(g, o.controller, o, c.svars), p.Activator, player)) return false;
   } else {
@@ -2243,7 +2308,7 @@ function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: num
       const tn = Number(keywordArg(k)) || 1;
       const tp = parseCosts(`tapPower<${tn}/Creature/creatures>`);
       if (!canPayParts(g, player, moved, tp, x, ctx)) continue;
-      const resp = yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `Teamwork ${tn}: tap creatures with total power ${tn} or more as you cast ${face.name}?`, sourceId: moved.id, options: [{ id: 'yes', label: 'Teamwork' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: true };
+      const resp: DecisionResponse = early === 'Spell.Teamwork' ? { kind: 'options', ids: ['yes'] } : yield { kind: 'chooseOption', purpose: 'kicker', player, prompt: `Teamwork ${tn}: tap creatures with total power ${tn} or more as you cast ${face.name}?`, sourceId: moved.id, options: [{ id: 'yes', label: 'Teamwork' }, { id: 'no', label: 'No' }], min: 1, max: 1, cancellable: true };
       if (resp.kind === 'cancel') return fail();
       if (resp.kind === 'options' && resp.ids[0] === 'yes') { optParts.push(tp); paid.teamwork = true; }
     } else if (kn === 'Bargain') {
@@ -2492,7 +2557,10 @@ function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: num
     payslots = rest;
     if (typeof moved.special?.convoked === 'string') { paid.convoked = moved.special.convoked; delete moved.special.convoked; }
   }
+  // Draugr Necromancer
+  if (opt.anyMana === 'snow') (moved.special ??= {}).snowWild = true;
   spent = yield* payManaSlots(g, player, payslots, moved, true, face.name, undefined, moved);
+  delete moved.special?.snowWild;
   if (spent === null) return fail();
   // Dralnu's Pet, Vitu-Ghazi Inspector
   const cmcOf = (l: unknown) => ((l as GameObject[] | undefined) ?? []).reduce((n, o) => n + chars(g, o).cmc, 0);

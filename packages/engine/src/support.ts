@@ -22,7 +22,7 @@ const LINE_PARAMS = new Set([
   'Description', 'Secondary', 'Static', 'NoResolvingCheck', 'ActivationLimit', 'ResolvingCheck', 'OncePerEffect', 'Optional', 'OptionalDecider', 'PlayerTurn', 'OpponentTurn',
   'ReplaceWith', 'ActiveZones', 'EffectZone', 'Layer', 'CharacteristicDefining', 'Mode', 'Event', 'AILogic', 'ValidStackSa', 'ExtraDesc', 'Origin', 'Destination', 'Duration',
   'Revolt', 'Delirium', 'Metalcraft', 'Threshold', 'Hellbent', 'TriggerController', 'LifeTotal', 'LifeAmount', 'IsPresent2', 'PresentCompare2', 'PresentZone2', 'PresentPlayer2', 'FirstTime', 'Valiant', 'ResolvedLimit', 'PresentDefined', 'Blessing',
-  'DefendingPlayerPoisoned', 'APlayerHasMostCardsInHand', 'AttackDifferentPlayers', 'NoColoredMana', 'ShuffleFromEffect', 'ShuffleBySelfControlled', 'TargetRelativeToSource', 'TargetRelativeToCause', 'TargetsValid', 'FirstTimeCrewed', 'NotThisAbility', 'CheckThirdSVar', 'ThirdSVarCompare',
+  'IgnoreEffectCost', 'DefendingPlayerPoisoned', 'APlayerHasMostCardsInHand', 'AttackDifferentPlayers', 'NoColoredMana', 'ShuffleFromEffect', 'ShuffleBySelfControlled', 'TargetRelativeToSource', 'TargetRelativeToCause', 'TargetsValid', 'FirstTimeCrewed', 'NotThisAbility', 'CheckThirdSVar', 'ThirdSVarCompare',
 ]);
 /** targeting.ts keeperOk */
 const KEEPER_SPEC = /^Ability\.IsTargeting Player\.(hasMoreLife|withMoreCreaturesThanYou|HasCardsInGraveyard_Creature_LEY|HasCardsInHand_Card_GEY)$/;
@@ -65,7 +65,9 @@ function visitChain(svars: Record<string, string>, ab: ScriptAbility, out: Set<s
         const allowed = liveLook ? LIVE_LOOK_PLAY : faceDownLook ? ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'] : st.params.MayPlay === 'True' ? EFFECT_PLAY_PARAMS : st.params.MayLookAt === 'You' && (st.params.AffectedZone ?? 'Exile') === 'Exile' ? ['Mode', 'Affected', 'AffectedZone', 'MayLookAt', 'Description', 'EffectZone'] : (st.params.DeclaresBlockers === 'You' || st.params.DeclaresAttackers === 'You') ? ['Mode', 'Affected', 'DeclaresBlockers', 'DeclaresAttackers', 'Description', 'EffectZone'] : EFFECT_STATIC_PARAMS;
         // Quicksilver Elemental, Grell Philosopher
         const gains = st.params.GainsAbilitiesOfDefined === 'RememberedLKI' && /^(AnyType->AnyColor|Blue->AnyColor)$/.test(st.params.ManaConversion ?? 'AnyType->AnyColor');
-        for (const k of Object.keys(st.params)) if (!(gains ? GAIN_PARAMS : allowed).includes(k)) out.add(`param:Effect.static.${k}`);
+        // Garland, Royal Kidnapper
+        const crown = st.params.GainControl === 'You' && st.params.SVarCompare === 'EQ1' && /HasPropertyisMonarch$/.test(svars[st.params.CheckSVar ?? ''] ?? '') ? ['CheckSVar', 'SVarCompare'] : [];
+        for (const k of Object.keys(st.params)) if (!(gains ? GAIN_PARAMS : allowed).includes(k) && !crown.includes(k)) out.add(`param:Effect.static.${k}`);
         if (st.params.MayPlay === 'True' && st.params.AddKeyword && !/^(Undaunted|Affinity:)/.test(st.params.AddKeyword)) out.add('param:Effect.static.AddKeyword');
       }
     }
@@ -191,7 +193,7 @@ function faceSupport(f: CardFace, out: Set<string>, stats: { ok: number; bad: nu
         const h = getStatic(m);
         if (!h) { o.add(`static:${m}`); continue; }
         const handled = new Set(h.handledParams);
-        for (const k of Object.keys(s.params)) if (!handled.has(k) && !isCommonParam(k) && !LINE_PARAMS.has(k) && !FILTER_KEYS.test(k) && !/^(Condition|Unless)/.test(k)) o.add(`param:S.${m}.${k}`);
+        for (const k of Object.keys(s.params)) if (!handled.has(k) && !(k === 'AffectedDefined' && s.params.IgnoreEffectCost) && !isCommonParam(k) && !LINE_PARAMS.has(k) && !FILTER_KEYS.test(k) && !/^(Condition|Unless)/.test(k)) o.add(`param:S.${m}.${k}`);
       }
       for (const [k, v] of Object.entries(s.params)) {
         // Brokkos, Detective's Phoenix

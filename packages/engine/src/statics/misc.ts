@@ -16,7 +16,14 @@ const COND = ['EffectZone', 'Description', 'Condition', 'CheckSVar', 'SVarCompar
 
 export const FLASH_IF = /^Spell\.(IsTargeting|XCost|Teamwork)/;
 // 601.3e
-export const FLASH_IF_READ = ['Spell.XCostLE3', 'Spell.IsTargeting Valid Card.IsCommander', 'Spell.IsTargeting Valid Permanent.YouCtrl'];
+export const FLASH_IF_READ = ['Spell.XCostLE3', 'Spell.Teamwork', 'Spell.IsTargeting Valid Card.IsCommander', 'Spell.IsTargeting Valid Permanent.YouCtrl'];
+// Fblthp, Lost on the Range
+registerStatic('PlotZone', {
+  handledParams: ['ValidCard', 'Description'],
+  applies(sc, subject) {
+    return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject);
+  },
+});
 registerStatic('CastWithFlash', {
   handledParams: ['ValidCard', 'ValidSpell', 'ValidSA', 'Caster', 'Activator', 'Phases', 'PlayerTurn', ...COND],
   applies(sc, subject, extra) {
