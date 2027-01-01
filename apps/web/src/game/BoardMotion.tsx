@@ -5,6 +5,8 @@ import { seatColor } from './LaneTable';
 import { momentsBetween } from './moments';
 import { playMoments } from './momentFx';
 import { claims } from './action/claims';
+import { sfx } from '../sound/player';
+import { exitSound } from './soundCues';
 import { blocksBetween, chargesBetween, exitsBetween, isWipe, manaBetween, tapsBetween, type Exit, type ExitDest } from './boardFlow';
 
 type Rect = { x: number; y: number; w: number; h: number; chip?: boolean };
@@ -190,6 +192,7 @@ function ExitGhost({ g, layer, you, done, render }: { g: Ghost; layer: HTMLEleme
       if (g.held) el.style.opacity = '1';
       if (g.delay) await sleep(g.delay);
       const { dest, owner } = g.exit;
+      if (!g.wiped && live) sfx(exitSound(dest), { x: mid(g.rect).x });
       const r = g.rect;
       const pile = findEl(pileSelector(owner, dest, you));
       const to = rectOf(pile);
@@ -297,7 +300,11 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
     }
     const L = layer.current;
 
-    const exits = exitsBetween(before, view).filter((e) => old.has(e.id) && claims.exits.get(e.id) !== false);
+    const left = exitsBetween(before, view).filter((e) => claims.exits.get(e.id) !== false);
+    const exits = left.filter((e) => old.has(e.id));
+    // on another tab of a phone
+    const unseen = exits.length ? undefined : left[0];
+    if (unseen) sfx(isWipe(left) ? 'wipe' : exitSound(unseen.dest), { wait: 120 });
     if (exits.length && exits.length <= 40) {
       const wiped = isWipe(exits);
       const big = !wiped && exits.length <= 6;
@@ -312,6 +319,7 @@ export function BoardMotion({ view, on, render }: { view: GameView; on: boolean;
         speed = Math.max(1.4, reach / 900);
         wave(L, origin, reach, reach / speed);
         quake(9);
+        sfx('wipe', { x: origin.x });
       }
       const add: Ghost[] = [];
       exits.forEach((e, i) => {

@@ -241,3 +241,8 @@
 .ax-set-phone .live-badge { right: 8px; top: 8px; line-height: 28px; padding: 0 9px; } .ax-set-phone .live-lower { left: 8px; bottom: 8px; padding: 6px 14px 7px; } .ax-set-phone .live-grid { inset: 44px 8px 72px; } .ax-set-phone .live-more { right: 10px; bottom: 70px; }
 .ax-set-phone .com-pow-in { font-size: calc(25px * var(--k, 1)); padding: calc(26px * var(--k, 1)) calc(34px * var(--k, 1)); } .ax-set-phone .com-cap, .ax-set-phone .com-bubble { font-size: 13px; padding: 3px 8px; border-width: 2px; } .ax-set-phone .com-cap { left: calc(5px + var(--l, 0px)); top: 5px; } .ax-set-phone .com-low { left: auto; right: calc(5px + var(--r, 0px)); top: auto; bottom: 5px; } .ax-set-phone .com-near .com-cap, .ax-set-phone .com-near .com-bubble { font-size: 8.5px; padding: 2px 5px; } .ax-set-phone .com-near .com-num { font-size: 19px; } .ax-set-phone .com-end { font-size: 15px; padding: 6px 12px; } .ax-set-phone .com-num { font-size: 30px; } .ax-set-phone .com-life { bottom: 52px; right: 6px; padding: 3px 9px; font-size: 13px; } .ax-set-phone .com-life b { font-size: 32px; } .ax-set-phone .com-in { inset: 3px; }
 .ax-set-phone .film-sub { font-size: 15px; } .ax-set-phone .film-half-a { right: 0; top: 48%; clip-path: polygon(0 12%, 100% 0, 100% 100%, 0 100%); } .ax-set-phone .film-half-b { left: 0; bottom: 47%; clip-path: polygon(0 0, 100% 0, 100% 88%, 0 100%); }
+
+/* Sound */
+.sound-btn { display: inline-flex; align-items: center; justify-content: center; }
+.sound-btn.sound-off { opacity: .6; }
+.sound-volume { flex: 1; min-width: 90px; max-width: 220px; min-height: 28px; accent-color: currentColor; }

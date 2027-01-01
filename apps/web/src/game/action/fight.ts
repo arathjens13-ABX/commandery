@@ -7,6 +7,7 @@ import { bare } from '../stackGroups';
 import { claims, land } from './claims';
 import type { Director, StyleScenes } from './director';
 import { elementOf, PALETTE, type Element } from './fx';
+import { heardFalling, heardLeaving } from './heard';
 import { isRanged } from './kin';
 import { around, joined, kinBlow } from './kinFx';
 import { EASE, mid, type Actor, type Box, type Pt } from './show';
@@ -246,6 +247,7 @@ export async function blow(d: Director, f: FightResult, big: boolean): Promise<v
 export function shatter(d: Director, a: Actor, from: Pt = a.at, crowd = false): void {
   const face = a.el.querySelector<HTMLElement>(':scope > .card');
   if (!face || d.show.over) return;
+  heardFalling(a.x);
   const px = Math.max(20, Math.min(80, 50 + ((from.x - a.x) / a.w) * 100));
   const py = Math.max(20, Math.min(80, 50 + ((from.y - a.y) / a.h) * 100));
   const n = crowd ? 5 : small() ? 6 : 8;
@@ -371,6 +373,7 @@ export async function spellTakes(d: Director, b: Parameters<NonNullable<StyleSce
     show.tag({ x: goal.x, y: Math.max(...victims.map((v) => v.y + v.h / 2)) + 8 }, whyText({ verb: b.verb, by: bare(b.spell.name) }));
   }
   await show.freeze(70);
+  if (!show.over && b.exits.every((e) => e.dest !== 'graveyard' && e.dest !== 'gone')) heardLeaving(b, goal.x);
   await Promise.all(victims.map(async (a, i) => {
     const o = b.victims[i]!;
     const dest = b.exits[i]?.dest ?? 'graveyard';

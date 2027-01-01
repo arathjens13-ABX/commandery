@@ -4,6 +4,7 @@ import type { Fight, FightResult, Strike } from '../scenes';
 import { bare } from '../stackGroups';
 import { land } from './claims';
 import { elementOf, PALETTE, type Element as Kind } from './fx';
+import { heardFalling, heardLeaving } from './heard';
 import { isRanged } from './kin';
 import { around, joined, kinBlow } from './kinFx';
 import { nameOf, names, type Look, type Stage } from './set';
@@ -133,6 +134,7 @@ class Field {
     const { s } = this;
     await s.show.wait(wait);
     u.el.classList.add('fld-dead');
+    if (!s.show.over) heardFalling(this.chest(u).x);
     const side = u.near ? 1 : -1;
     await this.move(u, { rx: side * 14, z: u.at.z + side * 10 }, 180, EASE.io);
     await this.move(u, { rx: side * 87, y: 3 }, 300, EASE.in);
@@ -394,6 +396,7 @@ export const battlefield: Look = {
     if (!s.show.over) for (const u of us) { w.thud(u, 1.4); s.d.fx.hit(w.chest(u), Math.PI / 2, light ? 'W' : kind, us.length > 2 ? 0.5 : 0.9); }
     s.shake(6);
     say(s, `${names(b.victims)}: ${removed(b)}`);
+    if (light && !s.show.over) heardLeaving(b);
     await s.show.freeze(90);
     await Promise.all(us.map(async (u, i) => {
       if (!light) return w.fall(u, 120 + i * 90);

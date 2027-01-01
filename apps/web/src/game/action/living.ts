@@ -4,6 +4,7 @@ import type { Fight, FightResult, Strike } from '../scenes';
 import { bare, who } from '../stackGroups';
 import { land } from './claims';
 import { elementOf, PALETTE } from './fx';
+import { heardFalling, heardLeaving } from './heard';
 import { wayOf } from './kin';
 import { attackWith } from './kinFx';
 import { nameOf, names, type Look, type Stage } from './set';
@@ -250,6 +251,7 @@ async function settle(s: Stage, x: Front, f: FightResult): Promise<void> {
   const lost = x.cols.filter((c) => f.dead.includes(c.p.o!.id));
   const fallen = f.dead.includes(f.attacker.id);
   for (const c of lost) x.leave(c);
+  if ((fallen || lost.length) && !s.show.over) heardFalling();
   if (fallen) x.one.el.classList.add('liv-gone');
   if (fallen && lost.length === x.cols.length) {
     const r = x.el.getBoundingClientRect();
@@ -382,6 +384,7 @@ export const living: Look = {
     s.shake(5);
     await s.show.freeze(90);
     banner(s, removed(b));
+    if (!s.show.over) heardLeaving(b);
     if (b.verb === 'Returned') {
       await Promise.all(fr.cols.map((c) => s.show.play(c.p.body, [{ opacity: 1, scale: '1' }, { opacity: 0, scale: '.5' }], 620, { easing: EASE.in, fill: 'forwards' })));
     } else if (b.verb === 'Exiled') {

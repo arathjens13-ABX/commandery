@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { DEFAULT_STOPS, type StopSettings } from '@commandery/shared';
 import { loadJSON, onOtherTab, saveJSON } from './storage';
 import type { TablePreset } from './presets';
+import { isSoundSet, type SoundSet } from '../sound/names';
 import { isActionStyle, type ActionStyle } from './actionStyles';
 
 export const TABLE_THEMES = ['clean', 'starfall', 'felt', 'stone', 'ember', 'contrast', 'commander'] as const;
@@ -15,7 +16,13 @@ export type LightMode = 'dark' | 'light';
 export interface SettingsState {
   textOnly: boolean;
   imageSize: 'small' | 'normal';
+  /** Turn chime */
   sound: boolean;
+  /** Sound effects */
+  soundOn: boolean;
+  soundSet: SoundSet;
+  /** 0 to 100 */
+  volume: number;
   turnBanner: 'all' | 'mine' | 'off';
   castSpotlight: boolean;
   animations: boolean;
@@ -60,6 +67,9 @@ function readSettings(saved: Saved): SettingsData {
     textOnly: saved.textOnly ?? false,
     imageSize: saved.imageSize ?? 'normal',
     sound: saved.sound ?? false,
+    soundOn: saved.soundOn ?? true,
+    soundSet: isSoundSet(saved.soundSet) ? saved.soundSet : 'table',
+    volume: typeof saved.volume === 'number' && saved.volume >= 0 && saved.volume <= 100 ? saved.volume : 60,
     castSpotlight: saved.castSpotlight ?? true,
     animations: saved.animations ?? true,
     actionStyle: isActionStyle(saved.actionStyle) ? saved.actionStyle : 'mix',
@@ -88,7 +98,7 @@ export const useSettings = create<SettingsState>((set, get) => ({
 }));
 onOtherTab(KEY, () => useSettings.setState(readSettings(loadJSON<Saved>(KEY, {}))));
 
-export const DEVICE_SETTINGS: readonly (keyof SettingsData)[] = ['textOnly', 'imageSize', 'sound'];
+export const DEVICE_SETTINGS: readonly (keyof SettingsData)[] = ['textOnly', 'imageSize', 'sound', 'soundOn', 'soundSet', 'volume'];
 
 export function applySavedSettings(patch: Record<string, unknown>): void {
   const { set, ...cur } = useSettings.getState();

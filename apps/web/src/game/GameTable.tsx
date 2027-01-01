@@ -34,6 +34,8 @@ import { useSettings } from '../lib/settings';
 import { swipeDir } from './keymap';
 import { GameOver } from './GameOver';
 import { TurnHerald, useTurnAlerts } from './turnCues';
+import { useGameSounds } from './useGameSounds';
+import { SoundButton } from '../components/SoundPicker';
 import { RevealTray, SeenPanel, useSeenCards } from './Reveals';
 import { TargetArrows } from './StackFx';
 import { VariantPlaque, planarDieAction } from './Variant';
@@ -70,7 +72,7 @@ export interface GameTableProps {
   header?: ReactNode;
   rated?: boolean | null;
   onLeaveOut?(): void;
-  /** Guided first game: stop before the end */
+  /** Guided first game */
   onFinishGuided?(): void;
   undo?: { state: { by: string; byName: string; waitingOn: string[]; waitingNames: string[]; expiresAt: number } | null; send(action: 'request' | 'allow' | 'deny' | 'cancel'): void } | null;
 }
@@ -206,6 +208,8 @@ export function GameTable(props: GameTableProps) {
   const logMax = maxSeq(props.log);
   const mineId = !readOnly && view.pending?.mine ? view.pending.decision.id : null;
   useTurnAlerts(view, finished ? null : mineId, readOnly);
+  const myClock = you && clock?.running === you && clock.deadlineTs && !props.replay ? Math.ceil((clock.deadlineTs - (props.clockAt ? Math.max(now, props.clockAt) : now)) / 1000) : null;
+  useGameSounds(view, { moving: motionOn, dice: animationsOn, rush, finished, secondsLeft: myClock });
   const seen = useSeenCards(view);
   const lastCast = useLastCast(view);
   const justNow = useJustNow(view);
@@ -418,6 +422,7 @@ export function GameTable(props: GameTableProps) {
         </button>
       )}
       {!phone && <ReportButton />}
+      <SoundButton />
       {menu}
     </div>
   );

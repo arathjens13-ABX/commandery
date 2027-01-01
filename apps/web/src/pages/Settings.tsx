@@ -1,3 +1,4 @@
+import { SoundPicker } from '../components/SoundPicker';
 import { ThemePicker } from '../game/WarTable';
 import { ActionStylePicker } from '../components/ActionStylePicker';
 import { AppThemePicker, LookSwitches } from '../components/AppThemePicker';
@@ -97,6 +98,15 @@ export function SettingsPage() {
       </section>
 
       <section className="panel">
+        <h2>Sound</h2>
+        <SoundPicker />
+        <label className="row gap">
+          <input type="checkbox" checked={s.sound} onChange={(e) => s.set({ sound: e.target.checked })} /> Play a chime when my turn starts or the game needs me, also while this tab is in the background
+        </label>
+        <p className="muted small">Browsers play sound only after you click, tap or press a key on the page.</p>
+      </section>
+
+      <section className="panel">
         <h2>Turn alerts</h2>
         <label className="row gap">
           Turn banner
@@ -105,9 +115,6 @@ export function SettingsPage() {
             <option value="mine">only my turns</option>
             <option value="off">off</option>
           </select>
-        </label>
-        <label className="row gap">
-          <input type="checkbox" checked={s.sound} onChange={(e) => s.set({ sound: e.target.checked })} /> Play a chime when my turn starts, and when the game needs me while this tab is in the background
         </label>
         <label className="row gap">
           <input type="checkbox" checked={s.castSpotlight} onChange={(e) => s.set({ castSpotlight: e.target.checked })} /> Keep an opponent's spell in the stack area for a few seconds after it resolves

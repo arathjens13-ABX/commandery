@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import type { GameView, PlayerId } from '@commandery/shared';
 import { bandFor, rollsBetween, type Roll } from './dice';
 import { hitsBusy } from './HitFx';
+import { sfx } from '../sound/player';
 import { seatColor } from './LaneTable';
 
 const MAX_QUEUE = 4;
@@ -118,6 +119,7 @@ export function DiceFx({ view, on, calm }: { view: GameView; on: boolean; calm: 
     if (r.kind === 'coin') {
       const face = r.coin?.face ? (r.coin.face === 'heads' ? 'Heads' : 'Tails') : r.coin?.won ? 'Won' : 'Lost';
       const coin = add('dice-coin', '', c.x, c.y);
+      sfx('coin');
       await anim(coin, [{ transform: 'translateY(50px) rotateX(0)' }, { transform: 'translateY(-70px) rotateX(1080deg)', offset: 0.5 }, { transform: 'translateY(0) rotateX(2160deg)' }], { duration: quick ? 560 : 900, easing: 'cubic-bezier(.3,.6,.4,1)' });
       coin.textContent = face;
       if (r.coin?.won === false) coin.classList.add('lost');
@@ -134,6 +136,7 @@ export function DiceFx({ view, on, calm }: { view: GameView; on: boolean; calm: 
         el.style.setProperty('--s', `${size}px`);
         return { el, x, ...d };
       });
+      sfx(still ? 'slam' : 'roll');
       if (!still) {
         for (const d of dice) (d.el.querySelector('span') as HTMLElement).style.opacity = '0';
         await Promise.all(dice.map((d, i) => anim(d.el, [{ rotate: '0deg', scale: '.3', opacity: 0 }, { rotate: '200deg', scale: '.8', opacity: 1, offset: 0.3 }, { rotate: '720deg', scale: '.92', opacity: 1 }], { duration: quick ? 380 : 620, delay: i * 70, easing: 'cubic-bezier(.3,.7,.4,1)' })));
@@ -144,6 +147,7 @@ export function DiceFx({ view, on, calm }: { view: GameView; on: boolean; calm: 
             num.style.opacity = '1';
             void anim(num, [{ scale: '3', opacity: 0, filter: 'blur(4px)' }, { scale: '.9', opacity: 1, filter: 'none', offset: 0.55 }, { scale: '1.08', offset: 0.75 }, { scale: '1' }], { duration: 320, easing: 'ease-out' });
             await sleep(150);
+            sfx('slam', { x: d.x });
             void anim(d.el, [{ scale: '1' }, { scale: '1.12' }, { scale: '1' }], { duration: 240 });
             document.querySelector('.table-root')?.animate([{ translate: '0 0' }, { translate: '-4px 2px' }, { translate: '3px -2px' }, { translate: '0 0' }], { duration: 220, composite: 'add' });
             if (d.kept) ring(stage, { x: d.x, y: c.y }, size * 1.8);
@@ -153,6 +157,7 @@ export function DiceFx({ view, on, calm }: { view: GameView; on: boolean; calm: 
       for (const d of dice) if (!d.kept) d.el.classList.add('dropped');
       if (r.sides === 20 && r.dice.length === 1 && (r.dice[0] === 20 || r.dice[0] === 1)) {
         const nat20 = r.dice[0] === 20;
+        sfx(nat20 ? 'nat20' : 'minus', { wait: 120 });
         const tag = add(`dice-tag ${nat20 ? 'nat20' : 'nat1'}`, nat20 ? 'NATURAL 20' : 'NATURAL 1', c.x, c.y + size / 2 + 4);
         void anim(tag, [{ scale: '.4', opacity: 0 }, { scale: '1.15', opacity: 1, offset: 0.6 }, { scale: '1', opacity: 1 }], { duration: 300 });
         below += 22;

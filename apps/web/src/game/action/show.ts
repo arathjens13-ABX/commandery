@@ -1,3 +1,5 @@
+import { thudFor } from './heard';
+
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export interface Pt { x: number; y: number }
 export interface Box extends Pt { w: number; h: number }
@@ -76,6 +78,7 @@ export class Show {
     }
   }
   number(at: Pt, text: string, cls = ''): void {
+    thudFor(Number(/^−(\d+)/.exec(text)?.[1] ?? 0), at.x);
     const f = this.add(`hit-num hit-num-big ax-num ${cls}`, at, text);
     void this.flash(f, [
       { opacity: 0, transform: 'scale(2.2)' }, { opacity: 1, transform: 'scale(.92)', offset: 0.12 }, { opacity: 1, transform: 'none', offset: 0.22 },

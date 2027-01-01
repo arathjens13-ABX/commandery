@@ -3,6 +3,7 @@ import type { Fight, FightResult, Strike } from '../scenes';
 import { bare, who } from '../stackGroups';
 import { land } from './claims';
 import { elementOf, PALETTE, type Element as Kind } from './fx';
+import { heardFalling, heardLeaving } from './heard';
 import { isRanged, SPECIAL, wayOf } from './kin';
 import { joined, kinBlow } from './kinFx';
 import { nameOf, names, type Look, type Stage } from './set';
@@ -163,6 +164,7 @@ async function combo(ar: Arena, a: Fighter, ts: { f: Fighter; n: number }[], tot
 async function knockOut(ar: Arena, f: Fighter): Promise<void> {
   const { s } = ar;
   f.el.classList.add('arc-ko');
+  if (!s.show.over) heardFalling(s.at(f.el).x);
   const dir = -f.side;
   const { y } = f.at;
   const x = Math.min(Math.max(f.at.x, s.w * 0.2), s.w * 0.8) - dir * 60;
@@ -383,6 +385,7 @@ export const arcade: Look = {
       const c = all.get(f.attacker.id);
       return c ? [{ o: f.attacker, el: c.a }, ...c.bs].filter((x) => f.dead.includes(x.o.id)).map(async ({ el }) => {
         el.classList.add('arc-ko');
+        if (!s.show.over) heardFalling(s.at(el).x);
         await s.show.play(el, [{ transform: 'none' }, { transform: 'translateY(-22%) rotate(30deg)', offset: 0.5 }, { transform: 'translateY(30%) rotate(86deg)' }], 380, { fill: 'forwards' });
         await s.show.play(el, [{ opacity: 1 }, { opacity: 0 }, { opacity: 1 }, { opacity: 0 }], 620, { easing: 'steps(1, end)', fill: 'forwards' });
       }) : [];
@@ -412,6 +415,7 @@ export const arcade: Look = {
     await s.show.freeze(130);
     word(s, `${b.verb}!`, light ? 'arc-blue' : 'arc-red');
     s.put('arc-line', {}, `${names(b.victims)}. ${removed(b)}.`);
+    if (light && !s.show.over) heardLeaving(b);
     await Promise.all(fs.map(async (f, i) => {
       await s.show.wait(i * 70);
       if (!light) return knockOut(ar, f);

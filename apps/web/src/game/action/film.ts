@@ -3,6 +3,7 @@ import type { Fight, FightResult, Strike } from '../scenes';
 import { bare } from '../stackGroups';
 import { land } from './claims';
 import { elementOf, PALETTE, type Element as Kind } from './fx';
+import { heardFalling, heardLeaving } from './heard';
 import { kinBlow } from './kinFx';
 import { nameOf, names, type Look, type Stage } from './set';
 import { EASE, type Pt } from './show';
@@ -81,6 +82,7 @@ function noise(w: number, h: number): Float32Array {
 /** The picture catches fire and burns away */
 async function burn(s: Stage, el: HTMLElement, ms: number): Promise<void> {
   const r = el.getBoundingClientRect();
+  if (!s.show.over) heardFalling(r.x + r.width / 2);
   const w = Math.max(60, Math.min(420, Math.round(r.width / 3)));
   const h = Math.max(20, Math.min(420, Math.round((w * r.height) / (r.width || 1))));
   const c = document.createElement('canvas');
@@ -332,6 +334,7 @@ export const film: Look = {
     if (!s.show.over && !light) for (const x of shots) s.d.fx.hit(s.at(x.el, 0.5, 0.48), 0, kind, many ? 0.6 : 1);
     await s.show.freeze(110);
     await s.show.wait(160);
+    if (light && !s.show.over) heardLeaving(b);
     await Promise.all(shots.map((x) => (light ? bleach : burn)(s, x.el, 950)));
     await s.show.wait(160);
   },
