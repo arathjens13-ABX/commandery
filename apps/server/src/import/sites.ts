@@ -1,12 +1,19 @@
 export type Site = 'archidekt' | 'moxfield';
 
+export interface SiteCard {
+  name: string;
+  count: number;
+  /** (cmm) 703 */
+  printing?: string;
+}
+
 export interface SiteDeck {
   site: Site;
   id: string;
   name: string;
-  commanders: { name: string; count: number }[];
+  commanders: SiteCard[];
   oathbreaker?: boolean;
-  main: { name: string; count: number; category?: string }[];
+  main: (SiteCard & { category?: string })[];
   side: { name: string; count: number }[];
   maybe: { name: string; count: number }[];
   companions: { name: string; count: number }[];
@@ -55,6 +62,9 @@ const qty = (v: unknown): number => {
   return Number.isFinite(n) && n > 0 ? Math.min(n, 999) : 1;
 };
 
+const printingOf = (set: unknown, num: unknown): { printing?: string } =>
+  typeof set === 'string' && /^[A-Za-z0-9]{2,6}$/.test(set) && /^[A-Za-z0-9★☆†-]{1,14}$/.test(String(num ?? '')) ? { printing: `(${set}) ${num}` } : {};
+
 const COMMAND_ZONE = new Set(['commander', 'oathbreaker', 'signature spell']);
 
 export function parseArchidekt(json: unknown, id: string): SiteDeck {
@@ -72,26 +82,27 @@ export function parseArchidekt(json: unknown, id: string): SiteDeck {
     const cats: string[] = Array.isArray(e.categories) ? e.categories.filter((c: unknown): c is string => typeof c === 'string') : [];
     const lc = cats.map((c) => c.toLowerCase());
     const count = qty(e.quantity);
+    const printing = printingOf(isObj(card.edition) ? card.edition.editioncode : undefined, card.collectorNumber);
     if (lc.some((c) => COMMAND_ZONE.has(c))) {
-      out.commanders.push({ name, count: 1 });
+      out.commanders.push({ name, count: 1, ...printing });
       if (!lc.includes('commander')) out.oathbreaker = true;
     }
     else if (lc.includes('companion')) out.companions.push({ name, count });
     else if (lc.includes('sideboard')) out.side.push({ name, count });
     else if (lc.some((c) => excluded.has(c))) out.maybe.push({ name, count });
-    else out.main.push({ name, count, category: cats.find((c) => !COMMAND_ZONE.has(c.toLowerCase())) });
+    else out.main.push({ name, count, category: cats.find((c) => !COMMAND_ZONE.has(c.toLowerCase())), ...printing });
   }
   return out;
 }
 
-function mxBoard(b: unknown): { name: string; count: number }[] {
-  const res: { name: string; count: number }[] = [];
+function mxBoard(b: unknown): SiteCard[] {
+  const res: SiteCard[] = [];
   if (!isObj(b)) return res;
   const cards = isObj(b.cards) ? b.cards : b;
   for (const e of Object.values(cards)) {
     if (!isObj(e) || !isObj(e.card)) continue;
     const name = String(e.card.name ?? '').trim();
-    if (name) res.push({ name, count: qty(e.quantity) });
+    if (name) res.push({ name, count: qty(e.quantity), ...printingOf(e.card.set, e.card.cn) });
   }
   return res;
 }
@@ -104,7 +115,7 @@ export function parseMoxfield(json: unknown, id: string): SiteDeck {
     site: 'moxfield',
     id,
     name: String(json.name ?? '').trim(),
-    commanders: [...mxBoard(boards.commanders), ...mxBoard(boards.signatureSpells)].map((c) => ({ name: c.name, count: 1 })),
+    commanders: [...mxBoard(boards.commanders), ...mxBoard(boards.signatureSpells)].map((c) => ({ ...c, count: 1 })),
     oathbreaker: mxBoard(boards.signatureSpells).length > 0,
     main: mxBoard(boards.mainboard),
     side: mxBoard(boards.sideboard),
@@ -115,15 +126,16 @@ export function parseMoxfield(json: unknown, id: string): SiteDeck {
 
 export function deckToText(d: SiteDeck): string {
   const lines: string[] = [];
+  const at = (c: SiteCard) => (c.printing ? ` ${c.printing}` : '');
   if (d.name) lines.push(`Name: ${d.name.replace(/[\r\n]+/g, ' ')}`);
   if (d.commanders.length) {
     lines.push(d.oathbreaker ? 'Oathbreaker' : 'Commander');
-    for (const c of d.commanders) lines.push(`1 ${c.name}`);
+    for (const c of d.commanders) lines.push(`1 ${c.name}${at(c)}`);
     lines.push('');
   }
   lines.push('Deck');
   const clean = (s: string) => s.replace(/[\[\]\r\n]/g, ' ').trim();
-  for (const c of d.main) lines.push(`${c.count} ${c.name}${c.category && clean(c.category) ? ` [${clean(c.category)}]` : ''}`);
+  for (const c of d.main) lines.push(`${c.count} ${c.name}${at(c)}${c.category && clean(c.category) ? ` [${clean(c.category)}]` : ''}`);
   const sec = (title: string, xs: { name: string; count: number }[]) => {
     if (!xs.length) return;
     lines.push('', title);

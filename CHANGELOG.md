@@ -5,6 +5,14 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Alternate art for cards
+- **Pick the art of any card in your deck** with its "Art" button: every official printing, by set, artist, year or look (borderless, old frame, showcase). Everyone at the table sees it, from your next game on.
+- **Pick art just for you.** "Always, for me" keeps one art for a card on your own screen, whoever plays it. Pick it in the deck builder, on a card's page, or at the table: right-click or hold a card and choose "Change its art for me". Tokens work too. Your picks follow your account.
+- **Your own pick comes first** on your screen, then the art its owner chose, then the usual art.
+- **Imported lists that name printings** can bring their art along: pasted lists, CSV files, Moxfield, Archidekt and share links.
+- **Hard-to-read art**, such as Japanese cards or cards with no rules text, shows the usual card when you point at it. Settings > Card art can turn off the art other players chose.
+- **Holding a card on a phone** opens the card's menu. The player's menu covered it.
+
 ### Repeat this combo
 - **Do a combo once by hand and "Repeat this combo" appears**, with what each round brings. Pick a number, or a stop such as "Until everyone else is at 1 life". It works for combos of several steps that make and spend their own mana or tokens, such as Smaug the Impenetrable with Pestilence.
 - **Anyone who could respond is asked once** and can say no. Then it goes one round at a time.

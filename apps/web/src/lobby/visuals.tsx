@@ -1,8 +1,8 @@
 // Lobby visuals
 import { useEffect } from 'react';
-import { normalizeName, type ClientCard } from '@commandery/shared';
+import { normalizeName, type ArtCode, type ClientCard } from '@commandery/shared';
 import { artFocus } from '../cards/artFocus';
-import { artCropUrl, useImageHealth, useImageSet } from '../cards/images';
+import { artCropUrl, imageOf, useChosenRef, useImageHealth, useImageSet } from '../cards/images';
 import { useCardCache } from '../cards/store';
 import { cx } from '../lib/util';
 
@@ -23,13 +23,14 @@ export function identityOf(cards: ClientCard[]): string[] {
   return ORDER.filter((c) => s.has(c));
 }
 
-function PortraitFace({ card, name }: { card?: ClientCard; name: string }) {
-  const set = useImageSet(card?.image);
+function PortraitFace({ card, name, art }: { card?: ClientCard; name: string; art?: Record<string, ArtCode> }) {
+  const ref = useChosenRef(card && imageOf(card, art?.[card.id]));
+  const set = useImageSet(ref && { ...ref, plain: true });
   const full = set?.normal[0];
   const cropUrl = artCropUrl(full);
   const crop = useImageHealth((s) => cropUrl && s.broken.has(cropUrl)) ? null : cropUrl;
   const url = crop ?? full;
-  const { x, top, bottom } = artFocus(card?.image);
+  const { x, top, bottom } = artFocus(ref);
   const zoom = Math.min(2, Math.max(1, 65 / (bottom - top)));
   const ident = card ? card.colorIdentity : [];
   const bands = ident.length ? ident.map((c) => `var(--mana-${c.toLowerCase()})`) : ['var(--mana-n)'];
@@ -41,13 +42,13 @@ function PortraitFace({ card, name }: { card?: ClientCard; name: string }) {
   );
 }
 
-export function CommanderPortrait({ names, size = 'md', className }: { names: string[]; size?: 'xs' | 'sm' | 'md' | 'lg'; className?: string }) {
+export function CommanderPortrait({ names, size = 'md', className, art }: { names: string[]; size?: 'xs' | 'sm' | 'md' | 'lg'; className?: string; art?: Record<string, ArtCode> }) {
   const cards = useCommanderCards(names);
   const shown = names.length ? names.slice(0, 2) : ['?'];
   return (
     <span className={cx('portrait', `portrait-${size}`, shown.length > 1 && 'portrait-pair', className)} aria-hidden>
       {shown.map((n) => (
-        <PortraitFace key={n} name={n} card={cards.find((c) => normalizeName(c.name) === normalizeName(n) || c.faces.some((f) => normalizeName(f.name) === normalizeName(n)))} />
+        <PortraitFace key={n} name={n} art={art} card={cards.find((c) => normalizeName(c.name) === normalizeName(n) || c.faces.some((f) => normalizeName(f.name) === normalizeName(n)))} />
       ))}
     </span>
   );

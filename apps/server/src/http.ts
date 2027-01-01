@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Config } from './config.js';
 import { DATA_FILES, type CardStore } from './cards/store.js';
+import { ART_FILE_RE } from './cards/art.js';
 import { ImportService } from './import/index.js';
 import { gunzip, parseReportsKey, readerAllowed } from './reports.js';
 import type { Db } from './db.js';
@@ -98,6 +99,16 @@ export class HttpHandler {
       const versioned = url.searchParams.has('v');
       return this.send(req, res, blob, versioned ? 'public, max-age=31536000, immutable' : 'public, max-age=3600, must-revalidate');
     }
+    const artFile = ART_FILE_RE.exec(pathname);
+    if (artFile) {
+      const blob = this.blobOf(path.join(this.cfg.dataDir, 'art', artFile[1]!));
+      if (blob) return this.send(req, res, blob, 'public, max-age=3600, must-revalidate');
+    }
+    if (pathname === '/api/art') {
+      const body = Buffer.from(JSON.stringify(this.store.art.lookUp(url.searchParams.get('want') ?? '')));
+      res.writeHead(200, { 'content-type': MIME['.json']!, 'cache-control': 'no-store', 'content-length': body.length });
+      return void res.end(req.method === 'HEAD' ? undefined : body);
+    }
     if (pathname === '/api/import') return void this.importer.handle(req, res, url);
     if (pathname === '/api/reports' && this.reportsKey) {
       if (!readerAllowed(this.reportsKey, `${url.pathname}${url.search}`, req.headers['x-reports-time'], req.headers['x-reports-signature'])) {
@@ -123,26 +134,29 @@ export class HttpHandler {
     res.end(body);
   }
 
+  private blobOf(file: string): Blob | null {
+    let st: fs.Stats | null = null;
+    try { st = fs.statSync(file); } catch {}
+    if (!st?.isFile()) return null;
+    const cached = this.staticCache.get(file);
+    if (cached && cached.mtimeMs === st.mtimeMs) return cached.blob;
+    const ext = path.extname(file).toLowerCase();
+    const raw = fs.readFileSync(file);
+    const blob: Blob = { raw, gz: COMPRESSIBLE.has(ext) && raw.length > 512 ? zlib.gzipSync(raw, { level: 6 }) : null, etag: etagOf(raw), type: MIME[ext] ?? 'application/octet-stream' };
+    if (raw.length < 5 * 1024 * 1024) {
+      this.staticCache.set(file, { mtimeMs: st.mtimeMs, blob });
+      if (this.staticCache.size > 500) this.staticCache.delete(this.staticCache.keys().next().value as string);
+    }
+    return blob;
+  }
+
   private serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string): void {
     const root = path.resolve(this.cfg.webDist);
     const rel = pathname.replace(/^\/+/, '');
     const file = path.resolve(root, rel);
     if (file !== root && !file.startsWith(root + path.sep)) { res.writeHead(403); return void res.end(); }
-    let st: fs.Stats | null = null;
-    try { st = fs.statSync(file); } catch {}
-    if (st?.isFile()) {
-      const ext = path.extname(file).toLowerCase();
-      const cached = this.staticCache.get(file);
-      let blob: Blob;
-      if (cached && cached.mtimeMs === st.mtimeMs) blob = cached.blob;
-      else {
-        const raw = fs.readFileSync(file);
-        blob = { raw, gz: COMPRESSIBLE.has(ext) && raw.length > 512 ? zlib.gzipSync(raw, { level: 6 }) : null, etag: etagOf(raw), type: MIME[ext] ?? 'application/octet-stream' };
-        if (raw.length < 5 * 1024 * 1024) {
-          this.staticCache.set(file, { mtimeMs: st.mtimeMs, blob });
-          if (this.staticCache.size > 500) this.staticCache.delete(this.staticCache.keys().next().value as string);
-        }
-      }
+    const blob = this.blobOf(file);
+    if (blob) {
       const hashed = /\/assets\//.test(pathname) || /[.-][A-Za-z0-9_-]{8,}\.(js|css|woff2?)$/.test(pathname);
       return this.send(req, res, blob, hashed ? 'public, max-age=31536000, immutable' : 'public, max-age=300');
     }

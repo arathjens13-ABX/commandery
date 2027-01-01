@@ -152,7 +152,7 @@ export function DecksPage({ shareImport = false }: { shareImport?: boolean }) {
     <div className={cx('decks-page bleed', !deck && 'no-deck')} data-tab={deck ? tab : 'decks'}>
       <h1 className="sr-only">Deck builder</h1>
       {deck && (
-        <DeckHero slim className="decks-hero" name={deck.name} commanders={deck.commanders} cards={heroCards} identity={identityOf(deck)} meta={<span>{size} cards{deck.format !== 'commander' && `, ${FORMATS[deck.format].name}`}</span>}>
+        <DeckHero slim className="decks-hero" art={deck.art} name={deck.name} commanders={deck.commanders} cards={heroCards} identity={identityOf(deck)} meta={<span>{size} cards{deck.format !== 'commander' && `, ${FORMATS[deck.format].name}`}</span>}>
           <div className="play-row">
             <button className="btn btn-primary" onClick={() => setDlg('play')} disabled={size < 2} title={size < 2 ? `Add ${deck.format === 'oathbreaker' ? 'an Oathbreaker' : 'a commander'} and some cards first` : 'Play this deck against bots, find players, or open a table'}>
               Play this deck

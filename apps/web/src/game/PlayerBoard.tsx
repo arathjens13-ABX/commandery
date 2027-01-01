@@ -264,7 +264,7 @@ export function OppStrip({ opps }: { opps: PlayerView[] }) {
           <button key={p.id} className={cx('opp-chip', hl && 'hl-' + hl, p.status !== 'playing' && 'seat-out', g.view.activePlayer === p.id && 'opp-active')} onClick={() => g.onPlayerClick(p.id)} data-player={p.id}>
             <span className="opp-name">{p.name}</span>
             <span className="opp-life"><ShownLife p={p} /></span>
-            {p.commanders.length > 0 && <CommanderPortrait names={p.commanders.filter((c) => !c.signatureOf).map((c) => c.name)} size="xs" className="opp-art" />}
+            {p.commanders.length > 0 && <CommanderPortrait names={p.commanders.filter((c) => !c.signatureOf).map((c) => c.name)} art={g.artOf?.(p.id)} size="xs" className="opp-art" />}
             {p.commanders.length > 0 && <span className="opp-cmdr">{p.commanders.filter((c) => !c.signatureOf).map((c) => c.name.split(',')[0]).join(' & ')}</span>}
             <span className="opp-meta">
               <span>Hand {p.handCount}</span>

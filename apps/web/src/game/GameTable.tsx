@@ -7,6 +7,7 @@ import { CardFrame, displayFromView } from '../components/CardFrame';
 import { confirmDialog, type MenuItem } from '../components/Dialogs';
 import { useTokens } from '../lib/data';
 import { cx } from '../lib/util';
+import { useArtPicker } from '../components/ArtPicker';
 import { usePreview } from '../components/Preview';
 import type { ChatLine } from '../net/stores';
 import { CardTile } from './BFCard';
@@ -144,7 +145,9 @@ export function GameTable(props: GameTableProps) {
   const now = useNow(1000);
   const seatsRef = useRef<HTMLDivElement>(null);
 
-  const draw = (o: CardView) => displayFromView(o, o.cardId ? byId[o.cardId] : undefined, o.tokenScript ? tokenMap.get(o.tokenScript) : undefined, o.artCardId ? byId[o.artCardId] : undefined);
+  const othersArt = useSettings((st) => st.othersArt);
+  const artOf = (pid: PlayerId) => (othersArt || pid === view.you ? view.art?.[pid] : undefined);
+  const draw = (o: CardView) => displayFromView(o, o.cardId ? byId[o.cardId] : undefined, o.tokenScript ? tokenMap.get(o.tokenScript) : undefined, o.artCardId ? byId[o.artCardId] : undefined, artOf(o.owner));
 
   const idsKey = useMemo(() => {
     const s = new Set<string>();
@@ -240,6 +243,7 @@ export function GameTable(props: GameTableProps) {
     tags: ix.tags,
     paying: ix.paying,
     cardOf: (o: CardView) => draw(o),
+    artOf,
     onObjectClick: ix.onObjectClick,
     onPlayerClick: ix.onPlayerClick,
     objectMenu: (o): MenuItem[] => {
@@ -247,7 +251,9 @@ export function GameTable(props: GameTableProps) {
       const point: MenuItem[] = props.onChat && o.name && !readOnly ? [{ label: 'Point at this card (everyone sees it)', onClick: () => props.onChat?.(pingText(o.name!, o.id)) }] : [];
       const inspect: MenuItem = { label: 'Inspect card', onClick: () => usePreview.getState().pin(draw(o)) };
       const wrong: MenuItem[] = report ? [{ label: 'Report this card', onClick: () => report({ name: o.name ?? 'Face-down card', cardId: o.cardId, objectId: o.id }) }] : [];
-      return [base[0]!, inspect, ...wrong, ...point, ...base.slice(1)];
+      const artId = draw(o).image?.card;
+      const art: MenuItem[] = artId && !readOnly ? [{ label: 'Change its art for me', onClick: () => useArtPicker.getState().open({ cardId: artId, name: o.name ?? 'this card' }) }] : [];
+      return [base[0]!, inspect, ...art, ...wrong, ...point, ...base.slice(1)];
     },
     playerMenu: (pid): MenuItem[] => (readOnly ? [] : playerMenu(mctx, pid)),
     openZone: (pid, zone) => setZoneView({ pid, zone }),

@@ -1,9 +1,10 @@
 import { create } from 'zustand';
-import { BOT_LEVELS, SAVE_ITEM_MAX, SAVE_KEY_RE, type BotLevel, type SaveItem, type ServerMsg, type UserInfo } from '@commandery/shared';
+import { BOT_LEVELS, readArtMap, SAVE_ITEM_MAX, SAVE_KEY_RE, type BotLevel, type SaveItem, type ServerMsg, type UserInfo } from '@commandery/shared';
 import { confirmDialog } from '../components/Dialogs';
 import { readDeck, sameDeck, uniqueDeckName, type SavedDeck } from '../decks/deckOps';
 import { applySavedDecks, deckRemoved, useDecks } from '../decks/deckStore';
 import { applySavedSettings, DEVICE_SETTINGS, useSettings, type SettingsData } from '../lib/settings';
+import { putMyArt, useMyArt, type MyArt } from '../cards/myArt';
 import { fromOtherTab, getItem, loadJSON, removeItem, saveJSON, setItem } from '../lib/storage';
 import { plural } from '../lib/util';
 import { botLevel, setBotLevel, useBotLevelStore } from '../lobby/botLevel';
@@ -69,7 +70,7 @@ function hash(s: string): string {
 const deckHashes = new WeakMap<SavedDeck, string>();
 function deckHash(d: SavedDeck): string {
   let h = deckHashes.get(d);
-  if (!h) deckHashes.set(d, (h = hash(JSON.stringify([d.name, d.format, d.commanders, d.cards, d.categories, d.folder, d.source, d.skipped, d.companion]))));
+  if (!h) deckHashes.set(d, (h = hash(JSON.stringify([d.name, d.format, d.commanders, d.cards, d.categories, d.folder, d.source, d.skipped, d.companion, ...(d.art ? [d.art] : [])]))));
   return h;
 }
 
@@ -88,6 +89,7 @@ function snapshot(): Map<string, Item> {
   const { kind, savedId, preconId, format, duel, ...others } = useDeckChoice.getState();
   put('choice', { kind, savedId, preconId, ...(format !== 'commander' || duel.kind ? { format, duel } : {}), ...Object.fromEntries(Object.entries(others).filter(([, p]) => p.kind)) });
   put('bots', botLevel());
+  for (const [g, picks] of Object.entries(useMyArt.getState().by)) put(`art:${g}`, picks);
   return out;
 }
 
@@ -267,6 +269,7 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
 
 function putIn(l: Link, incoming: Map<string, SaveItem>): void {
   let union = false;
+  const merged: string[] = [];
   quietly(() => {
     const decks: SavedDeck[] = [];
     const drop = new Set<string>();
@@ -301,6 +304,15 @@ function putIn(l: Link, incoming: Map<string, SaveItem>): void {
       union = all.length > theirs.length;
       setPins(all);
     }
+    const by: MyArt = {};
+    for (const [key, { data }] of incoming) {
+      if (!key.startsWith('art:')) continue;
+      const theirs = readArtMap(data);
+      const all = l.fresh ? { ...useMyArt.getState().by[key.slice(4)], ...theirs } : theirs;
+      if (Object.keys(all).length > Object.keys(theirs).length) merged.push(key);
+      by[key.slice(4)] = all;
+    }
+    if (Object.keys(by).length) putMyArt({ ...useMyArt.getState().by, ...by });
     const c = incoming.get('choice')?.data as { format?: unknown; duel?: unknown; brawl?: unknown; oathbreaker?: unknown } | null | undefined;
     if (c) setDeckChoice({ ...readPick(c), format: readFormat(c.format), duel: readPick(c.duel), brawl: readPick(c.brawl), oathbreaker: readPick(c.oathbreaker) });
     const level = incoming.get('bots')?.data as BotLevel | undefined;
@@ -309,6 +321,7 @@ function putIn(l: Link, incoming: Map<string, SaveItem>): void {
   const snap = snapshot();
   for (const [key, i] of incoming) l.items[key] = { at: i.at, h: snap.get(key)?.h ?? '' };
   if (union) l.items.pins!.h = '-';
+  for (const key of merged) l.items[key]!.h = '-';
   mark(l, snap);
 }
 
@@ -337,6 +350,7 @@ function onWelcome(user: UserInfo): void {
       quietly(() => {
         applySavedDecks([], safe);
         setPins([]);
+        putMyArt({});
         setDeckChoice(NO_CHOICE);
       });
     }
@@ -375,6 +389,7 @@ async function leave(msg: OutMsg, keepDecks: boolean): Promise<void> {
       quietly(() => {
         applySavedDecks([], new Set(useDecks.getState().decks.map((d) => d.id)));
         setPins([]);
+        putMyArt({});
         setDeckChoice(NO_CHOICE);
       });
     useLobby.setState({ pms: {}, unreadPm: {} });
@@ -402,7 +417,7 @@ export const deleteAccount = (password: string, keepDecks: boolean): Promise<voi
 
 export function startSync(): void {
   deckRemoved.add(onDeckRemoved);
-  for (const s of [useDecks, useSettings, usePins, useDeckChoice, useBotLevelStore]) s.subscribe(touch);
+  for (const s of [useDecks, useSettings, usePins, useMyArt, useDeckChoice, useBotLevelStore]) s.subscribe(touch);
   useSession.subscribe((s, prev) => {
     if (s.user && s.user !== prev.user) onWelcome(s.user);
     else if (s.conn !== prev.conn) show();

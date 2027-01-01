@@ -103,7 +103,7 @@ export function AccountSettings() {
           <p>
             Signed in as <strong><PlayerLink name={user.name} /></strong>. <SavedNote />
           </p>
-          <p className="muted small">Decks, starred decks, table and display settings follow your account. Card images and sound are set per device.</p>
+          <p className="muted small">Decks, starred decks, your card art, table and display settings follow your account. Card images and sound are set per device.</p>
           {!hasCode && <p className="warn-line small">You have no recovery code yet. Without one, a forgotten password cannot be reset.</p>}
           <div className="row gap wrap">
             <button className={hasCode ? 'btn' : 'btn btn-primary'} disabled={!online} onClick={() => setDlg('code')}>

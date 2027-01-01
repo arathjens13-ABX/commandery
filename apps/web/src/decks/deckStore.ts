@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { applySwaps, type CardSwap, type FormatId } from '@commandery/shared';
+import { applySwaps, type ArtCode, type CardSwap, type FormatId } from '@commandery/shared';
 import { loadJSON, onOtherTab, saveJSON } from '../lib/storage';
 import { uid } from '../lib/util';
 import { addCard, autoNameAfterCommander, defaultDeckName, readDeck, removeCard, removeCommander, sanitizeDeckName, setCardCount, setCommander, uniqueDeckName, type ImportedDeck, type SavedDeck } from './deckOps';
@@ -21,6 +21,7 @@ interface DeckState {
   setFormat(id: string, format: FormatId): void;
   swapCards(id: string, swaps: CardSwap[]): void;
   setFolder(id: string, folder: string): void;
+  setArt(id: string, cardId: string, code: ArtCode | null): void;
   setCompanion(id: string, name: string | null): void;
   dismissSkipped(id: string, name: string): void;
   restore(list: unknown): number;
@@ -86,6 +87,7 @@ export const useDecks = create<DeckState>((set, get) => {
         ...(list.folder ? { folder: list.folder } : {}),
         ...(list.skipped?.length ? { skipped: list.skipped.map((s) => ({ ...s })) } : {}),
         ...(list.companion ? { companion: list.companion } : {}),
+        ...(list.art ? { art: { ...list.art } } : {}),
       });
     },
     duplicate(id) {
@@ -118,6 +120,7 @@ export const useDecks = create<DeckState>((set, get) => {
         check: list.check ?? undefined,
         skipped: list.skipped?.length ? list.skipped.map((s) => ({ ...s })) : undefined,
         companion: list.companion,
+        art: list.art ?? d.art,
       }));
     },
     setCheck(id, check) {
@@ -149,6 +152,13 @@ export const useDecks = create<DeckState>((set, get) => {
     },
     setFolder(id, folder) {
       quiet(id, (d) => ({ ...d, folder: folder.trim() || undefined }));
+    },
+    setArt(id, cardId, code) {
+      quiet(id, (d) => {
+        const { [cardId]: _old, ...rest } = d.art ?? {};
+        const art = code ? { ...rest, [cardId]: code } : rest;
+        return { ...d, art: Object.keys(art).length ? art : undefined };
+      });
     },
     setCompanion(id, name) {
       quiet(id, (d) => ({ ...d, companion: name || undefined }));

@@ -8,7 +8,7 @@ process.env.E2E_REPORTS_PUBLIC_KEY = createPublicKey(process.env.E2E_REPORTS_KEY
 if (process.env.LIVE_URL) throw new Error('LIVE_URL is only for the live site check: npm run check:live');
 
 const viewport = { width: 1440, height: 900 };
-const acrossBrowsers = /(accounts|restart|ladder|profile|look|lobby|table|blocked|bots|symbols|replays|gameDecks|randomBattle|duel|formats|explain|byHand|guided|sound)\.spec\.ts/;
+const acrossBrowsers = /(accounts|restart|ladder|profile|look|lobby|table|blocked|bots|symbols|replays|gameDecks|randomBattle|duel|formats|explain|byHand|guided|sound|artPicker)\.spec\.ts/;
 const PROJECTS = {
   desktop: { use: { ...devices['Desktop Chrome'], viewport } },
   firefox: { testMatch: acrossBrowsers, grepInvert: /@chromium/, use: { ...devices['Desktop Firefox'], viewport } },

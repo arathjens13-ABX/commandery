@@ -86,6 +86,8 @@ export interface ParseResult {
   unknownLines: string[];
   ignored: IgnoredLine[];
   categories: Record<string, string>;
+  /** cmm/703 by card name */
+  printings: Record<string, string>;
   firstBlock: string[];
   detectedName: string | null;
   commanderSource: 'header' | 'marker' | 'tag' | 'none';
@@ -144,12 +146,13 @@ function sectionOf(key: string): Sec | undefined {
 
 const titleCase = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/^[a-z]/, (c) => c.toUpperCase());
 
-export function cleanCardName(rest: string): { name: string; cmdr: boolean; cmp: boolean; tags: string[]; set?: string } {
+export function cleanCardName(rest: string): { name: string; cmdr: boolean; cmp: boolean; tags: string[]; set?: string; num?: string } {
   let t = rest.trim();
   let cmdr = false;
   let cmp = false;
   const tags: string[] = [];
   let set: string | undefined;
+  let num: string | undefined;
   t = t.replace(/\*([A-Za-z]+)\*/g, (_m, f: string) => {
     const u = f.toUpperCase();
     if (u === 'CMDR' || u === 'COMMANDER') cmdr = true;
@@ -162,19 +165,20 @@ export function cleanCardName(rest: string): { name: string; cmdr: boolean; cmp:
     let m: RegExpExecArray | null;
     if ((m = /\s*\[([^\]]*)\]\s*$/.exec(t))) {
       const inner = m[1]!.trim();
-      if (/^[A-Z0-9]{2,6}(?::\S+)?$/.test(inner)) set = inner.split(':')[0];
+      if (/^[A-Z0-9]{2,6}(?::\S+)?$/.test(inner)) [set, num] = inner.split(':');
       else for (const g of inner.split(',')) { const x = g.replace(/\{[^}]*\}/g, '').trim(); if (x) tags.push(x); }
       t = t.slice(0, m.index).trim();
     } else if ((m = /\s+\((foil|etched(?: foil)?|nonfoil|non-foil)\)\s*$/i.exec(t))) {
       t = t.slice(0, m.index).trim();
-    } else if ((m = /\s+\(([A-Za-z0-9]{2,6})\)(?:\s+[A-Za-z0-9★☆\-]+)?(?:\s+(?:foil|etched))?\s*$/i.exec(t))) {
+    } else if ((m = /\s+\(([A-Za-z0-9]{2,6})\)(?:\s+([A-Za-z0-9★☆†\-]+))?(?:\s+(?:foil|etched))?\s*$/i.exec(t))) {
       set = m[1];
+      num = m[2];
       t = t.slice(0, m.index).trim();
     } else if ((m = /\s+#\S.*$/.exec(t))) {
       t = t.slice(0, m.index).trim();
     } else break;
   }
-  return { name: t.replace(/\s+/g, ' ').trim(), cmdr, cmp, tags, set };
+  return { name: t.replace(/\s+/g, ' ').trim(), cmdr, cmp, tags, set, num };
 }
 
 // -- structured formats -> text lines ---------------------------------------
@@ -234,6 +238,8 @@ function csvToLines(text: string): string[] | null {
   const ni = head.findIndex((h) => ['name', 'card name', 'card', 'cardname'].includes(h));
   if (qi < 0 || ni < 0) return null;
   const ci = head.findIndex((h) => ['category', 'categories', 'board', 'section', 'zone'].includes(h));
+  const si = head.findIndex((h) => ['set code', 'edition code', 'set', 'edition'].includes(h));
+  const xi = head.findIndex((h) => ['collector number', 'card number', 'number'].includes(h));
   const lines: string[] = [];
   for (const l of raw.slice(1)) {
     const f = splitCsvLine(l, delim);
@@ -246,7 +252,10 @@ function csvToLines(text: string): string[] | null {
     let suffix = '';
     if (catKey && /sideboard/.test(catKey)) prefix = 'SB: ';
     else if (catKey && cat) suffix = ' ' + cat.split(/[,;|]/).map((c) => `[${c.trim()}]`).join('');
-    lines.push(`${prefix}${cnt} ${name}${suffix}`);
+    const set = si >= 0 ? f[si] ?? '' : '';
+    const num = xi >= 0 ? f[xi] ?? '' : '';
+    const printing = /^[A-Za-z0-9]{2,8}$/.test(set) && /^[A-Za-z0-9★☆†-]+$/.test(num) ? ` (${set}) ${num}` : '';
+    lines.push(`${prefix}${cnt} ${name}${printing}${suffix}`);
   }
   return lines;
 }
@@ -269,6 +278,7 @@ export function parseDeckText(text: string, format: FormatId = 'commander'): Par
   let cmdrSource: ParseResult['commanderSource'] = 'none';
   const counts = new Map<string, { name: string; count: number }>();
   const categories: Record<string, string> = {};
+  const printings: Record<string, string> = {};
   const unknownLines: string[] = [];
   const ignored: IgnoredLine[] = [];
   let name: string | null = null;
@@ -424,6 +434,7 @@ export function parseDeckText(text: string, format: FormatId = 'commander'): Par
     }
     prevBlank = false;
     sawAnyCard = true;
+    if (cl.set && cl.num) printings[normalizeName(cardName)] ??= `${cl.set}/${cl.num}`.toLowerCase();
     const tagKeys = cl.tags.map((t) => t.toLowerCase());
     const ign = (s: IgnoredLine['section'], reason: string) => ignored.push({ line: rawLine.trim(), name: cardName, count, reason, section: s });
     if (cl.cmp || sec === 'companion') {
@@ -475,6 +486,7 @@ export function parseDeckText(text: string, format: FormatId = 'commander'): Par
     unknownLines,
     ignored,
     categories,
+    printings,
     firstBlock,
     detectedName: name,
     commanderSource: cmdrSource,

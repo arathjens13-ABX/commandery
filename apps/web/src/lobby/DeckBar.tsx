@@ -18,7 +18,7 @@ export function DeckBar({ format }: { format: FormatId }) {
   const ident = identityOf(cards);
   return (
     <section className="deck-bar-lobby" aria-label="Your deck">
-      <CommanderPortrait names={deck?.commanders ?? []} size="sm" />
+      <CommanderPortrait names={deck?.commanders ?? []} art={deck?.saved?.art} size="sm" />
       <div className="db-text">
         <span className="db-label">{deck ? 'Playing with' : 'No deck yet'}</span>
         <strong className="db-name">{deck ? deck.name : preconsError ? 'Could not load ready-made decks' : 'Loading decks...'}</strong>
@@ -82,6 +82,7 @@ export function DeckChooser({ format, onClose }: { format: FormatId; onClose(): 
                 key={d.id}
                 on={deck?.kind === 'saved' && deck.id === d.id}
                 name={d.name}
+                art={d.art}
                 commanders={d.commanders}
                 note={d.check ? (d.check.ok ? 'Legal' : `${d.check.errors} issue${d.check.errors === 1 ? '' : 's'}`) : undefined}
                 bad={d.check ? !d.check.ok : false}
@@ -116,6 +117,7 @@ export function DeckChooser({ format, onClose }: { format: FormatId; onClose(): 
                   key={d.id}
                   on={false}
                   name={d.name}
+                  art={d.art}
                   commanders={d.commanders}
                   note="Copy"
                   disabled={making}
@@ -144,11 +146,11 @@ export function DeckChooser({ format, onClose }: { format: FormatId; onClose(): 
   );
 }
 
-function ChooserRow({ name, commanders, note, bad, on, disabled, onPick }: { name: string; commanders: string[]; note?: string; bad?: boolean; on: boolean; disabled?: boolean; onPick(): void }) {
+function ChooserRow({ name, commanders, art, note, bad, on, disabled, onPick }: { name: string; commanders: string[]; art?: SavedDeck['art']; note?: string; bad?: boolean; on: boolean; disabled?: boolean; onPick(): void }) {
   return (
     <li role="option" aria-selected={on} className={cx('chooser-row', on && 'on')}>
       <button type="button" disabled={disabled} onClick={onPick}>
-        <CommanderPortrait names={commanders} size="sm" />
+        <CommanderPortrait names={commanders} art={art} size="sm" />
         <span className="cr-text">
           <strong>{name}</strong>
           <span className="muted small">{commanders.join(' + ') || 'No commander'}</span>

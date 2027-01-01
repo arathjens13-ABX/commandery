@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createCardLookup, legalVersion, legalityIn, normalizeName, slugify } from '@commandery/shared';
+import { writeArtFiles } from './printings.js';
+import { createCardLookup, legalVersion, legalityIn, normalizeName, slugify, tokenArtId } from '@commandery/shared';
 import type {
   BracketData,
   CardDef,
@@ -544,6 +545,8 @@ function main(): void {
   sizes['brackets.json'] = writeJson('brackets.json', brackets);
   sizes['formats.json'] = writeJson('formats.json', banlists, true);
 
+  const art = writeArtFiles(OUT_DIR, new Set([...kept.map((c) => c.id), ...tokens.map((t) => tokenArtId(t.id))]));
+
   let forgeCommit = 'unknown';
   try {
     forgeCommit = execFileSync('git', ['-C', resolve(FORGE_RES, '../..'), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
@@ -581,6 +584,7 @@ function main(): void {
   console.log(`layouts: ${JSON.stringify(layouts)}`);
   const direct = (xs: { image?: { pic?: CardPicture } }[]) => `${xs.filter((x) => x.image?.pic).length} of ${xs.length}`;
   console.log(`pictures known without asking Scryfall: ${direct(clients)} cards, ${direct(clientTokens)} tokens`);
+  console.log(`printings to choose from: ${art.printings} of ${art.cards} cards and tokens`);
   console.log(`tokens: ${tokens.length} (${tokens.filter((t) => t.image).length} with image, ${ownPicture} of their own)`);
   console.log(`precons: ${precons.length}, unresolved precon cards: ${unresolved.length}`);
   console.log(`combos: ${combos.length} (skipped ${comboSkipped})`);

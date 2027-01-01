@@ -102,6 +102,9 @@ export function closeMenu(): void {
   useMenu.setState({ at: null });
 }
 
+/** Long presses an inner card has taken */
+const taken = new WeakSet<Event>();
+
 export function contextTrigger(items: () => MenuItem[], title?: () => string | undefined) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let start: { x: number; y: number } | null = null;
@@ -116,6 +119,8 @@ export function contextTrigger(items: () => MenuItem[], title?: () => string | u
       openMenu(e.clientX, e.clientY, items(), title?.());
     },
     onTouchStart: (e: TouchEvent) => {
+      if (taken.has(e.nativeEvent)) return;
+      taken.add(e.nativeEvent);
       const t = e.touches[0]!;
       start = { x: t.clientX, y: t.clientY };
       clear();

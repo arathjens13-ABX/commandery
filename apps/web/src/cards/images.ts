@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { pictureUrl, type CardPicture } from '@commandery/shared';
+import { pictureUrl, readArt, type ArtCode, type CardPicture, type ClientCard } from '@commandery/shared';
 import { idbGet, idbSet } from './idb';
 import { create } from 'zustand';
 import { useSettings } from '../lib/settings';
 import { useToasts } from '../net/stores';
+import { myArtOf, useMyArt } from './myArt';
 
 /** Card-art health */
 export const useImageHealth = create<{ failed: boolean; epoch: number; broken: ReadonlySet<string>; silent: boolean }>(() => ({ failed: false, epoch: 0, broken: new Set(), silent: false }));
@@ -25,11 +26,35 @@ export interface ImageSet {
 export interface ImageRef {
   scryfallSet: string;
   collectorNumber: string;
-  alts?: { scryfallSet: string; collectorNumber: string }[];
+  alts?: { scryfallSet: string; collectorNumber: string; pic?: CardPicture }[];
   pic?: CardPicture;
   /** Card name */
   name?: string;
   borrowed?: boolean;
+  /** Card id, for chosen art */
+  card?: string;
+  /** Art its owner chose */
+  deckArt?: ArtCode;
+  /** Always the usual picture */
+  plain?: boolean;
+  /** Japanese, textless */
+  hard?: boolean;
+}
+
+export const imageOf = (card: ClientCard, deckArt?: ArtCode): ImageRef => ({ ...(card.image ?? { scryfallSet: '', collectorNumber: '' }), name: card.name, card: card.id, ...(deckArt ? { deckArt } : {}) });
+
+/** Your own pick, then the owner's, then the usual picture */
+export function chosenRef(ref: ImageRef, mine: ArtCode | undefined): ImageRef {
+  if (ref.plain) return ref;
+  const art = readArt(mine) ?? readArt(ref.deckArt);
+  if (!art) return ref;
+  const { deckArt: _d, alts = [], ...usual } = ref;
+  return { ...art, name: ref.name, card: ref.card, alts: [usual, ...alts] };
+}
+
+export function useChosenRef<T extends ImageRef | undefined | null>(ref: T): T | ImageRef {
+  const mine = useMyArt((s) => myArtOf(s.by, ref?.card));
+  return ref ? chosenRef(ref, mine) : ref;
 }
 
 const keyOf = (r: ImageRef) => !r.scryfallSet ? `name:${(r.name ?? '').toLowerCase()}` : `${r.scryfallSet.toLowerCase()}/${r.collectorNumber.toLowerCase()}`;
@@ -361,7 +386,8 @@ export function cachedImage(ref: ImageRef | undefined | null): ImageSet | null |
 }
 
 /** React hook */
-export function useImageSet(ref: ImageRef | undefined | null): ImageSet | null {
+export function useImageSet(usual: ImageRef | undefined | null): ImageSet | null {
+  const ref = useChosenRef(usual);
   const off = useSettings((s) => s.textOnly);
   const epoch = useImageHealth((s) => s.epoch);
   const k = ref ? keyOf(ref) : '';

@@ -41,6 +41,7 @@ export function LobbyHero({ seated }: { seated?: boolean }) {
         name={deck ? deck.name : preconsError ? 'Could not load ready-made decks' : 'Loading decks...'}
         commanders={deck?.commanders ?? []}
         cards={cards}
+        art={deck?.saved?.art}
         identity={identity}
         slim={seated}
         className="lobby-hero"
@@ -142,7 +143,7 @@ function StripTile({ d, id, on, pinned, bracket, cover, onPick, onPin }: { d: St
   return (
     <div className={cx('ds-tile', on && 'on')}>
       <button type="button" className="ds-deck" aria-pressed={on} title={d.name} onClick={onPick}>
-        <CommanderPortrait names={cover ? [cover] : d.commanders.slice(0, 1)} size="sm" />
+        <CommanderPortrait names={cover ? [cover] : d.commanders.slice(0, 1)} art={d.kind === 'saved' ? useDecks.getState().decks.find((x) => x.id === d.id)?.art : undefined} size="sm" />
         <span className="ds-text">
           <span className="ds-name">{d.name}</span>
           <span className="ds-sub">

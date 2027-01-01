@@ -1,19 +1,20 @@
 import type { ReactNode } from 'react';
-import type { ClientCard } from '@commandery/shared';
+import type { ArtCode, ClientCard } from '@commandery/shared';
 import { artFocus, artPosition } from '../cards/artFocus';
-import { artCropUrl, useImageHealth, useImageSet } from '../cards/images';
+import { artCropUrl, imageOf, useChosenRef, useImageHealth, useImageSet } from '../cards/images';
 import { cx } from '../lib/util';
 import { ColorPips } from './ManaCost';
 
-function Art({ card }: { card: ClientCard }) {
-  const set = useImageSet(card.image);
+function Art({ card, art }: { card: ClientCard; art?: ArtCode }) {
+  const ref = useChosenRef(imageOf(card, art));
+  const set = useImageSet({ ...ref, plain: true });
   const full = set?.normal[0];
   const cropUrl = artCropUrl(set?.large?.[0] ?? full);
   const crop = useImageHealth((s) => cropUrl && s.broken.has(cropUrl)) ? null : cropUrl;
   if (!full) return null;
   return (
     <figure className="dh-art">
-      <img key={full} className={crop ? `frame-${set?.frame ?? 'none'}` : 'whole-card'} style={crop ? { objectPosition: artPosition(artFocus(card.image)) } : undefined} src={crop ?? full} alt="" draggable={false} />
+      <img key={full} className={crop ? `frame-${set?.frame ?? 'none'}` : 'whole-card'} style={crop ? { objectPosition: artPosition(artFocus(ref)) } : undefined} src={crop ?? full} alt="" draggable={false} />
       <figcaption>
         {set?.artist ? `Art by ${set.artist}. ` : ''}™ &amp; © Wizards of the Coast
       </figcaption>
@@ -23,7 +24,7 @@ function Art({ card }: { card: ClientCard }) {
 
 const plain = (s: string) => s.trim().toLowerCase();
 
-export function DeckHero({ name, commanders, cards, identity, meta, facts, aside, slim, className, children }: {
+export function DeckHero({ name, commanders, cards, identity, meta, facts, aside, slim, className, children, art }: {
   name: string;
   commanders: string[];
   cards: ClientCard[];
@@ -35,6 +36,7 @@ export function DeckHero({ name, commanders, cards, identity, meta, facts, aside
   slim?: boolean;
   className?: string;
   children?: ReactNode;
+  art?: Record<string, ArtCode>;
 }) {
   const leaders = commanders.join(' + ');
   return (
@@ -46,7 +48,7 @@ export function DeckHero({ name, commanders, cards, identity, meta, facts, aside
           </span>
         )}
         {cards.slice(0, 2).map((c) => (
-          <Art key={c.id} card={c} />
+          <Art key={c.id} card={c} art={art?.[c.id]} />
         ))}
       </div>
       <div className="dh-main">
