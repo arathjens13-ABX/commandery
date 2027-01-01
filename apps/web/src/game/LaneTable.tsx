@@ -60,8 +60,11 @@ function useStackCard() {
 
 const KIND: Record<StackItemView['kind'], string> = { spell: 'Spell', activated: 'Ability', triggered: 'Trigger' };
 
+/** Unite the Coalition */
+const countModes = (modes: string[]): string[] => [...new Set(modes)].map((m) => { const n = modes.filter((x) => x === m).length; return n > 1 ? `${m.replace(/\.$/, '')} ×${n}` : m; });
+
 function Tags({ it }: { it: StackItemView }) {
-  const t = [it.isCopy && 'Copy', it.x != null && `X = ${it.x}`, it.kicked && (it.kicked > 1 ? `Kicked x${it.kicked}` : 'Kicked'), it.alt, it.castFrom && it.castFrom !== 'hand' && `From ${it.castFrom}`, it.manual && 'Resolve by hand', ...(it.modes ?? [])].filter(Boolean) as string[];
+  const t = [it.isCopy && 'Copy', it.x != null && `X = ${it.x}`, it.kicked && (it.kicked > 1 ? `Kicked x${it.kicked}` : 'Kicked'), it.alt, it.castFrom && it.castFrom !== 'hand' && `From ${it.castFrom}`, it.manual && 'Resolve by hand', ...countModes(it.modes ?? [])].filter(Boolean) as string[];
   return t.length ? <span className="nx-tags">{t.map((x) => <span key={x}><GameText text={x} /></span>)}</span> : null;
 }
 

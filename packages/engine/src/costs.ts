@@ -56,7 +56,8 @@ function normalizeManaToken(t: string): string {
 }
 
 export function parseCosts(cost: string | undefined): ParsedCosts {
-  const key = cost ?? '';
+  // Arashi, the Sky Asunder
+  const key = (cost ?? '').replace(/\/NICKNAME>/g, '/CARDNAME>');
   let r = cache.get(key);
   if (r) return r;
   const out: ParsedCosts = { manaText: '', slots: [], hasX: false, tap: false, untap: false, parts: [], unsupported: [] };
@@ -175,7 +176,7 @@ function nOf(ctx: Ctx | undefined, g: G, ctrl: PlayerId, n: string, x: number): 
 export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefined, part: CostPart, ctx?: Ctx): GameObject[] {
   const fc = costFc(g, ctrl, source, ctx);
   // Osgir, the Reconstructor
-  const f = (part.filter ?? 'Card').replace(/\bcmcEQX\b/g, !ctx?.x && !ctx?.xSet ? 'cmcGE0' : `cmcEQ${ctx.x}`);
+  const f = (part.filter ?? 'Card').replace(/\+With(Same|Different)Names?\b/, '').replace(/\bcmcEQX\b/g, !ctx?.x && !ctx?.xSet ? 'cmcGE0' : `cmcEQ${ctx.x}`);
   const self = f === 'CARDNAME';
   switch (part.t) {
     case 'sac': case 'return': case 'exile': {
@@ -201,7 +202,10 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
       return (part.counter === 'sameGrave' ? all.filter((l) => l.length >= (parseInt(part.n, 10) || 1)) : all).flat();
     }
     case 'exiledToGrave': return g.s.players.flatMap((pl) => g.inZone('exile', pl.id)).filter((o) => matchesFilter(fc, f, o));
-    case 'exileFromHand': return g.inZone('hand', ctrl).filter((o) => (f === 'Hand' || matchesFilter(fc, f, o)) && o.id !== source?.id);
+    case 'exileFromHand':
+      // Masked Bandits
+      if (self) return source && source.zone === 'hand' ? [source] : [];
+      return g.inZone('hand', ctrl).filter((o) => (f === 'Hand' || matchesFilter(fc, f, o)) && o.id !== source?.id);
     // Craft
     case 'exileCtrlOrGrave': return [...g.battlefieldOf(ctrl), ...g.inZone('graveyard', ctrl)].filter((o) => o.id !== source?.id && matchesFilter(fc, f, o));
     case 'gainControl': return g.inZone('battlefield').filter((o) => o.controller !== ctrl && !o.phasedOut && matchesFilter(fc, f, o));
@@ -211,9 +215,23 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
   }
 }
 
+// Sphinx of the Chimes, Transmutation Font
+const nameRule = (part: CostPart) => /\+With(Same|Different)Names?\b/.exec(part.filter ?? '')?.[1];
+/** Cards that can still join `picked` */
+function namedChoices(g: G, cands: GameObject[], picked: GameObject[], rule: string, n: number): GameObject[] {
+  const rest = cands.filter((o) => !picked.includes(o));
+  if (rule === 'Different') {
+    const used = new Set(picked.map((o) => g.nameOf(o)));
+    const free = rest.filter((o) => !used.has(g.nameOf(o)));
+    return used.size + new Set(free.map((o) => g.nameOf(o))).size >= n ? free : [];
+  }
+  return rest.filter((o) => (picked.length ? g.nameOf(o) === g.nameOf(picked[0]) : cands.filter((c) => g.nameOf(c) === g.nameOf(o)).length >= n));
+}
+
 function graveCards(g: G, owner: PlayerId, source: GameObject | undefined, part: CostPart, ctx?: Ctx): GameObject[] {
   const fc = filterCtxFor(g, owner, source, ctx?.svars);
-  return g.inZone('graveyard', owner).filter((o) => matchesFilter(fc, part.filter ?? 'Card', o));
+  // Daniels, Temporal Agent
+  return g.inZone('graveyard', owner).filter((o) => (part.filter === 'CARDNAME' ? o.id === source?.id : matchesFilter(fc, part.filter ?? 'Card', o)));
 }
 
 /** Whose graveyards can pay it */
@@ -244,6 +262,8 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
         let c = costCandidates(g, ctrl, source, p, ctx).filter((o) => !used.has(o.id));
         if (p.t === 'tapXType' && source) c = c.filter((o) => !(o.id === source.id && pc.tap));
         if ((p.t === 'discard' || p.t === 'exileFromHand') && p.filter === 'Hand') { for (const o of c) used.add(o.id); break; }
+        const rule = nameRule(p);
+        if (rule && !namedChoices(g, c, [], rule, n).length) return false;
         if (c.length < n) return false;
         // reserve for subsequent parts
         for (const o of c.slice(0, n)) used.add(o.id);
@@ -566,7 +586,21 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
       case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileAnyGrave': case 'exiledToGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': case 'gainControl': {
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
         let chosen: GameObject[];
-        if ((p.t === 'discard' || p.t === 'exileFromHand') && p.filter === 'Hand') chosen = cands;
+        const rule = nameRule(p);
+        if (rule) {
+          chosen = [];
+          while (chosen.length < n) {
+            const from = namedChoices(g, cands, chosen, rule, n);
+            if (!from.length) return false;
+            let pick = from[0];
+            if (from.length > 1) {
+              const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${p.desc ?? 'a card'} (${chosen.length + 1} of ${n})`, sourceId: source?.id, from: from.map((o) => o.id), min: 1, max: 1, cancellable };
+              if (resp.kind === 'cancel') return false;
+              if (resp.kind === 'cards') pick = g.mustObj(resp.cards[0]);
+            }
+            chosen.push(pick);
+          }
+        } else if ((p.t === 'discard' || p.t === 'exileFromHand') && p.filter === 'Hand') chosen = cands;
         // CR 118.3
         else if (cands.length < n) return false;
         else if (p.filter === 'CARDNAME' || cands.length <= n) chosen = cands.slice(0, n);

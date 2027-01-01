@@ -133,7 +133,8 @@ function stackItemView(g: G, it: StackItem): StackItemView {
   if (it.kind === 'spell') { const o = g.obj(it.id); if (o?.cardId && !o.faceDown) v.cardId = o.cardId; }
   else { const o = g.obj(it.sourceId); if (o?.cardId && !o.faceDown) v.cardId = o.cardId; }
   if (it.x) v.x = it.x;
-  if (it.modes.length) v.modes = it.modes.map((m) => cleanText(it.svars[m]?.match(/SpellDescription\$ ([^|]*)/)?.[1]?.trim() ?? m, { name: it.sourceName }));
+  // Unite the Coalition: DBDamage~2
+  if (it.modes.length) v.modes = it.modes.map((m) => cleanText(it.svars[m.split('~')[0]]?.match(/SpellDescription\$ ([^|]*)/)?.[1]?.trim() ?? m, { name: it.sourceName }));
   if (it.alt) v.alt = it.alt;
   if (it.kicked) v.kicked = it.kicked;
   if (it.castFrom) v.castFrom = it.castFrom;

@@ -23,7 +23,7 @@ import { ManaPicker } from './ManaPicker';
 import { handChoice } from './handPick';
 import { allOf, costDemand, countOf, countTotal, handDemand, pickIsInstant, pickReady, suggestFromHand, toCounts, toMana, type ManaCounts } from './manaPick';
 import { flashProps } from './flash';
-import { MANA_ORDER, activeSpec, attackAllTo, blocksToResponse, cardsSelectionOk, manaTotal, objName, cardsStillPlayable, passActions, playerName, producedMana, purposeTitle, specsSatisfied, validateBlocks, type DecisionOf } from './helpers';
+import { MANA_ORDER, activeSpec, attackAllTo, blocksToResponse, cardsSelectionOk, manaTotal, objName, cardsStillPlayable, passActions, playerName, producedMana, purposeTitle, specsSatisfied, pickTarget, validateBlocks, type DecisionOf } from './helpers';
 import type { Interaction } from './interaction';
 import { mapKey, type KeyIntent } from './keymap';
 import { filterOptions, filterSortCards, groupByType, manaValue, prioritize, typeCounts, type CardSort, type PickCard } from './pickers';
@@ -555,7 +555,7 @@ function TargetsPanel({ d, title, ix, respond, view }: { d: DecisionOf<'chooseTa
     return o && o.zone === 'battlefield' ? (o.controller === view.you ? 'yours' : playerName(view, o.controller)) : '';
   };
   const extra = (r: TargetRef) => (r.kind === 'object' ? [whose(r), describePerm(view.objects[r.id])].filter(Boolean).join(' · ') : '');
-  const click = (r: TargetRef) => (r.kind === 'player' ? ix.onPlayerClick(r.id) : ix.onObjectClick(r.id));
+  const click = (r: TargetRef, spec: string) => ix.patch((s) => ({ targets: pickTarget(d.specs, s.targets, r, spec) }));
   const [filter, setFilter] = useState('');
   const many = d.specs.some((s) => s.legal.length > 12);
   const auto = autoConfirm && d.specs.length === 1 && d.specs[0]!.min === d.specs[0]!.max && d.specs[0]!.min >= 1;
@@ -591,12 +591,12 @@ function TargetsPanel({ d, title, ix, respond, view }: { d: DecisionOf<'chooseTa
             </div>
             <div className="row gap wrap chip-box">
               {chosen.map((r) => (
-                <button key={refKey(r)} className="chip chip-on" onClick={() => click(r)} title="Click to remove" {...(r.kind === 'object' ? flashProps(r.id) : {})}>
+                <button key={refKey(r)} className="chip chip-on" onClick={() => click(r, s.id)} title="Click to remove" {...(r.kind === 'object' ? flashProps(r.id) : {})}>
                   {name(r)} x
                 </button>
               ))}
               {rest.map(({ r, label }) => (
-                <button key={refKey(r)} className="chip" onClick={() => click(r)} {...(r.kind === 'object' ? flashProps(r.id) : {})}>
+                <button key={refKey(r)} className="chip" onClick={() => click(r, s.id)} {...(r.kind === 'object' ? flashProps(r.id) : {})}>
                   {label} <span className="muted">{extra(r)}</span>
                 </button>
               ))}
