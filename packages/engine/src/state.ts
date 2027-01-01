@@ -478,6 +478,8 @@ export function newTurnInfo(monarch?: PlayerId): TurnInfo {
 }
 
 export interface PlayGrant {
+  /** Osteomancer Adept */
+  raiseCost?: string;
   /** Chiss-Goria, Forge Tyrant */
   affinity?: string;
   /** "that spell has undaunted" (Durnan) */

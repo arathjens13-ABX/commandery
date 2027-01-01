@@ -71,6 +71,13 @@ describe('batch 306', () => {
     expect(p.all('Grizzly Bears').every((b) => b.tapped)).toBe(true);
   });
 
+  it('Osteomancer Adept casts from the graveyard by foraging', () => {
+    const p = new Play({ mine: ['Osteomancer Adept'], graveyard: ['Grizzly Bears', 'Shock', 'Shock', 'Shock'] });
+    p.activate('Osteomancer Adept').cast('Grizzly Bears');
+    expect(p.find('Grizzly Bears').counters['FINALITY']).toBe(1);
+    expect(p.game.g.inZone('graveyard', p.me)).toHaveLength(0);
+  });
+
   it('Gwenom pays life for the top card', () => {
     const p = new Play({ mine: ['Gwenom, Remorseless'], library: ['Forest', 'Craw Wurm'] });
     p.attack(['Gwenom, Remorseless']);

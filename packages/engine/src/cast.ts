@@ -833,7 +833,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
       cx.controller = player;
       try { if (!conditionOk(cx, { CheckSVar: gr.check.svar, ...(gr.check.cmp ? { SVarCompare: gr.check.cmp } : {}) })) continue; } catch { continue; }
     }
-    for (const id of left) { const prev = map.get(id); map.set(id, { free: gr.free || !!prev?.free, source: prev?.source ?? gr.source, ...(gr.altCost && !prev ? { altCost: gr.altCost } : {}), ...(prev?.anyMana ?? gr.anyMana ? { anyMana: prev?.anyMana ?? gr.anyMana } : {}) }); }
+    for (const id of left) { const prev = map.get(id); map.set(id, { free: gr.free || !!prev?.free, source: prev?.source ?? gr.source, ...(gr.altCost && !prev ? { altCost: gr.altCost } : {}), ...(gr.raiseCost && !prev ? { raiseCost: gr.raiseCost } : {}), ...(prev?.anyMana ?? gr.anyMana ? { anyMana: prev?.anyMana ?? gr.anyMana } : {}) }); }
   }
   for (const gr of g.s.nextSpellGrants ?? []) {
     if (!gr.free || gr.controller !== player || gr.turn !== g.s.turn) continue;
