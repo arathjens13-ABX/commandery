@@ -446,7 +446,7 @@ registerEffect('ChangeZone', {
           if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); if (p.ForgetChanged === 'True') { const at = ctx.remembered.indexOf(o.id); if (at >= 0) ctx.remembered.splice(at, 1); } imprintMoved(ctx, ab, m); if (holdHost && m.zone === 'exile') { if (g.obj(holdHost.id)?.zone !== 'battlefield') yield* releaseHeld(g, `${m.id}:${fromZone}`, '', holdHost.controller); else { const sp = (holdHost.special ??= {}); sp.holds = (sp.holds ? `${sp.holds},` : '') + `${m.id}:${fromZone}`; g.touch(); } } }
         }
         if (dest === 'library') placed = moved.map((o) => o.id);
-        if (moved.length) g.log(`${g.pn(searcher)} puts ${moved.map((o) => ((dest === 'hand' || dest === 'library' || (dest === 'exile' && p.ExileFaceDown === 'True')) && (origins.includes('library') || origins.includes('hand')) ? 'a card' : g.r(o))).join(', ')} ${dest === 'battlefield' ? 'onto' : 'into'} the ${dest}.`);
+        if (moved.length) { const what = moved.map((o) => ((dest === 'hand' || dest === 'library' || (dest === 'exile' && p.ExileFaceDown === 'True')) && (origins.includes('library') || origins.includes('hand')) ? 'a card' : g.r(o))).join(', '); g.log(dest === 'exile' ? `${g.pn(searcher)} exiles ${what}${p.AtRandom === 'True' ? ' at random' : ''}.` : `${g.pn(searcher)} puts ${what} ${dest === 'battlefield' ? 'onto' : 'into'} the ${dest}.`); }
       }
       // Mangara's Tome
       if (p.ShuffleChangedPile === 'True') for (let i = ctx.remembered.length - 1; i > 0; i--) { const j = g.int(i + 1); [ctx.remembered[i], ctx.remembered[j]] = [ctx.remembered[j], ctx.remembered[i]]; }

@@ -5,6 +5,18 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Fixed from game reports
+- **Fall from Favor** lets the creature untap while its controller is the monarch. It never did.
+- **Cemetery Protector, Cemetery Illuminator, Thought Prison, Godsend, Ashiok's Erasure and Circle of Confinement** compare spells with the card they exiled. They never matched.
+- **Prahv** stops your attacks once you have cast a spell that turn.
+
+### Clearer log for free copies and X spells
+From a report about Arcane Bombardment, which did what the card says but didn't show it.
+- **Cards exiled with a permanent** are listed when you look at it, for everyone: "Exiled with it: Expressive Iteration, Windfall".
+- **Spells with X** say their X in the log, and a choice to cast one for free says "X is 0" before you pick.
+- **Copies cast for free** are called copies, and a random exile says "at random".
+- **Spells that add mana and do something else**, such as Rousing Refrain, say how much mana they made.
+
 ### Bots waste less
 - **No more useless repeats.** Bots use an ability again only if it adds something. Mothdust Changeling gets flying once, before its own attack, instead of six times a turn. The same goes for other keywords, creature lands, crew, regeneration, and moving Equipment back and forth. Pumps such as Shivan Dragon still repeat, and hard bots now do that too.
 - **No more wiping their own board.** Bots pick an X for Mirror Entity that they can pay and that helps their team, or leave it alone. They look at Crypt Rats, Pestilence, Toxic Deluge and similar cards the same way.
