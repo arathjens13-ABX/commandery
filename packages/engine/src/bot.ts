@@ -10,13 +10,15 @@ import type { GameObject, StackItem } from './state.js';
 import { canBlock } from './combat.js';
 import { pw, tough, kw, isCreature, dmgOf, kills, survives, lifeOf, canAttackNow, isBounceLand, mulliganBottom, openingLands, wastedLand, worthDrawing } from './botSense.js';
 import { aimOf, givesEvasion, hardAction, hardDecide } from './botHard.js';
+import { bestX, idleTargets, payableX, pointless } from './botUseful.js';
 import { castObject } from './prepared.js';
 import { activatedAbilities } from './cast.js';
-import type { TargetAux } from './targeting.js';
+import { legalTargetsFor, type TargetAux } from './targeting.js';
+import { ctxForSource } from './values.js';
 import { pickOption } from './botPicks.js';
 import { type Politics, newPolitics, observe, foes, friendly, hash01, targetPreference, whoseTarget } from './botPolitics.js';
 
-interface Memory { tried: Set<string>; lastAction?: string; lastKey?: string; pol: Politics; used?: { turn: number; counts: Map<string, number> }; yes?: { turn: number; counts: Map<string, number> } }
+interface Memory { tried: Set<string>; lastAction?: string; lastKey?: string; pol: Politics; used?: { turn: number; counts: Map<string, number> }; yes?: { turn: number; counts: Map<string, number> }; did?: { turn: number; keys: Map<string, number>; last?: { card: ObjectId; ability: number } } }
 /** Chain of Smog */
 const MAX_SAME_YES = 20;
 /** Kiki-Jiki, Restoration Angel */
@@ -71,7 +73,52 @@ export function botRespond(game: Game, player: PlayerId, level: BotLevel = 'norm
   if (validateResponse(game.g, d, aux, resp) !== null) resp = defaultResponse(d, aux);
   const m = mem(game, d.player);
   if (resp.kind === 'cancel' && m.lastKey) m.tried.add(m.lastKey);
+  if (resp.kind === 'cancel' && m.did?.last) m.did.keys.set(useKey(m.did.last), (m.did.keys.get(useKey(m.did.last)) ?? 1) - 1);
+  if (d.kind === 'priority') {
+    const a = resp.kind === 'action' ? d.actions.find((x) => x.id === resp.actionId) : undefined;
+    if (m.did?.turn !== game.g.s.turn) m.did = { turn: game.g.s.turn, keys: new Map() };
+    m.did.last = a?.type === 'activate' ? { card: a.card, ability: a.ability } : undefined;
+    if (m.did.last) m.did.keys.set(useKey(m.did.last), (m.did.keys.get(useKey(m.did.last)) ?? 0) + 1);
+  }
   return resp;
+}
+
+const useKey = (a: { card: ObjectId; ability: number }) => `${a.card}:${a.ability}`;
+const usesOf = (g: G, m: Memory, a: { card: ObjectId; ability: number }) => (m.did?.turn === g.s.turn ? m.did.keys.get(useKey(a)) ?? 0 : 0);
+/** Shivan Dragon */
+function pumps(g: G, a: Extract<Decision, { kind: 'priority' }>['actions'][number]): boolean {
+  if (a.type !== 'activate' || !/\{[^TQ0}]+\}/.test(a.costText)) return false;
+  const o = g.s.objects[a.card];
+  const ab = o && activatedAbilities(chars(g, o))[a.ability];
+  return !!ab && /^Pump(All)?$/.test(ab.api) && /^\+?[1-9X]/.test(ab.params.NumAtt ?? '');
+}
+function useless(g: G, me: PlayerId, m: Memory, a: Extract<Decision, { kind: 'priority' }>['actions'][number]): boolean {
+  if (a.type !== 'activate' || a.isManaAbility) return false;
+  const o = g.s.objects[a.card];
+  const ab = o && activatedAbilities(chars(g, o))[a.ability];
+  if (!ab) return false;
+  const done = usesOf(g, m, a) > 0;
+  if (pointless(g, me, o, ab, done)) return true;
+  const svars = chars(g, o).svars;
+  const aim = ab.params.ValidTgts !== undefined ? aimOf(ab, svars) : null;
+  if (aim !== 'help' && aim !== 'hurt') return false;
+  const ctx = ctxForSource(g, o, svars);
+  ctx.controller = me;
+  let legal: TargetRef[];
+  try { legal = legalTargetsFor(ctx, ab); } catch { return false; }
+  const fits = legal.filter((t) => { const p = whoseTarget(g, t); return !!p && friendly(g, me, p) === (aim === 'help'); });
+  return fits.length > 0 && idleTargets(g, me, o, svars, ab, fits, givesEvasion(ab, svars), done).length === fits.length;
+}
+/** X for Mirror Entity, Crypt Rats */
+function boardX(g: G, me: PlayerId, m: Memory, d: Extract<Decision, { kind: 'chooseNumber' }>): DecisionResponse | null {
+  const o = d.purpose === 'x' && d.sourceId && !/for a cheaper cost/.test(d.prompt) ? g.s.objects[d.sourceId] : undefined;
+  if (!o) return null;
+  const c = chars(g, o);
+  const last = m.did?.last;
+  const ab = last?.card === o.id ? activatedAbilities(c)[last.ability] : c.abilities.find((a) => a.kind === 'SP');
+  const x = ab && bestX(g, me, o, c.svars, ab, d.min, last?.card === o.id ? Math.min(d.max, payableX(g, me, o, ab)) : d.max);
+  if (x === undefined) return null;
+  return x !== null ? { kind: 'number', value: x } : d.cancellable ? { kind: 'cancel' } : { kind: 'number', value: d.min };
 }
 
 /** The same card used over and over this turn */
@@ -97,6 +144,7 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
     const power = (id: ObjectId) => { const o = g.obj(id); return o ? chars(g, o).power ?? 0 : 0; };
     return { kind: 'cards', cards: fitPicks(d.rule, [...d.from].sort((a, b) => power(b) - power(a)), d.max) };
   }
+  if (d.kind === 'chooseNumber') { const r = boardX(g, me, m, d); if (r) return r; }
   if (level === 'hard') { const r = hardDecide({ g, me, pol: m.pol }, d, aux); if (r) return r; }
   /** Easy bots slip up */
   const slips = (p: number, what: string) => level === 'easy' && hash01(`${g.s.gameId}:${me}:${g.s.turn}:${what}`) < p;
@@ -109,16 +157,16 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
     case 'priority': {
       const s = g.s;
       const pass = d.actions.find((a) => a.type === 'pass' && !a.until) ?? d.actions[0];
-      const key = (id: string) => `${s.turn}:${s.step}:${s.stack.length}:${id}`;
+      const key = (a: (typeof d.actions)[number]) => `${s.turn}:${s.step}:${s.stack.length}:${a.id}${a.type === 'activate' && pumps(g, a) ? `:${usesOf(g, m, a)}` : ''}`;
       if (level === 'hard') {
-        const a = hardAction({ g, me, pol: m.pol }, d, (x) => !m.tried.has(key(x.id)));
-        m.lastKey = a ? key(a.id) : undefined;
+        const a = hardAction({ g, me, pol: m.pol }, d, (x) => !m.tried.has(key(x)) && !(s.stack.length === 0 && useless(g, me, m, x)));
+        m.lastKey = a ? key(a) : undefined;
         if (m.lastKey) m.tried.add(m.lastKey);
         return { kind: 'action', actionId: (a ?? pass).id };
       }
       const onlyLands = level === 'easy' && (s.activePlayer !== me || (s.turnInfo.cast[me]?.length ?? 0) > 0 || slips(0.25, 'cast'));
       const score = (a: (typeof d.actions)[number]): number => {
-        if (m.tried.has(key(a.id))) return -1;
+        if (m.tried.has(key(a))) return -1;
         switch (a.type) {
           case 'playLand': { const o = g.s.objects[a.card]; return o && wastedLand(g, me, o) ? -1 : 100; }
           case 'cast': {
@@ -147,7 +195,7 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
             return 50 + c;
           }
           case 'activate': {
-            if (a.isManaAbility || s.stack.length > 0) return -1;
+            if (a.isManaAbility || s.stack.length > 0 || useless(g, me, m, a)) return -1;
             const o = g.s.objects[a.card];
             const ab = o && activatedAbilities(chars(g, o))[a.ability];
             if (o && ab && givesEvasion(ab, chars(g, o).svars) && !(s.activePlayer === me && s.step === 'main1' && g.battlefieldOf(me).some((x) => canAttackNow(g, me, x)))) return -1;
@@ -168,7 +216,7 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
         if (sc > bs) { bs = sc; best = a; }
       }
       if (!best) { m.lastKey = undefined; return { kind: 'action', actionId: pass.id }; }
-      m.lastKey = key(best.id);
+      m.lastKey = key(best);
       m.tried.add(m.lastKey);
       return { kind: 'action', actionId: best.id };
     }
@@ -183,14 +231,14 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
       let anyBad = false;
       const prefs = targetPreference(g, m.pol, me);
       const who = (t: TargetRef) => whoseTarget(g, t);
-      const score = (t: TargetRef, hostile: boolean, api: string | undefined): number => {
+      const score = (t: TargetRef, hostile: boolean, api: string | undefined, evades: boolean): number => {
         const p = who(t);
         if (level === 'easy') return hash01(`${g.s.gameId}:${g.s.turn}:${t.id}`);
         let base = t.kind === 'object' ? cmcOfObj(g, t.id) : 0;
         const o = t.kind === 'object' ? g.s.objects[t.id] : undefined;
         if (o && (api === 'Tap' || (api === 'TapOrUntap' && hostile))) base = o.tapped ? -50 : isCreature(g, o) ? 1 + pw(g, o) : 0;
         else if (o && (api === 'Untap' || api === 'TapOrUntap')) base += o.tapped ? 50 : 0;
-        else if (o && api === 'Effect' && !hostile) base = canAttackNow(g, me, o) ? 50 + pw(g, o) : 0;
+        else if (o && evades && !hostile) base = canAttackNow(g, me, o) ? 50 + pw(g, o) : 0;
         if (!hostile) return base + (p === me ? 10 : 0);
         return base + 4 * (p ? prefs.get(p) ?? 0 : 0);
       };
@@ -201,7 +249,11 @@ function decide(game: GameImpl, g: G, d: Decision, aux: unknown, me: PlayerId, l
         const hostile = ab?.api === 'TapOrUntap' ? sp.legal.some(foesBody) : aim === 'hurt' || aim === 'help' ? aim === 'hurt' : sounds;
         const own = (t: TargetRef): boolean => { const p = who(t); return !!p && (hostile ? friendly(g, me, p) : p === me || friendly(g, me, p)); };
         const pref = sp.legal.filter((t) => (hostile ? !own(t) : own(t)));
-        const pick = pref.slice().sort((a, b) => score(b, hostile, ab?.api) - score(a, hostile, ab?.api));
+        const evades = !!ab && (ab.api === 'Effect' || givesEvasion(ab, ta!.svars));
+        const idle = new Set(src && ab ? idleTargets(g, me, src, ta!.svars, ab, pref, givesEvasion(ab, ta!.svars)) : []);
+        const pick = pref.slice().sort((a, b) => Number(idle.has(a)) - Number(idle.has(b)) || score(b, hostile, ab?.api, evades) - score(a, hostile, ab?.api, evades));
+        // Swiftfoot Boots
+        if (d.cancellable && sp.min > 0 && idle.size && idle.size === pref.length) { anyBad = true; break; }
         let chosen = pick.slice(0, Math.max(sp.min, Math.min(sp.max, 1)));
         if (chosen.length < sp.min) {
           if (d.cancellable) { anyBad = true; break; }

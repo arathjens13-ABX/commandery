@@ -12,6 +12,7 @@ import type { GameObject } from './state.js';
 import { legalTargetsFor, type TargetAux } from './targeting.js';
 import { ctxForSource, evalNum } from './values.js';
 import { type Politics, foes, friendly, targetPreference, whoseTarget } from './botPolitics.js';
+import { EVASION, addsNothing, onlyEvasion } from './botUseful.js';
 import { canAttackNow, cmcOf, dmgOf, isCreature, kills, kw, lifeOf, openingLands, pw, survives, tough, wastedLand } from './botSense.js';
 
 type D<K extends Decision['kind']> = Extract<Decision, { kind: K }>;
@@ -19,7 +20,6 @@ type Action = D<'priority'>['actions'][number];
 interface View { g: G; me: PlayerId; pol: Politics }
 
 // ------------------------------------------------------------------------------------------------ what things are worth
-const EVASION = ['Flying', 'Trample', 'Menace', 'Shadow', 'Horsemanship', 'Fear', 'Intimidate', 'Skulk'];
 export function worth(g: G, o: GameObject): number {
   const c = chars(g, o);
   if (c.types.includes('land')) return 2.5 + (c.supertypes.includes('Basic') ? 0 : 1);
@@ -47,7 +47,7 @@ const HURTFUL = new Set(['Destroy', 'DealDamage', 'Tap', 'GainControl', 'Exchang
 const targetStatics = (ab: ScriptAbility, svars: Record<string, string>): string[] =>
   ab.api === 'Effect' && ab.params.ValidTgts !== undefined ? (ab.params.StaticAbilities ?? '').split(',').map((n) => svars[n.trim()] ?? '') : [];
 /** Rogue's Passage */
-export const givesEvasion = (ab: ScriptAbility, svars: Record<string, string>): boolean => ab.api === 'Effect' && aimOf(ab, svars) === 'help';
+export const givesEvasion = (ab: ScriptAbility, svars: Record<string, string>): boolean => (ab.api === 'Effect' && aimOf(ab, svars) === 'help') || (onlyEvasion(ab) && ab.params.ValidTgts !== undefined);
 export function aimOf(ab: ScriptAbility, svars: Record<string, string>): Aim | null {
   const p = ab.params;
   // Word of Seizing
@@ -118,7 +118,7 @@ function helpScore(v: View, ab: ScriptAbility, t: TargetRef): number {
   if (!o) return 0;
   if (o.zone !== 'battlefield') return cardWorth(g, o.id) * mine;
   if (ab.api === 'Untap') return (o.tapped ? 3 + worth(g, o) : 0.1) * mine;
-  if (ab.api === 'Effect') return canAttackNow(g, p, o) ? pw(g, o) * mine : 0;
+  if (ab.api === 'Effect' || onlyEvasion(ab)) return canAttackNow(g, p, o) ? pw(g, o) * mine : 0;
   const sick = o.ctrlTs > (g.s.turnStartTs[o.controller] ?? 0) && !kw(g, o, 'Haste');
   const evasive = EVASION.some((k) => kw(g, o, k)) ? 2 : 0;
   return (worth(g, o) + evasive - (sick ? 1.5 : 0) + (o.commanderKey ? 1 : 0)) * mine;
@@ -134,7 +134,8 @@ function chooseTargets(v: View, d: D<'chooseTargets'>, aux: TargetAux | undefine
     if (!need) return null;
     const aim = aimOf(need.ab, aux.svars);
     if (!aim) return null;
-    const score = (t: TargetRef) => (aim === 'hurt' ? hurtScore(v, need.ab, t, need.num, prefs) : aim === 'help' ? helpScore(v, need.ab, t) : worthOfTarget(g, t));
+    const src = d.sourceId ? g.s.objects[d.sourceId] : undefined;
+    const score = (t: TargetRef) => (src?.zone === 'battlefield' && addsNothing(g, me, src, aux.svars, need.ab, false, t) ? 0 : aim === 'hurt' ? hurtScore(v, need.ab, t, need.num, prefs) : aim === 'help' ? helpScore(v, need.ab, t) : worthOfTarget(g, t));
     const ranked = sp.legal.map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s);
     const single = need.ab.params.DivideEvenly || aux.svars.IncreaseCost;
     const most = single ? Math.max(sp.min, Math.min(1, sp.max)) : sp.max;
@@ -172,6 +173,7 @@ function sweepScore(v: View, ab: ScriptAbility, src: GameObject, svars: Record<s
   const spec = p.ValidCards ?? p.ChangeType ?? 'Creature';
   const num = ab.api === 'DamageAll' ? amountOf(g, src, svars, p.NumDmg, x) : ab.api === 'PumpAll' ? Math.abs(amountOf(g, src, svars, p.NumDef, x) ?? 0) : undefined;
   const fc = filterCtxFor(g, me, src, svars);
+  fc.x = x;
   const hit = (o: GameObject) => {
     try { if (!matchesFilter(fc, spec, o)) return false; } catch { return false; }
     if (ab.api === 'DestroyAll' && kw(g, o, 'Indestructible')) return false;
@@ -198,7 +200,7 @@ function effectValue(v: View, o: GameObject, svars: Record<string, string>, root
       let legal: TargetRef[] = [];
       try { legal = legalTargetsFor(ctx, ab); } catch { continue; }
       const num = amountOf(g, o, svars, p.NumDmg ?? p.NumDef ?? p.LifeAmount, x);
-      const best = Math.max(0, ...legal.map((t) => (aim === 'hurt' ? hurtScore(v, ab, t, num, prefs) : aim === 'help' ? helpScore(v, ab, t) * (ab.api === 'Pump' ? 0.15 : ab.api === 'Effect' ? 0.4 : 0.6) : worthOfTarget(g, t))));
+      const best = Math.max(0, ...legal.map((t) => (o.zone === 'battlefield' && addsNothing(g, me, o, svars, ab, false, t) ? 0 : aim === 'hurt' ? hurtScore(v, ab, t, num, prefs) : aim === 'help' ? helpScore(v, ab, t) * (ab.api === 'Pump' ? 0.15 : ab.api === 'Effect' ? 0.4 : 0.6) : worthOfTarget(g, t))));
       if (!optional && aim === 'hurt' && best < 3.5 && p.TargetMin !== '0') blocked = true;
       if (!optional && best <= 0 && p.TargetMin !== '0') blocked = true;
       val += Math.min(best, 30);
