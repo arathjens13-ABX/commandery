@@ -292,7 +292,7 @@ body.phone-table .main { padding: 4px; }
 .decision-peek { padding: 3px 8px 5px; gap: 3px; }
 .decision-peek .decision-head { min-height: 30px; }
 .decision-peek .decision-body { gap: 4px; }
-.decision-peek .decision-body > :not(:has(.btn-primary, [data-peek])) { display: none; }
+.decision-peek .decision-body > :not(:has(.btn-primary, [data-peek]), [data-peek]) { display: none; }
 .decision-peek .decision-body .muted, .decision-peek .decision-body .kbd { display: none; }
 .decision-peek .decision-body .btn-primary .kbd, .decision-peek .decision-body [data-peek] .kbd { display: none; }
 .table-phone .decision-fold { min-width: 62px; font-size: 13px; }

@@ -1,4 +1,4 @@
-import { targetFate } from './pickFate.js';
+import { targetFate, targetSays } from './pickFate.js';
 import { cleanText } from './sanitize.js';
 import { describeFilter } from './text.js';
 // CR 608.2b
@@ -219,7 +219,11 @@ function targetAux(ctx: Ctx, list: TargetNeed[]): TargetAux {
   return { needs: list.map((n) => ({ ab: n.ab, num: num(n.ab.params.NumDmg ?? n.ab.params.NumDef ?? n.ab.params.LifeAmount) })), svars: ctx.svars };
 }
 
-const doesFor = (ctx: Ctx, n: TargetNeed): { does?: string } => { const does = targetFate(ctx, n.ab, n.max > 1); return does ? { does } : {}; };
+const doesFor = (ctx: Ctx, n: TargetNeed): { does?: string; says?: string } => {
+  const does = targetFate(ctx, n.ab, n.max > 1);
+  const says = does ? undefined : targetSays(ctx, n.ab, n.prompt);
+  return does ? { does } : says ? { says } : {};
+};
 
 /** CR 601.2c, 603.3d */
 export interface TargetRun { index: number; of: number; same?: Record<string, TargetRef[]> }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fateButton, fateTitle, type Decision } from '@commandery/shared';
 import type { GameImpl } from '../src/game.js';
 import { defaultResponse } from '../src/defaults.js';
+import { CARD_FATES, CARD_SAYS, cardFate } from '../src/cardFates.js';
 import { setup } from './boardSetup.js';
 import { actions, nameOf, pend, respond } from './helpers.js';
 
@@ -104,5 +105,39 @@ describe('every pick says what happens to it', () => {
     expect(fateTitle('Attach Sword to which creature?', 'attach Sword to')).toBe('Attach Sword to which creature?');
     expect(fateButton('Choose 2 permanents to sacrifice')).toBe('Sacrifice');
     expect(fateButton('X', 'put a +1/+1 counter on', 2)).toBe('Put a +1/+1 counter on them');
+  });
+
+  it('cards the script does not spell out are worded by hand', () => {
+    const { game } = setup(LANDS, ['Thunderwave', 'Soul Shatter'], []);
+    expect(cardFate('Soul Shatter', '')).toEqual({ does: 'sacrifice' });
+    expect(cardFate('The Mimeoplasm', 'Choose creature to copy')!.does).toBe('copy');
+    expect(cardFate('Serra Angel', '')).toBeUndefined();
+    for (const k of [...Object.keys(CARD_FATES), ...Object.keys(CARD_SAYS)]) {
+      const name = k.split('|')[0]!;
+      expect([...(game.g.db as unknown as { byId: Map<string, { faces: { name: string }[] }> }).byId.values()].some((c) => c.faces.some((f) => f.name === name)), name).toBe(true);
+    }
+  });
+  it('a target without words of its own gets the sentence from the card', () => {
+    const { game } = setup(['Adarkar Valkyrie', 'Grizzly Bears', 'Serra Angel'], [], []);
+    const d = asks(game, /Adarkar Valkyrie/, (x) => (x.kind === 'chooseTargets' ? ['Grizzly Bears'] : undefined)).find((x): x is Targets => x.kind === 'chooseTargets')!;
+    expect(d.specs[0]!.does).toBeUndefined();
+    expect(d.specs[0]!.says).toMatch(/dies this turn, return that card to the battlefield under your control\.$/);
+  });
+  it('a card that only has a target does not ask again', () => {
+    const { game } = setup([...LANDS, 'Cryptek', 'Ornithopter', 'Memnite', 'Grizzly Bears'], [], []);
+    const list = asks(game, /Cryptek/, (x) => (x.kind === 'chooseTargets' ? ['Memnite'] : undefined));
+    expect(list.filter((x) => x.kind === 'chooseTargets')).toHaveLength(1);
+    expect(cardAsks(list)).toEqual([]);
+  });
+  it('votes and piles say what comes of them', () => {
+    const vote = setup(LANDS, ["Council's Judgment"], ['Grizzly Bears', 'Serra Angel']);
+    expect(cardAsks(asks(vote.game, /^Cast Council/))[0]!.pick!.rest).toBe('Exile each permanent with the most votes or tied for most votes.');
+    const pile = setup(LANDS, ['Fact or Fiction'], [], ['Chaos Warp', 'Serra Angel', 'Grizzly Bears', 'Island', 'Forest']);
+    expect(cardAsks(asks(pile.game, /^Cast Fact/))[0]!.pick!.rest).toBe('Put one pile into your hand and the other into your graveyard.');
+  });
+  it('a chosen type or color says what it is for', () => {
+    const { game } = setup(LANDS, ['Door of Destinies'], []);
+    const d = asks(game, /^Cast Door of Destinies/).find((x) => x.kind === 'chooseOption')!;
+    expect(d.pick!.rest).toContain('of the chosen type');
   });
 });

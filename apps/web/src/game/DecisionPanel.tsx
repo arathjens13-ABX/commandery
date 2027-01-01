@@ -136,6 +136,7 @@ function Shell({ title, hint, children, kind, peek = true, windowed }: { title: 
   const payFor = cost?.creatures.filter((c) => c.state === 'now') ?? [];
   const srcId = payFor.length === 1 ? payFor[0]!.id : g.view.pending?.mine && !SRC_SKIP.has(kind) ? g.view.pending.decision.sourceId : undefined;
   const why = g.view.pending?.mine ? g.view.pending.decision.why : undefined;
+  const says = g.view.pending?.mine && (kind === 'options' || kind === 'number') ? g.view.pending.decision.pick?.rest : undefined;
   const srcObj = (payFor.length !== 1 && why?.card) || (srcId ? g.view.objects[srcId] : undefined);
   const srcCard = srcObj ? g.cardOf(srcObj) : null;
   return (
@@ -158,6 +159,7 @@ function Shell({ title, hint, children, kind, peek = true, windowed }: { title: 
       <div className="decision-body" hidden={!open && !compactDefault}>
         {cost && kind !== 'payfor' && <CombatCostRow cost={cost} />}
         {!windowed && <WhyRow title={title} />}
+        {says && says !== why?.text && <div className="pick-rest" data-peek=""><GameText text={says} /></div>}
         {children}
       </div>
     </div>
@@ -591,6 +593,7 @@ function TargetsPanel({ d, title, ix, respond, view }: { d: DecisionOf<'chooseTa
             <div>
               <strong><GameText text={only && ask !== title ? 'Targets' : fateTitle(readablePrompt(s.prompt), s.does)} /></strong> <span className="muted small">({s.min === s.max ? s.min : `${s.min}-${s.max}`})</span>
             </div>
+            {s.says && <div className="pick-rest" data-peek=""><GameText text={s.says} /></div>}
             <div className="row gap wrap chip-box">
               {chosen.map((r) => (
                 <button key={refKey(r)} className="chip chip-on" onClick={() => click(r, s.id)} title="Click to remove" {...(r.kind === 'object' ? flashProps(r.id) : {})}>

@@ -1,5 +1,6 @@
+import { cardSays } from '../pickFate.js';
 // Fact or Fiction, Steam Augury, Liliana of the Veil, Do or Die
-import type { PlayerId, ObjectId } from '@commandery/shared';
+import type { PlayerId, ObjectId, ScriptAbility } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
 import { svarAbility } from '../abilities.js';
@@ -20,6 +21,12 @@ function* pickPlayer(ctx: Ctx, def: string | undefined, fallback: PlayerId): Gen
   return resp.kind === 'options' && cands.includes(resp.ids[0]) ? resp.ids[0] : cands[0];
 }
 type Gen<T> = import('../util.js').Gen<T>;
+
+/** Fact or Fiction: what happens to the piles */
+const pilesSay = (ctx: Ctx, ab: ScriptAbility): { rest: string } | undefined => {
+  const rest = cardSays(ctx, ab, /\b(that|one|a|chosen|the other) piles?\b/i, 'other rest graveyard hand') ?? cardSays(ctx, ab, /\bpiles?\b/i, '');
+  return rest ? { rest } : undefined;
+};
 
 registerEffect('TwoPiles', {
   handledParams: ['Defined', 'DefinedCards', 'Separator', 'Chooser', 'ChosenPile', 'UnchosenPile', 'Zone', 'ValidCards', 'FaceDown', 'RememberChosen', 'KeepRemembered', 'StackDescription', 'DefinedPiles'],
@@ -42,7 +49,7 @@ registerEffect('TwoPiles', {
         const hidden = pile.length - open.length;
         return `Pile ${n}: ${[...open.map((o) => g.def(o)?.faces[0]?.name ?? 'a card'), ...(hidden ? [`${hidden} face-down card${hidden === 1 ? '' : 's'}`] : [])].join(', ') || 'empty'}`;
       };
-      const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a pile`, options: [{ id: '1', label: text(made[0], 1) }, { id: '2', label: text(made[1], 2) }], min: 1, max: 1, cancellable: false };
+      const resp = yield { kind: 'chooseOption', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a pile`, pick: pilesSay(ctx, ab), options: [{ id: '1', label: text(made[0], 1) }, { id: '2', label: text(made[1], 2) }], min: 1, max: 1, cancellable: false };
       const second = resp.kind === 'options' && resp.ids[0] === '2';
       g.log(`${g.pn(who)} chooses pile ${second ? 2 : 1}.`);
       yield* runPiles(ctx, p, made[second ? 1 : 0], made[second ? 0 : 1]);
@@ -58,7 +65,7 @@ registerEffect('TwoPiles', {
     pool = pool.map((o) => g.obj(o.id)!).filter(Boolean);
     const separator = yield* pickPlayer(ctx, p.Separator, owner);
     const chooser = yield* pickPlayer(ctx, p.Chooser, owner);
-    const pile1 = pool.length ? yield* chooseCards(ctx, separator, pool, 0, pool.length, `${ctx.sourceName}: separate the cards into two piles (the cards you pick are ${p.FaceDown === 'One' ? 'the face-down pile' : 'pile 1'})`) : [];
+    const pile1 = pool.length ? yield* chooseCards(ctx, separator, pool, 0, pool.length, `${ctx.sourceName}: separate the cards into two piles (the cards you pick are ${p.FaceDown === 'One' ? 'the face-down pile' : 'pile 1'})`, 'other', undefined, false, pilesSay(ctx, ab)) : [];
     const set1 = new Set(pile1.map((o) => o.id));
     const pile2 = pool.filter((o) => !set1.has(o.id));
     const hidden = p.FaceDown === 'True';
@@ -66,7 +73,7 @@ registerEffect('TwoPiles', {
     const oneDown = p.FaceDown === 'One';
     const label = (pile: GameObject[], n: number) => (hidden || (oneDown && n === 1) ? `Pile ${n} (${pile.length} ${oneDown ? 'face-down ' : ''}card${pile.length === 1 ? '' : 's'})` : `Pile ${n}: ${pile.length ? pile.map((o) => g.r(o)).join(', ') : 'empty'}`);
     g.log(`${g.pn(separator)} separates the cards into two piles${hidden ? '' : `: ${oneDown ? `${pile1.length} face down` : pile1.map((o) => g.r(o)).join(', ') || 'nothing'} / ${pile2.map((o) => g.r(o)).join(', ') || 'nothing'}`}.`);
-    const resp = yield { kind: 'chooseOption', purpose: 'other', player: chooser, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a pile`, options: [{ id: '1', label: label(pile1, 1) }, { id: '2', label: label(pile2, 2) }], min: 1, max: 1, cancellable: false };
+    const resp = yield { kind: 'chooseOption', purpose: 'other', player: chooser, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a pile`, pick: pilesSay(ctx, ab), options: [{ id: '1', label: label(pile1, 1) }, { id: '2', label: label(pile2, 2) }], min: 1, max: 1, cancellable: false };
     const first = !(resp.kind === 'options' && resp.ids[0] === '2');
     const chosen = first ? pile1 : pile2;
     const other = first ? pile2 : pile1;
@@ -116,7 +123,7 @@ registerEffect('MultiplePiles', {
       let left = (zone === 'battlefield' ? g.battlefieldOf(pl) : g.inZone(zone).filter((o) => o.owner === pl)).filter((o) => matchesFilter(fc, p.ValidCards ?? 'Card', o));
       const piles: GameObject[][] = [];
       for (let i = 1; i < n; i++) {
-        const pile = left.length ? yield* chooseCards(ctx, pl, left, 0, left.length, `${ctx.sourceName}: choose the cards for pile ${i} of ${n}${i === n - 1 ? ' (the rest are the last pile)' : ''}`) : [];
+        const pile = left.length ? yield* chooseCards(ctx, pl, left, 0, left.length, `${ctx.sourceName}: choose the cards for pile ${i} of ${n}${i === n - 1 ? ' (the rest are the last pile)' : ''}`, 'other', undefined, false, pilesSay(ctx, ab)) : [];
         piles.push(pile);
         left = left.filter((o) => !pile.includes(o));
       }

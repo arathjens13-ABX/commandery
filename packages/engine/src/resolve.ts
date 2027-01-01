@@ -1,4 +1,4 @@
-import { mayWords } from './pickFate.js';
+import { choiceSays, mayWords } from './pickFate.js';
 import { RestartSignal } from './util.js';
 // Running an ability chain
 import { addCounters } from './ops.js';
@@ -72,6 +72,16 @@ export function* runChain(ctx: Ctx, ab: ScriptAbility, key = '', inherited?: imp
     if (!sub) break;
     cur = sub.ab;
     curKey = sub.name;
+  }
+}
+
+/** What a named color, type, player or number is for */
+function* withSays(ctx: Ctx, ab: ScriptAbility, gen: Gen<void>): Gen<void> {
+  const says = choiceSays(ctx, ab);
+  let r = gen.next();
+  while (!r.done) {
+    const d = r.value;
+    r = gen.next(yield says && !d.pick && (d.kind === 'chooseOption' || d.kind === 'chooseNumber') ? { ...d, pick: { rest: says } } : d);
   }
 }
 
@@ -186,7 +196,7 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
     if (paid !== switched) return;
   }
   try {
-    yield* h.resolve(ctx, ab);
+    yield* /^(Choose(Player|Type|Color|Number|Direction|EvenOdd)|NameCard)$/.test(ab.api) ? withSays(ctx, ab, h.resolve(ctx, ab)) : h.resolve(ctx, ab);
   } catch (e) {
     if (e instanceof RestartSignal) throw e;
     if (e instanceof UnsupportedValue || e instanceof UnsupportedDefined || e instanceof EngineUnsupported) {

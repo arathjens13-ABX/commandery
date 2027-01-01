@@ -12,6 +12,17 @@ for (const size of [{ width: 1366, height: 768 }, { width: 820, height: 1180 }, 
   test.describe(`${size.width}x${size.height}`, () => {
     test.use({ viewport: size });
 
+    for (const [f, kind, words] of [['chooseTargets', 'target', 'dies this turn, return that card'], ['chooseOption', 'type', 'Creatures you control of the chosen type']] as const) {
+      test(`a ${kind} says what it is for`, async ({ page }) => {
+        const errs = watchErrors(page);
+        await open(page, `f=${f}&pick=says`);
+        const line = decision(page).locator('.pick-rest');
+        await expect(line).toContainText(words);
+        await expect(line).toBeInViewport();
+        expect(errs).toEqual([]);
+      });
+    }
+
     test('a pick on the table names the card and what it says', async ({ page }) => {
       const errs = watchErrors(page);
       await open(page, 'f=chooseCards&why=entering');
@@ -43,6 +54,7 @@ for (const size of [{ width: 1366, height: 768 }, { width: 820, height: 1180 }, 
       await open(page, 'f=chooseCards&why=long&pick=keep');
       await expect(decision(page).locator('.decision-title')).toHaveText('Choose a card to keep');
       await expect(decision(page).locator('.pick-rest')).toHaveText("What you don't pick is destroyed.");
+      await expect(decision(page).locator('.pick-rest')).toBeInViewport();
       await expect(decision(page).getByRole('button', { name: /^Keep/ })).toBeInViewport({ ratio: 0.9 });
     });
 

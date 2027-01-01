@@ -1,3 +1,4 @@
+import { cardFate } from '../cardFates.js';
 import { digPick } from '../pickFate.js';
 import { staticEffectMods } from './changeZone.js';
 import { addEffect } from '../effectsUtil.js';
@@ -160,7 +161,7 @@ registerEffect('DigMultiple', {
     const kinds = (p.ChangeValid ?? 'Card').split(',').map((x) => x.trim());
     const cands = top.filter((o) => kinds.some((k) => matchesFilter(fc, k, o)));
     const labels = kinds.map((k) => describeFilter(k));
-    const taken = yield* chooseCards(ctx, pl, cands, p.Optional === 'True' || p.ChangeLater === 'True' ? 0 : kinds.length, kinds.length, `${ctx.sourceName}: choose ${labels.map((k) => `a ${k} card`).join(' and ')}`, 'other', slotsRule(cands, labels, (o, i) => matchesFilter(fc, kinds[i], o)), false, p.ChangeLater === 'True' ? undefined : digPick(ctx, { ...ab, params: { ...p, LibraryPosition2: p.LibraryPosition ?? '-1' } }, pl, pl, top.length - kinds.length));
+    const taken = yield* chooseCards(ctx, pl, cands, p.Optional === 'True' || p.ChangeLater === 'True' ? 0 : kinds.length, kinds.length, `${ctx.sourceName}: choose ${labels.map((k) => `a ${k} card`).join(' and ')}`, 'other', slotsRule(cands, labels, (o, i) => matchesFilter(fc, kinds[i], o)), false, p.ChangeLater === 'True' ? cardFate(ctx.sourceName, '') : digPick(ctx, { ...ab, params: { ...p, LibraryPosition2: p.LibraryPosition ?? '-1' } }, pl, pl, top.length - kinds.length));
     // ChangeLater$: Green Sun's Twilight
     if (p.ChangeLater === 'True') {
       for (const o of taken) ctx.remembered.push(o.id);

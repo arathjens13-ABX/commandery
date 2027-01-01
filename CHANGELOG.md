@@ -85,6 +85,9 @@ Found by playing the most popular Commander combos through the game.
 - **It also says what happens to the other cards**, such as "The other 3 cards go on the bottom of your library" or "What you don't pick is sacrificed".
 - **Yes or no questions** that only said "do you want to do this?" say what yes does (Path to Exile).
 - **Expressive Iteration** exiled the card you chose for the bottom of your library. That card now goes to the bottom, also with Jace, the Mind Sculptor, Petals of Insight, Lantern of Revealing and about 19 more.
+- **Unusual cards too:** about 130 cards whose pick is only explained in their text (Sylvan Library, Killing Wave, Forcefield) are worded one by one. Other targets show the sentence from the card.
+- **Colors, creature types, players, numbers, card names, votes and piles** say what they are for ("Exile each permanent with the most votes").
+- **Cryptek, Rushed Rebirth, Hazduhr the Abbot** and a few more no longer ask you to "choose a card" again after you picked the target.
 
 ### Small table annoyances
 - **Buttons for abilities say what they cost:** "Cost: Sacrifice a creature" on Ashnod's Altar, life, counters, cards to discard, and +1 or -3 on planeswalkers. The pay window uses the same words.

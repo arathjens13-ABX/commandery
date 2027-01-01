@@ -49,7 +49,10 @@ registerEffect('ChooseCard', {
       const fc = filterCtxOf(ctx);
       fc.controller = ctx.controller;
       let pool: GameObject[];
-      if (p.DefinedCards) pool = resolveDefined(ctx, p.DefinedCards).objects.filter((o) => g.obj(o.id));
+      // Cryptek, Hazduhr the Abbot
+      const aimed = p.ValidTgts !== undefined && !/^(Player|Opponent)\b/.test(p.ValidTgts) && !p.Choices && /^(Targeted)?$/.test(p.DefinedCards ?? '');
+      if (aimed) pool = ctx.targets.flatMap((t) => (t.kind === 'object' ? g.obj(t.id) ?? [] : []));
+      else if (p.DefinedCards) pool = resolveDefined(ctx, p.DefinedCards).objects.filter((o) => g.obj(o.id));
       else pool = zones.flatMap((z) => (z === 'battlefield' ? g.inZone('battlefield') : g.inZone(z as GameObject['zone'])));
       if (p.Choices) pool = pool.filter((o) => matchesFilter(fc, p.Choices, o));
       if (p.ControlledByPlayer) {
@@ -97,7 +100,8 @@ registerEffect('ChooseCard', {
       let chosen: GameObject[];
       // Sigarda's Vanguard
       const differ = p.WithDifferentPowers === 'True' ? 'power' : p.WithDifferentManaValues === 'True' ? 'mana value' : undefined;
-      if (p.AtRandom === 'True') {
+      if (aimed && max >= pool.length) chosen = [...pool];
+      else if (p.AtRandom === 'True') {
         chosen = g.shuffleArr([...pool]).slice(0, Math.min(max, pool.length));
       } else if (p.ControlAndNot === 'True') {
         // Call to the Void

@@ -1,8 +1,11 @@
 // What happens to what you pick
 import type { PickFate, PlayerId, ScriptAbility } from '@commandery/shared';
 import type { Ctx } from './registry.js';
+import { CARD_SAYS, cardFate } from './cardFates.js';
+import { chars } from './characteristics.js';
 import { chainOf, svarAbility } from './abilities.js';
 import { counterWord } from './costWords.js';
+import { cleanText } from './sanitize.js';
 import { describeFilter } from './text.js';
 
 type P = Record<string, string | undefined>;
@@ -208,7 +211,7 @@ function laterStep(ctx: Ctx, ab: ScriptAbility, mark: RegExp, o: FateOpts): Pick
     // Echoing Truth
     const named = (k: string) => o.target === true && /Targeted\.Self|^Targeted\b|sharesNameWith/.test(p[k] ?? '');
     const hit = (k: string) => mark.test(p[k] ?? '') && (named(k) || !not.test(p[k]!));
-    const asked = Object.keys(p).some((k) => k.startsWith('Condition')) && !(mark.test(p.ConditionDefined ?? '') && p.ConditionPresent === 'Card' && p.ConditionCompare === undefined);
+    const asked = Object.keys(p).some((k) => k.startsWith('Condition')) && !(mark.test(p.ConditionDefined ?? '') && p.ConditionPresent === 'Card' && /^((GE|EQ)1)?$/.test(p.ConditionCompare ?? ''));
     // Barrin's Spite, Divine Reckoning
     if (SUBJECT.some((k) => not.test(p[k] ?? '') && !named(k))) {
       if (o.target) return does ? { does } : undefined;
@@ -236,11 +239,103 @@ function laterStep(ctx: Ctx, ab: ScriptAbility, mark: RegExp, o: FateOpts): Pick
   return does ? { does } : undefined;
 }
 
+const nameOfDefined = (ctx: Ctx, d: string | undefined): string => (d === 'Self' || d === undefined ? ctx.sourceName : 'it');
+
+/** A player target that the script uses for something else than its own step */
+function playerStep(ctx: Ctx, ab: ScriptAbility): string | undefined {
+  const p: P = ab.params;
+  const aimed = (v: string | undefined) => /\bTargeted(Player)?\b|ThisTargetedPlayer|ParentTarget/.test(v ?? '');
+  const from = p.Defined === undefined || aimed(p.Defined);
+  switch (ab.api) {
+    case 'Token': return p.TokenOwner !== undefined && aimed(p.TokenOwner) ? `create ${p.TokenAmount === undefined || p.TokenAmount === '1' ? 'a token' : 'tokens'}` : undefined;
+    case 'Dig': {
+      if (!from) return undefined;
+      const n = amount(ctx, p.DigNum);
+      return `${p.DestinationZone === 'Exile' && p.ChangeNum === 'All' ? 'exile' : p.Reveal === 'True' ? 'reveal' : 'look at'} the top ${n === '1' ? 'card' : `${n} cards`} of the library of`;
+    }
+    case 'GainControl':
+      if (p.NewController && aimed(p.NewController)) return `gain control of ${nameOfDefined(ctx, p.Defined)}`;
+      return aimed(p.AllValid) || /TargetedPlayerCtrl|ControlledBy Targeted/.test(p.AllValid ?? '') ? 'take permanents from' : undefined;
+    case 'RevealHand': return from ? `${p.Look === 'True' ? 'look at' : 'reveal'} the hand of` : undefined;
+    case 'Reveal': return from ? 'reveal cards from the hand of' : undefined;
+    case 'DigUntil': case 'PeekAndReveal': return from ? 'reveal cards from the library of' : undefined;
+    case 'RearrangeTopOfLibrary': return 'reorder the top cards of the library of';
+    case 'TapAll': return 'tap permanents of';
+    case 'UntapAll': return 'untap permanents of';
+    case 'DestroyAll': return 'destroy permanents of';
+    case 'DamageAll': return 'deal damage to the creatures of';
+    case 'PutCounterAll': return 'put counters on the permanents of';
+    case 'PumpAll': return boost(ctx, p) ? `${boost(ctx, p)} the creatures of` : 'affect the creatures of';
+    case 'AnimateAll': return 'change the permanents of';
+    case 'ControlPlayer': return 'control for a turn';
+    case 'ExchangeLife': case 'ExchangeLifeVariant': return 'exchange life totals with';
+    case 'SetLife': return from ? 'change the life total of' : undefined;
+    case 'SkipPhase': return 'make skip a step';
+    case 'BecomeMonarch': return 'become the monarch';
+    case 'Radiation': return 'get rad counters';
+    case 'Shuffle': return 'shuffle the library of';
+    case 'Scry': return 'scry';
+    case 'LosesGame': return 'lose the game';
+    case 'Clash': return 'clash with';
+    case 'Heist': return 'heist from';
+    case 'Blight': return 'blight';
+    default: return undefined;
+  }
+}
+
+/** Object targets with a role of their own */
+function objectStep(ctx: Ctx, ab: ScriptAbility): string | undefined {
+  const p: P = ab.params;
+  switch (ab.api) {
+    case 'Token': return p.AttachedTo && /Targeted/.test(p.AttachedTo) ? 'attach the new token to' : undefined;
+    case 'GainControl': return p.NewController ? 'give to another player' : undefined;
+    case 'MoveCounter': return p.Source !== undefined ? 'move counters onto' : 'move counters from';
+    case 'Attach': return p.Defined === 'Self' ? `attach to ${ctx.sourceName}` : undefined;
+    case 'ExchangeControl': return p.Defined === 'Self' ? `exchange for ${ctx.sourceName}` : 'exchange control of';
+    case 'AlterAttribute': {
+      const a = p.Attributes ?? '';
+      const words: Record<string, string> = { Suspected: 'suspect', Prepared: 'prepare', Saddled: 'saddle' };
+      return p.Activate === 'False' ? undefined : words[a];
+    }
+    case 'Pump': return p.KWChoice ? `give ${p.KWChoice.toLowerCase().split(',').join(' or ')} to` : /^([A-Z][a-z]+( [a-z]+)?):/.test(p.KW ?? '') ? `give ${p.KW!.split(':')[0]!.toLowerCase()} to` : undefined;
+    case 'Animate': return p.Power !== undefined && p.Toughness !== undefined ? 'change the power and toughness of' : p.Power !== undefined ? 'change the power of' : undefined;
+    case 'AddOrRemoveCounter': return 'add or remove a counter on';
+    case 'ChangeText': return 'change the text of';
+    case 'ExchangeTextBox': return 'exchange text boxes with';
+    case 'ExchangePower': return 'exchange power with';
+    case 'BecomesBlocked': return 'make blocked';
+    case 'ChangeCombatants': return 'make attack someone else';
+    case 'Unattach': return 'unattach';
+    case 'UnlockDoor': return 'unlock a door of';
+    case 'Assimilate': return 'assimilate';
+    case 'LookAt': return 'look at';
+    case 'Manifest': return 'manifest';
+    case 'Regenerate': return 'regenerate';
+    default: return undefined;
+  }
+}
+
 export function targetFate(ctx: Ctx, ab: ScriptAbility, many: boolean): string | undefined {
   const p: P = ab.params;
-  const o: FateOpts = { many, target: true, who: ctx.controller, player: /^(Player|Opponent)\b/.test(p.ValidTgts ?? '') && !/[,]/.test(p.ValidTgts!) };
+  const player = /^(Player|Opponent)\b/.test(p.ValidTgts ?? '') && !/[,]/.test(p.ValidTgts!);
+  const o: FateOpts = { many, target: true, who: ctx.controller, player };
   const elsewhere = (p.Defined !== undefined && !/Target/.test(p.Defined) && ab.api !== 'Fight') || (ab.api === 'Effect' && !/Target/.test(p.RememberObjects ?? ''));
-  return (elsewhere ? undefined : actsOn(ctx, ab, o)) ?? laterStep(ctx, ab, /\b(Parent)?Target(ed)?\b/, o)?.does;
+  return (elsewhere ? undefined : actsOn(ctx, ab, o)) ?? (player ? playerStep(ctx, ab) : objectStep(ctx, ab)) ?? laterStep(ctx, ab, /\b(Parent)?Target(ed)?\b/, o)?.does;
+}
+
+/** What the card does with a chosen color, type, player, number or name */
+export function choiceSays(ctx: Ctx, ab: ScriptAbility): string | undefined {
+  const known = CARD_SAYS[`${ctx.sourceName}|${ab.api}`];
+  if (known) return known;
+  const kind = { ChooseColor: 'color', ChooseType: 'type', ChoosePlayer: 'player', ChooseNumber: 'number', NameCard: 'name', ChooseDirection: 'direction', ChooseEvenOdd: 'quality' }[ab.api] ?? 'choice';
+  const used = new RegExp(`\\b(chosen ([\\w ]+ )?${kind}s?|(that|the noted) ${kind}|${kind === 'player' ? 'that opponent|chosen opponent' : kind === 'name' ? 'chosen name|that name' : `last chosen ${kind}`})\\b`, 'i');
+  return cardSays(ctx, ab, used, '') ?? cardSays(ctx, ab, /\b(choose|chosen|choice|name)\b/i, kind)
+    ?? cardSays(ctx, ab, { player: /\b(opponent|player|fateseal)\b/i, number: /\b(any (amount|number)|number|amount|up to|pays?)\b/i }[kind] ?? new RegExp(kind, 'i'), kind);
+}
+
+/** What the card says about a target without words of its own */
+export function targetSays(ctx: Ctx, ab: ScriptAbility, prompt: string): string | undefined {
+  return cardSays(ctx, ab, /(?<!\b(that|the|could|can|would|new) )\btargets?\b/i, prompt);
 }
 
 /** Tragic Arrogance: the step after the whole loop */
@@ -249,11 +344,37 @@ function loopAround(ctx: Ctx, ab: ScriptAbility): ScriptAbility | undefined {
   return all.find((x) => x?.params?.RepeatSubAbility !== undefined && svarAbility(ctx.svars, x.params.RepeatSubAbility)?.raw === ab.raw);
 }
 
+/** The sentence on the card that holds the pick */
+export function cardSays(ctx: Ctx, ab: ScriptAbility, about: RegExp, prompt: string): string | undefined {
+  const obj = ctx.source ?? ctx.sourceLki?.obj;
+  let oracle = '';
+  try { oracle = obj ? chars(ctx.g, obj).text : ''; } catch {}
+  const own = ctx.g.asking?.at(-1)?.text ?? '';
+  const words = prompt.toLowerCase().match(/[a-z]{4,}/g)?.filter((w) => !/^(select|choose|target|card|cards|with|that|your|another|other)$/.test(w)) ?? [];
+  let spare: string | undefined;
+  for (const text of [cleanText(ab.params.SpellDescription ?? '', { name: ctx.sourceName }), own, oracle]) {
+    const lines = text.replace(/\s*\([^()]*\)/g, '').split('\n').map((l) => l.match(/[^.]+(?:\.(?=\S)[^.]+)*\.?["”]?/g)?.map((x) => x.trim()).filter(Boolean) ?? []);
+    const all = lines.flatMap((l) => l.map((x, i) => ({ x, next: l[i + 1] ?? '', after: l[i + 2] ?? '', score: words.filter((w) => x.toLowerCase().includes(w)).length }))).filter((y) => about.test(y.x) && !/—$/.test(y.x));
+    const best = all.sort((a, b) => b.score - a.score)[0];
+    if (!best) continue;
+    const bare = /(^|[,—:] |• )(then |you |each player )?(chooses?|select)\b[^,]*$/i.test(best.x.replace(/\.$/, ''));
+    if ((bare && !best.next) || /^[a-z]|[^."”!]$/.test(best.x)) { spare ??= best.x; continue; }
+    const follows = (x: string) => /^(It|That|They|Those|He|She|If|For each|You|Then|Otherwise|Until)\b/.test(x);
+    const more = bare || follows(best.next) ? ` ${best.next}${follows(best.after) ? ` ${best.after}` : ''}` : '';
+    return (best.x + more).trim();
+  }
+  return spare;
+}
+
 export function chosenFate(ctx: Ctx, ab: ScriptAbility, who: PlayerId, many: boolean): PickFate | undefined {
   const marks = ['ChosenCard', ...(ab.params.RememberChosen === 'True' ? ['Remembered'] : []), ...(ab.params.ImprintChosen === 'True' ? ['Imprinted'] : [])];
   const mark = new RegExp(marks.join('|'));
   const loop = loopAround(ctx, ab);
-  return laterStep(ctx, ab, mark, { many, who }) ?? (loop ? laterStep(ctx, loop, mark, { many, who }) : undefined);
+  const title = ab.params.ChoiceTitle ?? '';
+  const known = cardFate(ctx.sourceName, title) ?? laterStep(ctx, ab, mark, { many, who }) ?? (loop ? laterStep(ctx, loop, mark, { many, who }) : undefined);
+  if (known) return known;
+  const rest = cardSays(ctx, ab, /\b(choose|chosen|choice)/i, title);
+  return rest ? { rest } : undefined;
 }
 
 /** Path to Exile: a yes or no question without words of its own */
@@ -262,13 +383,13 @@ export function mayWords(ctx: Ctx, ab: ScriptAbility, who: PlayerId): string | u
   const it = (does: string | undefined) => (does ? (/ (on|to|of|with|from|among)$/.test(does) ? `${does} it` : does) : undefined);
   if (ab.api === 'ChooseCard') {
     const f = chosenFate(ctx, ab, who, false);
-    return f ? `${(p.ChoiceTitle ?? 'choose a card').replace(/^(You may )?[cC]hoose/, 'choose')} to ${f.does}` : undefined;
+    return f?.does ? `${(p.ChoiceTitle ?? 'choose a card').replace(/^(You may )?[cC]hoose/, 'choose')} to ${f.does}` : undefined;
   }
   if (ab.api === 'ChangeZone' && p.ValidTgts === undefined && p.Defined === undefined && p.ChangeType !== undefined) {
     const f = searchFate(ctx, ab, who, who, false);
     const what = p.ChangeTypeDesc ?? describeFilter(p.ChangeType, 'card', false);
     const n = p.ChangeNum === undefined || p.ChangeNum === '1' ? an(what) : `up to ${amount(ctx, p.ChangeNum)} cards (${what})`;
-    if (!f || p.Origin === undefined || p.Origin.includes(',')) return undefined;
+    if (!f?.does || p.Origin === undefined || p.Origin.includes(',')) return undefined;
     const place = p.Origin.toLowerCase();
     return place === 'library' ? `search your library for ${n} to ${f.does}` : `choose ${n} ${place === 'battlefield' ? 'on the battlefield' : place === 'exile' ? 'in exile' : `in your ${place}`} to ${f.does}`;
   }
@@ -279,6 +400,8 @@ export function mayWords(ctx: Ctx, ab: ScriptAbility, who: PlayerId): string | u
 
 /** One ability that acts on its own Choices$ */
 export function choiceFate(ctx: Ctx, ab: ScriptAbility, who: PlayerId, many = false): PickFate | undefined {
+  const known = cardFate(ctx.sourceName, ab.params.ChoiceTitle ?? '');
+  if (known) return known;
   const does = actsOn(ctx, ab, { many, who });
   return does ? { does } : undefined;
 }
@@ -292,7 +415,7 @@ export function digPick(ctx: Ctx, ab: ScriptAbility, who: PlayerId, owner: Playe
   const p: P = ab.params;
   const o: FateOpts = { who, owner };
   const does = digFate(ctx, p, o);
-  if (!does) return undefined;
+  if (!does) return cardFate(ctx.sourceName, '');
   if (left <= 0) return { does };
   const others = left === 1 ? 'The other card' : `The other ${left} cards`;
   const top = (p.DestinationZone2 ?? 'Library') === 'Library' && p.LibraryPosition2 === '0';
@@ -318,8 +441,8 @@ export function searchFate(ctx: Ctx, ab: ScriptAbility, who: PlayerId, owner: Pl
   // Gifts Ungiven
   if (p.Origin === 'Library' && p.Destination === 'Library' && p.LibraryPosition === undefined && p.SubAbility !== undefined) {
     const later = p.RememberChanged === 'True' ? laterStep(ctx, ab, /Remembered/, { ...o, owner: undefined }) : undefined;
-    return later ?? (p.Reveal === 'True' ? { does: 'reveal' } : undefined);
+    return cardFate(ctx.sourceName, p.SelectPrompt ?? '') ?? later ?? (p.Reveal === 'True' ? { does: 'reveal' } : undefined);
   }
   const does = zoneFate(ctx, p.Origin === 'Library' && p.Destination === 'Library' ? { ...p, LibraryPosition: p.LibraryPosition ?? '0' } : p, o);
-  return does ? { does } : undefined;
+  return does ? { does } : cardFate(ctx.sourceName, p.SelectPrompt ?? 'Choose a card');
 }

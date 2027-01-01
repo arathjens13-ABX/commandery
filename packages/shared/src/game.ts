@@ -296,6 +296,7 @@ export interface TargetSpec {
   id: string;
   prompt: string;
   does?: string;
+  says?: string;
   min: number;
   max: number;
   legal: TargetRef[];
@@ -408,7 +409,7 @@ export interface AskWhy {
 /** What happens to what you pick */
 export interface PickFate {
   /** "put into your hand", "exile", "deal 3 damage to" */
-  does: string;
+  does?: string;
   rest?: string;
 }
 
