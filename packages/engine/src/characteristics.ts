@@ -552,9 +552,18 @@ export function chars(g: G, o: GameObject): Chars {
     if (c.keywords.includes('Changeling')) c.allCreatureTypes = true;
     const cantHave: string[] = [];
     for (const layer of LAYERS) {
+      let waiting: EffInst[] = [], changed = false;
       for (const e of effs) {
         if (!layerRelevant(e, layer)) continue;
-        if (affects(g, e, o)) { applyInstLayerPart(g, e, o, c, layer); if (layer === 'ability' && e.mods?.cantHaveKeywords) cantHave.push(...e.mods.cantHaveKeywords); }
+        if (affects(g, e, o)) { applyInstLayerPart(g, e, o, c, layer); if (layer === 'ability' && e.mods?.cantHaveKeywords) cantHave.push(...e.mods.cantHaveKeywords); changed = waiting.length > 0; }
+        else if (layer === 'type') waiting.push(e);
+      }
+      // CR 613.8: Toph, the First Metalbender
+      while (changed) {
+        const next = waiting.find((e) => affects(g, e, o));
+        if (!next) break;
+        applyInstLayerPart(g, next, o, c, layer);
+        waiting = waiting.filter((e) => e !== next);
       }
       if (layer === 'ability') {
         // CR 701.54c

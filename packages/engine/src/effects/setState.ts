@@ -1,3 +1,4 @@
+import { faceDownShape } from '../ops.js';
 import { evalNum } from '../values.js';
 import { removeEffects } from '../effectsUtil.js';
 // CR 701.28, 701.40, 702.37e
@@ -81,12 +82,8 @@ registerEffect('SetState', {
         removeEffects(g, (e) => !!e.ends?.faceDown && !!e.objs?.includes(o.id));
         // Cyber Conversion
         const p = ab.params;
-        if (p.FaceDownSetType || p.FaceDownPower || p.FaceDownToughness) {
-          const sp = (o.special ??= {});
-          if (p.FaceDownSetType) sp.fdTypes = p.FaceDownSetType;
-          if (p.FaceDownPower) sp.fdPower = parseInt(p.FaceDownPower, 10) || 0;
-          if (p.FaceDownToughness) sp.fdToughness = parseInt(p.FaceDownToughness, 10) || 0;
-        }
+        const shape = faceDownShape(p);
+        if (shape) o.special = { ...o.special, ...shape };
         g.touch();
         g.log(`A permanent is turned face down.`);
         emit(g, { type: 'TurnFaceDown', card: o.id, player: o.controller });

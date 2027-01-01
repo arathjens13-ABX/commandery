@@ -67,3 +67,6 @@ export function renameClashes(f: CardFace, taken: Record<string, string>, tag: s
   return { ...f, abilities: f.abilities.map(fixAb), triggers: f.triggers.map(fixAb), statics: f.statics.map(fixAb), replacements: f.replacements.map(fixAb), svars };
 }
 
+
+// Scapeshift, God-Eternal Bontu, Ravenous Rotbelly
+export const sacrificesAnyNumber = (p: Record<string, string>): boolean => p.AnyNumber === 'True' || (p.Optional === 'True' && p.StrictAmount !== 'True' && !!p.Amount && p.Amount !== '1');

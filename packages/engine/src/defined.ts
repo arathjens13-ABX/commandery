@@ -58,6 +58,12 @@ function remToResult(ctx: Ctx, list: string[], out: DefinedResult, lki = false):
   }
 }
 
+/** Wanderwine Prophets, Minsc & Boo, Timeless Heroes */
+export function sacrificedTokens(ctx: Ctx): GameObject[] {
+  const { objects, lki, turnInfo } = ctx.g.s;
+  return ctx.remembered.map((id) => (objects[id] ? undefined : lki[id]?.obj)).filter((o): o is GameObject => !!o?.isToken && !!turnInfo.sacrificedIds?.some((x) => x.id === o.id));
+}
+
 export function originalHost(ctx: Ctx): GameObject | undefined {
   const id = ctx.item?.ability.params.OriginalHostId;
   return id ? objOrLki(ctx, id) : undefined;
@@ -198,7 +204,12 @@ export function resolveDefined(ctx: Ctx, def: string | undefined, ownTargets?: T
       case 'ReplacedPlayer': { const pl = ctx.scratch.replacedPlayer as string | undefined; if (pl) out.players.push(pl as never); break; }
       case 'ReplacedCardController': case 'ReplacedCardLKIController': { const o = (ctx.scratch.replacedOld ?? ctx.scratch.replacedCard) as GameObject | undefined; if (o) out.players.push(o.controller); break; }
       case 'ReplacedCard': case 'ReplacedTarget': { if (d === 'ReplacedTarget' && ctx.event?.type === 'DamageDone' && ctx.event.target) { const t = ctx.event.target; if (t.kind === 'player') out.players.push(t.id); else { const o = g.obj(t.id); if (o) out.objects.push(o); } break; } const o = (ctx.scratch.replacedCard as GameObject | undefined) ?? (ctx.event?.type === 'Immediate' && ctx.event.card ? g.obj(ctx.event.card) : undefined); if (o) out.objects.push(o); break; }
-      case 'RememberedLKI': case 'DelayTriggerRememberedLKI': case 'DelayTriggerRemembered': remToResult(ctx, ctx.remembered, out); break;
+      case 'RememberedLKI':
+        remToResult(ctx, ctx.remembered, out);
+        // Saw in Half on a token
+        for (const r of ctx.remembered) { const t = !ctx.g.s.objects[r] ? ctx.g.s.lki[r]?.obj : undefined; if (t?.isToken && !out.objects.some((o) => o.id === t.id)) out.objects.push(t); }
+        break;
+      case 'DelayTriggerRememberedLKI': case 'DelayTriggerRemembered': remToResult(ctx, ctx.remembered, out); break;
       case 'Imprinted': remToResult(ctx, ctx.imprinted, out); break;
       // cards encoded on this creature (Cipher)
       case 'Encoded': { const src = ctx.source; if (src) for (const o of g.inZone('exile')) if (o.special?.encodedOn === src.id) out.objects.push(o); break; }

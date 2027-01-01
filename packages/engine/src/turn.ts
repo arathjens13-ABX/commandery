@@ -360,7 +360,7 @@ function beginTurn(g: G): void {
   for (const p of s.players) {
     p.landsPlayed = 0; p.spellsCast = 0; p.cardsDrawn = 0; p.lifeGained = 0; p.lifeLost = 0; p.landsPlayableExtra = 0;
   }
-  for (const k of Object.keys(s.abilityUses)) if (!k.endsWith(`@${s.turn}`)) delete s.abilityUses[k];
+  for (const k of Object.keys(s.abilityUses)) if (k.includes('@') && !k.endsWith(`@${s.turn}`)) delete s.abilityUses[k];
   for (const o of Object.values(s.objects)) { o.flags = {}; delete o.regenThen; o.deathtouched = o.deathtouched && o.damage > 0; }
   // "until your next turn" effects end
   removeEffects(g, (e) => e.duration === 'yourNextTurn' && e.untilPlayer === s.activePlayer && e.turn < s.turn);

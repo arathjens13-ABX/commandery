@@ -15,7 +15,7 @@ export interface Combo {
   cards: { n: string; z: string[]; q: number; c: boolean; s: string }[];
   req: [string, number, string[]][];
 }
-export interface Found { how: 'repeat' | 'even' | 'win' | 'draw' | 'none' | 'error' | 'skipped'; tries: number; each?: string; note?: string; log?: string[] }
+export interface Found { wraps?: number; how: 'repeat' | 'even' | 'win' | 'draw' | 'none' | 'error' | 'skipped'; tries: number; each?: string; note?: string; log?: string[] }
 
 const db = loadDbSync();
 const def = (n: string) => { const d = db.byName.get(n.toLowerCase()) ?? db.byName.get(n.split(' // ')[0]!.toLowerCase()); if (!d) throw new Error('missing ' + n); return d; };
@@ -27,6 +27,7 @@ const STAND_IN: Record<string, string> = {
   'Creature with "When this creature ETBs, create 2+ creature tokens"': 'Deranged Hermit', 'Artifact / Creature with "{T}: Add Mana" that can tap upon ETB (Mana Rock)': 'Sol Ring', 'Mana Ritual': 'Seething Song',
   'Permanent Castable for {C}': 'Sol Ring', 'Permanent Castable for {C}{C}': 'Mind Stone', 'Artifact Castable for {0} that survives': 'Mox Amber', 'Extra Turn Spell': 'Time Warp',
   'Creature with MV=0 and toughness=0': 'Walking Ballista', 'Creature Castable for One Colored Mana': 'Birds of Paradise', 'Mana Dork That Adds at Least {G}': 'Llanowar Elves', 'Creature with "Sacrifice a Goblin:"': 'Skirk Prospector',
+  'Cards Allowing a Creature to Tap for Free': 'Cryptolith Rite', 'Spacecraft': 'Atmospheric Greenhouse', 'Spacecraft or Planet': 'Atmospheric Greenhouse', 'Eldrazi Creature Card with MV=4, 5 or 6': 'Thought-Knot Seer', 'Merfolk Creature With Free Tap Ability': 'Merfolk Looter', 'Creature with Saddle 4 or less': 'Giant Beaver',
   'Vehicle with Crew 4 or less': "Smuggler's Copter", 'Card That Gives Indestructible': 'Darksteel Plate', 'Card That Copies a Creature': 'Clone', 'Creature with Affinity': 'Frogmite',
 };
 /** "You have a way to ..." */
@@ -78,6 +79,7 @@ export function table(co: Combo, seat = 3) {
   };
   const life = Math.max(0, ...[...co.pre.matchAll(/at least (\d+)(?= life)|life total is (?:at least )?(\d+)/gi)].map((m) => Number(m[1] ?? m[2])));
   if (life > 30) g.player(me).life = life + 20;
+  if (!lead.length && /control your commander/i.test(co.pre)) add('Kenrith, the Returned King', me, 'battlefield').commanderKey = g.mustObj(g.s.lists[me].command[0]!).commanderKey;
   if (!lead.length) g.s.lists[me].command = [];
   if (/share a name/i.test(co.pre)) g.s.lists[me].library = g.s.lists[me].library.slice(0, 0);
   for (const p of g.alivePlayers()) {
@@ -100,13 +102,15 @@ export function table(co: Combo, seat = 3) {
   for (const x of all) {
     if (!x.n) throw new Error('no stand-in');
     names.push(...x.n.split(' // '), short(x.n));
-    if (x.c) { const id = g.s.lists[me].command.find((id) => g.nameOf(g.mustObj(id)) === x.n.split(' // ')[0]); if (id && !x.z.includes('B')) continue; if (id) g.s.lists[me].command = g.s.lists[me].command.filter((y) => y !== id); }
+    let key: string | undefined;
+    if (x.c) { const id = g.s.lists[me].command.find((id) => g.nameOf(g.mustObj(id)) === x.n.split(' // ')[0]); if (id && !x.z.includes('B')) continue; if (id) { key = g.mustObj(id).commanderKey as string | undefined; g.s.lists[me].command = g.s.lists[me].command.filter((y) => y !== id); } }
     const d = def(x.n), types = d.faces[0]!.types;
     const aura = types.subtypes.includes('Aura') && !/player|opponent/.test(x.s);
     const holds = linked && /exile|imprint/i.test(d.faces[0]!.oracle);
     for (let i = 0; i < x.q; i++) {
       const z = x.z.includes('B') && !aura && !holds && !(/paired/i.test(co.pre) && /Soulbond/i.test(d.faces[0]!.oracle)) ? 'battlefield' : x.z.includes('H') || x.z.includes('E') || aura || holds ? 'hand' : x.z.includes('G') ? 'graveyard' : x.z.includes('L') ? 'library' : 'hand';
       const o = add(d.name, me, z);
+      if (key) o.commanderKey = key as never;
       for (const m of co.pre.matchAll(/(\w+) or more (\w+) counters? on ([^.]+)|([^.]+?) has (?:at least )?(\w+)(?: or more)? ([+\-\/\w]+) counters?/gi)) {
         const host = m[3] ?? m[4]!, kind = m[2] ?? m[6]!;
         if (host.includes(short(d.name))) o.counters[kind === '+1/+1' ? 'P1P1' : kind.toUpperCase()] = NUMS[(m[1] ?? m[5]!).toLowerCase()] ?? 3;
@@ -139,15 +143,21 @@ function attempt(co: Combo, seed: number, keepLog = false): Found {
   const repeat = steps.findIndex((x) => /\brepeat\b/i.test(x));
   const back = Math.max(0, Number(/step (\d+)/i.exec(steps[repeat] ?? '')?.[1] ?? 1) - 1);
   const nm = (id: string) => { const o = g.obj(id as ObjectId); return o ? chars(g, o).name : id; };
-  let at = 0, mine = 0;
+  let at = 0, mine = 0, wraps = 0;
+  const strict = seed % 3 !== 0;
   const fights = /attack|combat|end step|upkeep|next turn|draw step/i.test(co.steps + co.pre);
-  const near = () => steps.slice(Math.max(0, at - 1), at + 2).join(' ');
+  const near = (src?: string) => {
+    const n = src ? nm(src) : '', base = steps.slice(Math.max(0, at - 1), at + 2).join(' ');
+    if (!src || !names.includes(n)) return base;
+    for (let k = -1; k < steps.length; k++) { const s = steps[at + k]; if (s && said(n, s) && /target|put|return|sacrific|choos|copy|copies|untap|blink|exil|creat|naming/i.test(s)) return strict ? s : `${s} ${base}`; }
+    return base;
+  };
   const pick = <T,>(xs: T[], w: (x: T) => number): T | undefined => { const ws = xs.map((x) => Math.max(0, w(x))), sum = ws.reduce((a, b) => a + b, 0); if (!sum) return xs[0]; let r = roll() * sum; for (let i = 0; i < xs.length; i++) if ((r -= ws[i]!) < 0) return xs[i]; return xs[xs.length - 1]; };
   const said = (n: string, text: string) => text.includes(short(n));
   const foes = g.alivePlayers().filter((p) => p.id !== me).map((p) => ({ p, life: p.life, cards: g.s.lists[p.id].library.length }));
   const once = co.kind === 'one-shot' || !/repeat/i.test(co.steps) || /mill|damage/i.test(co.gives.join()) && !/infinite/i.test(co.gives.join());
   const seen = new Map<string, number>();
-  const end = (how: Found['how'], each?: string): Found => ({ how, tries: 0, each, log: keepLog ? g.s.log.slice(-60).map((l) => l.text.replace(/\[\[(\w+)\]\]/g, (_m, i: string) => l.refs?.[i]?.name ?? nm(i))) : undefined });
+  const end = (how: Found['how'], each?: string): Found => ({ how, tries: 0, each, wraps, log: keepLog ? g.s.log.slice(-60).map((l) => l.text.replace(/\[\[(\w+)\]\]/g, (_m, i: string) => l.refs?.[i]?.name ?? nm(i))) : undefined });
   const turn = g.s.turn;
   for (let i = 0; i < 700; i++) {
     if (game.isOver()) return end(g.s.log.some((l) => /draw/i.test(l.text) && /game/i.test(l.text)) && g.alivePlayers().length !== 1 ? 'draw' : 'win');
@@ -187,7 +197,7 @@ function attempt(co: Combo, seed: number, keepLog = false): Found {
           if (a.type === 'activate' && a.isManaAbility && g.obj(a.card)?.cardId && chars(g, g.mustObj(a.card)).types.includes('land') && !names.includes(n)) return /lands?\b.*tapping|tapping.*lands?|taps? .*lands? for mana/i.test(steps[at] ?? '') && g.s.lists[me].library.length ? 2 : 0;
           if (a.type === 'activate' && g.s.stack.some((it) => it.sourceId === a.card && it.kind === 'activated') && !/holding priority|in response/i.test(near()) && roll() < 0.9) return 0;
           let v = names.includes(n) ? 1 : g.obj(a.card)?.token ? 0.5 : 0.12;
-          for (let k = 0; k < 4; k++) { const s = steps[at + k]; if (s && said(n, s) && verb.test(s)) { v += k ? 6 / k : 30; if ('costText' in a && a.costText && s.includes(a.costText.split(',')[0]!.trim())) v *= 2; break; } }
+          for (let k = 0; k < 4; k++) { const s = steps[at + k]; if (s && said(n, s) && verb.test(s)) { v += strict ? (k ? 1 / k : 90) : k ? 6 / k : 30; if ('costText' in a && a.costText && s.includes(a.costText.split(',')[0]!.trim())) v *= 2; break; } }
           return a.type === 'activate' && (seen.get(n + a.ability) ?? 0) > 12 ? v / 8 : v;
         };
         if (!d.actions.some((a) => w(a) > 0)) return end('none');
@@ -195,13 +205,13 @@ function attempt(co: Combo, seed: number, keepLog = false): Found {
         if (a.type !== 'pass' && 'card' in a) {
           const n = nm(a.card);
           seen.set(n + ('ability' in a ? a.ability : ''), (seen.get(n + ('ability' in a ? a.ability : '')) ?? 0) + 1);
-          for (let k = 0; k < steps.length; k++) { const j = at + k; if (steps[j] && said(n, steps[j]!)) { at = j + 1; break; } if (j === repeat) { const b = steps.findIndex((s, x) => x >= back && said(n, s)); if (b >= 0) at = b + 1; break; } }
+          for (let k = 0; k < steps.length; k++) { const j = at + k; if (steps[j] && said(n, steps[j]!)) { at = j + 1; break; } if (j === repeat) { const b = steps.findIndex((s, x) => x >= back && said(n, s)); if (b >= 0) { at = b + 1; wraps++; } break; } }
         } else if (/attack|combat|end step|upkeep/i.test(steps[at] ?? '') && !g.s.stack.length) at++;
         if (!say({ kind: 'action', actionId: a.id }).ok) return end('none');
         break;
       }
       case 'chooseTargets': {
-        const got: Record<string, TargetRef[]> = {}, text = near();
+        const got: Record<string, TargetRef[]> = {}, text = near(d.sourceId);
         for (const s of d.specs) {
           const left = [...s.legal], out: TargetRef[] = [];
           const want = s.max > s.min && roll() < 0.85 ? Math.min(s.max, 9, left.length) : Math.max(s.min, Math.min(1, s.max));
@@ -215,13 +225,13 @@ function attempt(co: Combo, seed: number, keepLog = false): Found {
         break;
       }
       case 'chooseOption': {
-        const text = near(), ok = d.options.filter((o) => !o.disabled);
+        const text = near(d.sourceId), ok = d.options.filter((o) => !o.disabled);
         const o = pick(ok, (o) => /^(yes|pay)$/.test(o.id) ? 8 : /^(no|deny)$/.test(o.id) ? 0.8 : text.toLowerCase().includes(o.label.toLowerCase()) ? 5 : 1);
         if (!o || !say({ kind: 'options', ids: d.min > 1 ? ok.slice(0, d.min).map((x) => x.id) : [o.id] }).ok) fall();
         break;
       }
       case 'chooseCards': {
-        const text = near(), pool = [...d.from], out: string[] = [], n = d.max > d.min && roll() < 0.85 ? Math.min(d.max, 5) : d.min;
+        const text = near(d.sourceId), pool = [...d.from], out: string[] = [], n = d.max > d.min && roll() < 0.85 ? Math.min(d.max, 5) : d.min;
         while (out.length < n && pool.length) { const c = pick(pool, (id) => { const x = nm(id); return (names.includes(x) ? (said(x, text) ? 8 : 1.5) : 1); })!; pool.splice(pool.indexOf(c), 1); out.push(c); }
         if (!say({ kind: 'cards', cards: out }).ok && !say({ kind: 'cards', cards: fitPicks(d.rule, d.from, Math.max(1, d.min)) }).ok) fall();
         break;
@@ -250,14 +260,15 @@ function attempt(co: Combo, seed: number, keepLog = false): Found {
 
 export function find(co: Combo, tries = 30, ms = 6000): Found {
   const t = performance.now();
-  let last: Found = { how: 'none', tries: 0 };
+  let last: Found = { how: 'none', tries: 0 }, wraps = 0, best: string[] | undefined;
   const errs = new Map<string, number>();
   let n = 0;
   for (; n < tries && performance.now() - t < ms; n++) {
     try { last = attempt(co, n + 1, true); } catch (e) { const m = (e as Error).message.split('\n')[0]!; if (/no stand-in|missing/.test(m)) return { how: 'skipped', tries: 0, note: m }; errs.set(m, (errs.get(m) ?? 0) + 1); continue; }
+    if ((last.wraps ?? 0) >= wraps) { wraps = last.wraps ?? 0; best = last.log; }
     if (last.how !== 'none') return { ...last, tries: n + 1, log: process.env.L ? last.log : undefined };
   }
-  return { ...last, tries: n, note: [...errs].map(([m, c]) => `${m} x${c}`).join('; ') || undefined };
+  return { ...last, wraps, log: process.env.L ? best : undefined, tries: n, note: [...errs].map(([m, c]) => `${m} x${c}`).join('; ') || undefined };
 }
 
 if (process.argv[1]?.endsWith('find.ts')) {

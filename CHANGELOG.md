@@ -32,6 +32,17 @@ Found by playing the most popular Commander combos through the game.
 - **Moving counters** counts as putting them, so doublers apply, and you type how many.
 - **Primal Amulet** transforms, and **Estrid's Invocation** comes back after its exile.
 - **Tombstone Stairwell, Faerie Artisans and Tetravus** keep track of the tokens they made.
+- **K'rrik, Son of Yawgmoth** lets you pay life for black mana in spells and abilities, also for two-color symbols with black in them.
+- **The Chain Veil** gives one more loyalty ability each time you use it.
+- **Combat waits for you** when a creature that just arrived, a copy ability or an extra-combat ability can be used: Najeela, Helm of the Host with Kiki-Jiki, Delina, Combat Celebrant.
+- **Sacrifice any number** lets you pick how many: Scapeshift, God-Eternal Bontu, Ravenous Rotbelly and about 22 more. It was all or nothing.
+- **Once each game** limits last the whole game, and effects that look at a sacrificed token find it (Minsc & Boo, Fireblade Artist).
+- **Yedora, Missy and Cybership** bring cards back as lands right away, so landfall sees them.
+- **Terra, Jill, Clive** and the others that turn into Sagas get their first chapter. Two chapters at once happen in order.
+- **Spark Double** and other extra counters come on top of a planeswalker's own loyalty. **Saw in Half** works on tokens.
+- **Echoing Deeps and Body Double** can copy a card that comes back from the graveyard with them.
+- **Nykthos, Metalworker, Nyx Lotus, Selvala** and the like add their mana at once, as mana abilities do. Nobody can respond and Rings of Brighthearth stays quiet.
+- **Your main phase waits** while Lion's Eye Diamond, Ashnod's Altar or a similar card could still be used.
 - **Automatic payment** uses as many colors as it can for cards that count them, such as Pentad Prism, Engineered Explosives, Prismatic Ending and Bring to Light. Etched Oracle could die at once.
 - **Costs in questions** are written in words: "remove X +1/+1 counters" instead of "SubCounter<X/P1P1>".
 - **The game log** says "from graveyard" or "without paying its mana cost" instead of "(mayplay)" and "(free)".

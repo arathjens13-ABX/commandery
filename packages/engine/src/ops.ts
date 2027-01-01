@@ -18,7 +18,17 @@ import { keywordName, keywordArg } from './registry.js';
 import { queryStatic, staticAmount } from './statics.js';
 import { goaders } from './combat.js';
 
+// Missy, Yedora, Cybership
+export function faceDownShape(p: Record<string, string>): Record<string, string | number> | undefined {
+  if (!p.FaceDownSetType && !p.FaceDownPower && !p.FaceDownToughness) return undefined;
+  return {
+    ...(p.FaceDownSetType ? { fdTypes: p.FaceDownSetType } : {}),
+    ...(p.FaceDownPower ? { fdPower: parseInt(p.FaceDownPower, 10) || 0 } : {}),
+    ...(p.FaceDownToughness ? { fdToughness: parseInt(p.FaceDownToughness, 10) || 0 } : {}),
+  };
+}
 export interface MoveOpts {
+  shape?: Record<string, string | number>;
   /** Opposition Agent */
   foundSearching?: boolean;
   /** Abandoned Sarcophagus */
@@ -112,7 +122,12 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
   if (madness) dest = 'exile';
   let ev: GameEvent = { type: 'Moved', card: old.id, from, to: dest, player: old.controller, extra: { opts, tapped: opts.tapped, counters: { ...(opts.counters ?? {}) } } };
   if (!opts.raw) {
+    // CR 614.12: Terra, Magical Adept
+    const front = old.faceIndex;
+    const flips = dest === 'battlefield' && from !== 'battlefield' && opts.faceIndex !== undefined && opts.faceIndex !== front;
+    if (flips) { old.faceIndex = opts.faceIndex!; g.touch(); }
     const r = yield* applyReplacements(g, ev);
+    if (flips && (r.prevented || !g.s.objects[old.id] || (r.ev.to ?? dest) !== 'battlefield')) { old.faceIndex = front; g.touch(); }
     if (r.prevented) return null;
     // Mox Diamond
     if (!g.s.objects[old.id]) return null;
@@ -139,7 +154,7 @@ export function* moveObject(g: G, id: ObjectId, to: ZoneName, opts: MoveOpts = {
     const ctl = opts.controller ?? (from === 'stack' ? old.controller : old.owner);
     evx.counters ??= opts.counters;
     riotHaste = yield* riotChoices(g, old, ctl, enteringChars(g, old, ctl).keywords, evx);
-    if (!old.faceDown) yield* enteringLoyalty(g, old, ctl, evx);
+    if (!old.faceDown) yield* enteringLoyalty(g, old, ctl, evx, opts.counters?.LOYALTY !== undefined);
   }
   // CR 303.4f, 303.4g: Copy Enchantment
   let attachTo = opts.attachTo;
@@ -207,13 +222,13 @@ function giveRiotHaste(g: G, o: GameObject): void {
   g.touch();
 }
 /** CR 122.6, 614.1c: Doubling Season, Hardened Scales */
-function* enteringLoyalty(g: G, o: GameObject, ctl: PlayerId, x: Entering): Gen<void> {
-  if (x.counters?.LOYALTY !== undefined) return;
+function* enteringLoyalty(g: G, o: GameObject, ctl: PlayerId, x: Entering, given: boolean): Gen<void> {
+  if (given) return;
   let printed = NaN;
   try { printed = parseInt(g.face(o).loyalty ?? '', 10); } catch {}
   if (!(printed > 0)) return;
   const rep = yield* applyReplacements(g, { type: 'AddCounter', target: { kind: 'object', id: o.id }, amount: printed, extra: { counter: 'LOYALTY', placer: ctl, entering: true } });
-  x.counters = { ...(x.counters ?? {}), LOYALTY: rep.prevented ? 0 : rep.ev.amount ?? printed };
+  x.counters = { ...(x.counters ?? {}), LOYALTY: (x.counters?.LOYALTY ?? 0) + (rep.prevented ? 0 : rep.ev.amount ?? printed) }; // Spark Double
 }
 
 /** CR 303.4f */
@@ -321,6 +336,7 @@ function finishMove(g: G, old: GameObject, lki: LKI, from: ZoneName, dest: ZoneN
   if (dest === 'battlefield' && opts.attachTo) noo.attachedTo = opts.attachTo;
   // Illusionary Mask
   if (from === 'stack' && dest === 'battlefield' && old.special?.illusion) (noo.special ??= {}).illusion = true;
+  if (noo.faceDown && opts.shape) noo.special = { ...noo.special, ...opts.shape };
   // CR 728.3
   if (scattered.length) (noo.special ??= {}).scattered = scattered.join(',');
   s.objects[noo.id] = noo;
@@ -391,7 +407,7 @@ export function* createToken(g: G, face: CardFace, script: string, controller: P
   if (r.prevented) { delete g.s.objects[o.id]; g.touch(); return null; }
   const x = (r.ev.extra ?? {}) as Entering;
   const riotHaste = yield* riotChoices(g, o, controller, chars(g, o).keywords, x);
-  yield* enteringLoyalty(g, o, controller, x);
+  yield* enteringLoyalty(g, o, controller, x, opts.counters?.LOYALTY !== undefined);
   o.tapped = !!x.tapped;
   o.counters = { ...(x.counters ?? {}) };
   const defense = parseInt(g.face(o).defense ?? '', 10);

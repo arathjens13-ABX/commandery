@@ -291,8 +291,9 @@ registerStatic('FlipCoinDoubler', {
 });
 // Oath of Teferi, The Chain Veil
 registerStatic('NumLoyaltyAct', {
-  handledParams: ['ValidCard', 'Twice', ...COND],
-  applies(sc, subject) { return !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
+  handledParams: ['ValidCard', 'Twice', 'Additional', ...COND],
+  applies(sc, subject) { return !sc.st.params.Additional && !!subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject); },
+  amount(sc, subject) { return subject && typeof subject !== 'string' && matchSubject(sc, 'ValidCard', subject) ? Number(sc.st.params.Additional ?? 0) : 0; },
 });
 // Thousand-Year Elixir
 registerStatic('ActivateAbilityAsIfHaste', {

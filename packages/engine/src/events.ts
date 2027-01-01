@@ -121,6 +121,12 @@ export function emit(g: G, ev: GameEvent, lookback?: LKI[]): void {
         s.abilityUses[key] = seen + 1;
         if (seen > 0) continue;
       }
+      // Acrobatic Cheerleader
+      if (trig.params.GameActivationLimit) {
+        const key = `trigGame:${obj.id}:${ti}`, n = s.abilityUses[key] ?? 0;
+        if (n >= (parseInt(trig.params.GameActivationLimit, 10) || 1)) continue;
+        s.abilityUses[key] = n + 1;
+      }
       const lim = trig.params.ActivationLimit ?? trig.params.ResolvedLimit;
       if (lim) {
         const key = `trig:${obj.id}:${ti}@${s.turn}`;

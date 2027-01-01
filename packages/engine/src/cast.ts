@@ -30,7 +30,8 @@ import { staticAmount, queryStatic, activeStatics } from './statics.js';
 import { staticFc } from './statics/common.js';
 import type { StaticCtx } from './registry.js';
 import { evalNum, counterKey } from './values.js';
-import { svarAbility } from './abilities.js';
+import { chainOf, svarAbility } from './abilities.js';
+import { resolveTop } from './stack.js';
 import { conditionOk, ctxForSource } from './values.js';
 import { cleanText } from './sanitize.js';
 import type { PickAsk } from './pickAsk.js';
@@ -46,6 +47,12 @@ export function activatedAbilities(c: Chars): ScriptAbility[] {
 export function isManaAbility(ab: ScriptAbility): boolean {
   // CR 605.1a: Forge, Neverwinter Charlatan
   return (ab.api === 'Mana' || ab.api === 'ManaReflected') && ab.params.ValidTgts === undefined && !ab.params.Planeswalker;
+}
+// CR 605.1a: Nykthos, Shrine to Nyx, Metalworker
+function addsManaLater(svars: Record<string, string>, ab: ScriptAbility): boolean {
+  if (ab.params.Planeswalker || ab.params.ValidTgts !== undefined) return false;
+  const rest = chainOf(svars, ab).slice(1);
+  return rest.some((e) => e.ab.api === 'Mana' || e.ab.api === 'ManaReflected') && rest.every((e) => e.ab.params.ValidTgts === undefined);
 }
 
 export interface ManaSource {
@@ -169,8 +176,18 @@ export function lifeAllowsPhyrexian(g: G, player: PlayerId): number {
   return Math.max(0, Math.floor((g.player(player).life - 1) / 2));
 }
 
-export function canAffordSlots(g: G, player: PlayerId, slots: CostSlot[], exclude?: Set<ObjectId>, spell?: GameObject): boolean {
-  if (slots.length === 0) return true;
+const wantsBlack = (s: CostSlot) => (s.t === 'color' && s.c === 'B') || (s.t === 'hybrid' && (s.opts as string[]).includes('B')) || (s.t === 'twobrid' && s.c === 'B');
+const paysLife = (s: CostSlot) => s.t === 'phyrexian' || (s.t === 'twobrid' && !!s.life);
+// K'rrik, Son of Yawgmoth
+function lifeForBlack(g: G, player: PlayerId, slots: CostSlot[]): CostSlot[] {
+  if (!slots.some(wantsBlack)) return slots;
+  const has = g.battlefieldOf(player).some((o) => !o.phasedOut && chars(g, o).statics.some((st) => st.params.AddKeyword === 'PayLifeInsteadOf:B'));
+  return has ? slots.map((s): CostSlot => (!wantsBlack(s) ? s : s.t === 'twobrid' ? { ...s, life: true } : { t: 'phyrexian', opts: s.t === 'hybrid' ? s.opts as Color[] : ['B'] })) : slots;
+}
+
+export function canAffordSlots(g: G, player: PlayerId, asked: CostSlot[], exclude?: Set<ObjectId>, spell?: GameObject): boolean {
+  if (asked.length === 0) return true;
+  const slots = lifeForBlack(g, player, asked);
   const srcs = manaSources(g, player, exclude, spell);
   const p = g.player(player);
   return solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: !cantPayLife(g, player) }) !== null;
@@ -426,7 +443,7 @@ function sourceClass(g: G, s: ManaSource): string {
 
 export function paymentIsUnambiguous(g: G, player: PlayerId, slots: CostSlot[], srcs: ManaSource[]): boolean {
   const p = g.player(player);
-  if (slots.some((sl) => sl.t === 'phyrexian')) return false;
+  if (slots.some(paysLife)) return false;
   const sol = solveCost(slots, p.mana, solverSources(srcs), { life: p.life, allowLife: !cantPayLife(g, player) });
   if (!sol) return false;
   if (sol.phyLife > 0) return false;
@@ -516,12 +533,13 @@ function shownInstead(g: G, srcs: ManaSource[]): Map<ManaSource, ManaSource> {
   return out;
 }
 
-export function* payManaSlots(g: G, player: PlayerId, slots: CostSlot[], source: GameObject | undefined, cancellable: boolean, label = '', excludeSources?: Set<ObjectId>, spell?: GameObject): Gen<Spent | null> {
-  if (slots.length === 0) return { total: 0, colors: [] };
+export function* payManaSlots(g: G, player: PlayerId, asked: CostSlot[], source: GameObject | undefined, cancellable: boolean, label = '', excludeSources?: Set<ObjectId>, spell?: GameObject): Gen<Spent | null> {
+  if (asked.length === 0) return { total: 0, colors: [] };
+  const slots = lifeForBlack(g, player, asked);
   const exclude = excludeSources ?? new Set<ObjectId>();
   const srcs = manaSources(g, player, exclude, spell);
   const p = g.player(player);
-  const phyCount = slots.filter((s) => s.t === 'phyrexian').length;
+  const phyCount = slots.filter(paysLife).length;
   const colorful = wantsColors(g, spell);
   const plan = planPayment(g, player, slots, srcs, colorful);
   const canAuto = plan !== null;
@@ -1812,7 +1830,7 @@ function modesText(svars: Record<string, string>, ab: ScriptAbility, modes?: str
 }
 
 function abilityLabel(g: G, o: GameObject, ab: ScriptAbility): string {
-  const d = ab.params.SpellDescription ?? ab.params.StackDescription ?? modesText(chars(g, o).svars, ab) ?? (ab.params.Populate === 'True' ? 'Populate.' : ab.api);
+  const d = ab.params.SpellDescription ?? ab.params.StackDescription ?? modesText(chars(g, o).svars, ab) ?? (ab.params.Populate === 'True' ? 'Populate.' : ab.params.Adapt ? `Adapt ${ab.params.Adapt}` : ab.params.Monstrosity ? `Monstrosity ${ab.params.Monstrosity}` : ab.api);
   return `${g.nameOf(o)}: ${cleanText(d, { name: g.nameOf(o), base: ab.params.SpellDescription }).slice(0, ab.api === 'Charm' ? 240 : 120).replace(/\{[^}]*$/, '')}`;
 }
 function costTextOf(pc: ParsedCosts, name: string): string {
@@ -1895,7 +1913,7 @@ export function activationAllowed(g: G, player: PlayerId, o: GameObject, c: Char
     if (p.SorcerySpeed === 'True' || loyalty || p.Planeswalker === 'True') {
       if (!sorceryTiming(g, player) && !queryStatic(g, 'CastWithFlash', o, { player, ability: ab })) return false;
     }
-    if (loyalty && (s.abilityUses[`pw:${o.id}@${s.turn}`] ?? 0) >= (queryStatic(g, 'NumLoyaltyAct', o) ? 2 : 1)) return false;
+    if (loyalty && (s.abilityUses[`pw:${o.id}@${s.turn}`] ?? 0) >= 1 + staticAmount(g, 'NumLoyaltyAct', o) + (queryStatic(g, 'NumLoyaltyAct', o) ? 1 : 0)) return false;
   }
   if (p.PlayerTurn === 'True' && s.activePlayer !== player && !(p.Foretold === 'True' && queryStatic(g, 'ForetellAnyTurn', player))) return false;
   if (p.OpponentTurn === 'True' && s.activePlayer === player) return false;
@@ -2718,6 +2736,8 @@ function* activateAbilityInner(g: G, player: PlayerId, objId: ObjectId, abIdx: n
   s.stack.push(item);
   g.log(`${g.pn(player)} activates ${g.r(obj)}: ${item.text || ab.api}`, { kind: 'action', player });
   g.touch();
+  // CR 605.3b
+  if (addsManaLater(c.svars, ab)) { yield* resolveTop(g); return true; }
   emit(g, { type: 'AbilityCast', card: obj.id, cardLki: g.s.lki[obj.id], player, amount: Number(scratch.lifePaid ?? 0), extra: { stackId: item.id, manaSpent: spent?.total ?? 0 } });
   announceTargets(g, item);
   return true;

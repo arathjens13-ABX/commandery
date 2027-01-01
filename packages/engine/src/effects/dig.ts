@@ -6,7 +6,7 @@ import { resolveDefined } from '../defined.js';
 import type { PlayerId, ZoneName } from '@commandery/shared';
 import { registerEffect, type Ctx } from '../registry.js';
 import type { Gen } from '../util.js';
-import { moveObject } from '../ops.js';
+import { moveObject, faceDownShape } from '../ops.js';
 import { playersOf, num, chooseCards, distinctRule, slotsRule, totalRule } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 import { placeOnLibrary } from './scry.js';
@@ -112,16 +112,8 @@ registerEffect('Dig', {
       const shown: string[] = [];
       for (const o of picked) {
         const ctl = dest === 'battlefield' ? (p.GainControl === 'True' ? ctx.controller : pl) : undefined;
-        const m = yield* moveObject(g, o.id, dest, { tapped: p.Tapped === 'True', controller: ctl, faceDown: (dest === 'exile' && p.ExileFaceDown === 'True') || p.FaceDown === 'True', counters: p.WithCounters && dest === 'battlefield' ? { [counterKey(p.WithCounters)]: 1 } : undefined });
+        const m = yield* moveObject(g, o.id, dest, { tapped: p.Tapped === 'True', controller: ctl, shape: faceDownShape(p), faceDown: (dest === 'exile' && p.ExileFaceDown === 'True') || p.FaceDown === 'True', counters: p.WithCounters && dest === 'battlefield' ? { [counterKey(p.WithCounters)]: 1 } : undefined });
         if (m && !m.faceDown && ['battlefield', 'graveyard', 'exile'].includes(m.zone)) shown.push(g.r(m));
-        // Cybership
-        if (m && m.faceDown && (p.FaceDownSetType || p.FaceDownPower || p.FaceDownToughness)) {
-          const sp = (m.special ??= {});
-          if (p.FaceDownSetType) sp.fdTypes = p.FaceDownSetType;
-          if (p.FaceDownPower) sp.fdPower = parseInt(p.FaceDownPower, 10) || 0;
-          if (p.FaceDownToughness) sp.fdToughness = parseInt(p.FaceDownToughness, 10) || 0;
-          g.touch();
-        }
         // Arthur, Marigold Knight
         if (m && dest === 'battlefield' && p.Attacking === 'True' && g.s.combat) yield* enterAttacking(g, m, {});
         // Arbiter of the Ideal

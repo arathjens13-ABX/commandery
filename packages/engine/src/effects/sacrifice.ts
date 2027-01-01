@@ -5,6 +5,7 @@ import { playersOf, num, chooseCards } from './util.js';
 import { matchesFilter, filterCtxFor } from '../filters.js';
 import { resolveDefined } from '../defined.js';
 import { queryStatic } from '../statics.js';
+import { sacrificesAnyNumber } from '../abilities.js';
 
 registerEffect('Sacrifice', {
   handledParams: ['SacValid', 'Amount', 'Defined', 'ValidTgts', 'SacMessage', 'RememberSacrificed', 'Optional', 'AnyNumber', 'ChangeNum', 'Destroy', 'StrictAmount', 'SacEachValid', 'Random'],
@@ -13,6 +14,7 @@ registerEffect('Sacrifice', {
     const g = ctx.g;
     const valid = ab.params.SacValid ?? 'Self';
     const n = num(ctx, ab, 'Amount', 1);
+    const any = sacrificesAnyNumber(ab.params);
     const doSac = function* (id: string, who: string) {
       const o = g.obj(id);
       if (!o || o.zone !== 'battlefield') return;
@@ -49,7 +51,7 @@ registerEffect('Sacrifice', {
           for (let i = 0; i < n && pool.length; i++) picks.push([pool.splice(g.int(pool.length), 1)[0].id, p]);
           continue;
         }
-        const chosen = yield* chooseCards(ctx, p, cands, ab.params.AnyNumber === 'True' ? 0 : Math.min(n, cands.length), Math.min(n, cands.length), ab.params.AnyNumber === 'True' ? `${ctx.sourceName}: choose any number to sacrifice` : `Choose ${n} permanent${n > 1 ? 's' : ''} to sacrifice`);
+        const chosen = yield* chooseCards(ctx, p, cands, any ? 0 : Math.min(n, cands.length), Math.min(n, cands.length), any ? `${ctx.sourceName}: choose ${n < cands.length ? `up to ${n}` : 'any number'} to sacrifice` : `Choose ${n} permanent${n > 1 ? 's' : ''} to sacrifice`);
         for (const o of chosen) picks.push([o.id, p]);
       }
     }
