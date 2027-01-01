@@ -189,7 +189,7 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
     if (moved && to === 'library' && (ab.params.LibraryPosition !== undefined || opts.position)) placeInLibrary(g, moved.owner, [moved.id], deep);
     if (moved && spell) moved.heldSpell = spell;
     // Jadeheart Attendant: CR 702.167c
-    if (moved && ab.params.Craft === 'True') moved.linked = ((ctx.scratch.exiled ?? []) as GameObject[]).map((x) => g.s.turnInfo.entered.find((e) => e.oldId === x.id)?.id).filter((id): id is string => !!id && id !== cur.id && g.obj(id)?.zone === 'exile');
+    if (moved && ab.params.Craft === 'True') { moved.linked = ((ctx.scratch.exiled ?? []) as GameObject[]).map((x) => g.s.turnInfo.entered.find((e) => e.oldId === x.id)?.id).filter((id): id is string => !!id && id !== cur.id && g.obj(id)?.zone === 'exile'); g.touch(); }
     // Parallax Wave
     if (moved && to === 'exile' && moved.zone === 'exile' && ctx.source && ctx.source.zone === 'battlefield') { const L = (ctx.source.linked ??= []); if (!L.includes(moved.id)) { L.push(moved.id); g.touch(); } }
     if (moved && holdHost && moved.zone === 'exile') { if (g.obj(holdHost.id)?.zone !== 'battlefield') yield* releaseHeld(g, `${moved.id}:${fromZone}`, '', holdHost.controller); else { const sp = (holdHost.special ??= {}); sp.holds = (sp.holds ? `${sp.holds},` : '') + `${moved.id}:${fromZone}`; g.touch(); } }

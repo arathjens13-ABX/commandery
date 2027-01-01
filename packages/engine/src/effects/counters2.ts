@@ -67,6 +67,8 @@ registerEffect('MoveCounter', {
         const added = yield* putCountersOn(ctx, { kind: 'object', id: dest.id }, type, removed);
         total += removed;
         rememberNumber(ctx, ab, added);
+        // Goldberry, River-Daughter
+        if (added && p.RememberPut === 'True' && !ctx.remembered.includes(dest.id)) ctx.remembered.push(dest.id);
         if (added) g.log(`${g.pn(ctx.controller)} moves ${added} ${type} counter${added > 1 ? 's' : ''} from ${g.r(src)} to ${g.r(dest)}.`);
       }
     }

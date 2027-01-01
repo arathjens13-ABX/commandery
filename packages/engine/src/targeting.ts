@@ -295,13 +295,20 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     groups.get(who)!.push(n);
   }
   const repeat = how.repeat && how.repeat.of > 1 && groups.size === 1 && !later.length && groups.has(player) ? how.repeat : undefined;
-  for (const [who, list] of groups) {
-    const specs: TargetSpec[] = list.map((n, i) => ({ id: `t${i}`, prompt: n.prompt, min: n.min, max: Math.min(n.max, n.legal.length), legal: n.legal }));
+  // Kitsune, Dragon's Daughter
+  for (const n of ask) if (grouped(n) && n.min > 1 && !firstFit(ctx, n)) return 'fail';
+  for (const [who, list] of groups) for (let tries = 0; ; tries++) {
+    const specs: TargetSpec[] = list.map((n, i) => ({ id: `t${i}`, prompt: n.ab.params.TargetsWithDifferentControllers === 'True' && n.max > 1 ? `${n.prompt} (each controlled by a different player)` : n.prompt, min: n.min, max: Math.min(n.max, n.legal.length), legal: n.legal }));
     const resp = yield { kind: 'chooseTargets', player: who, prompt, sourceId: ctx.source?.id, specs, cancellable: cancellable && who === player, ...(how.decline && who === player ? { decline: how.decline } : {}), ...(repeat ? { repeat } : {}), aux: targetAux(ctx, list) };
     if (resp.kind === 'cancel') return null;
     if (resp.kind !== 'targets') return null;
     if (repeat && resp.forRest) how.onRest?.();
     list.forEach((n, i) => { result[n.key] = resp.targets[`t${i}`] ?? []; });
+    const wrong = list.filter((n) => grouped(n) && n.min > 1 && groupRestrict(ctx, n, result[n.key]!).length < n.min);
+    if (!wrong.length) break;
+    if (tries < 2) continue;
+    for (const n of wrong) result[n.key] = firstFit(ctx, n)!;
+    break;
   }
   for (let n of later) {
     const taken = needs.slice(0, needs.indexOf(n)).flatMap((m) => result[m.key] ?? []);
@@ -373,6 +380,15 @@ function pairOk(ctx: Ctx, p: Record<string, string>, first: TargetRef | undefine
   return true;
 }
 
+const grouped = (n: TargetNeed): boolean => Object.keys(n.ab.params).some((k) => k.startsWith('TargetsWith') || k.startsWith('MaxTotalTarget') || k === 'TargetsForEachPlayer');
+function firstFit(ctx: Ctx, n: TargetNeed): TargetRef[] | undefined {
+  for (const t of n.legal) {
+    const got = groupRestrict(ctx, n, [t, ...n.legal.filter((x) => x !== t)]);
+    if (got.length >= n.min) return got.slice(0, n.min);
+  }
+  return undefined;
+}
+
 function groupRestrict(ctx: Ctx, n: TargetNeed, picked: TargetRef[]): TargetRef[] {
   const p = n.ab.params;
   if (!Object.keys(p).some((k) => k.startsWith('TargetsWith') || k.startsWith('MaxTotalTarget') || k === 'TargetsForEachPlayer')) return picked;
@@ -436,14 +452,23 @@ export function recheckTargets(ctx: Ctx, abs: { key: string; ab: ScriptAbility }
   return { fizzled: hadAny && !anyLegal };
 }
 
+// Chira, All In
+function picksAtRandom(item: import('./state.js').StackItem): boolean {
+  const seen = new Set<string>();
+  const look = (raw: string): boolean => /TargetsAtRandom\$ True/.test(raw)
+    || [...raw.matchAll(/(?:SubAbility|Choices)\$ ([\w,]+)/g)].flatMap((m) => m[1].split(',')).some((n) => !seen.has(n) && !!seen.add(n) && look(item.svars?.[n] ?? ''));
+  return look(item.ability?.raw ?? '');
+}
+
 /** CR 603.2 */
 // Psychic Battle
-export function announceTargets(g: G, item: import('./state.js').StackItem, crime = true, changedBy?: string): void {
+export function announceTargets(g: G, item: import('./state.js').StackItem, crime = true, changedBy?: string, randomBy?: PlayerId): void {
   for (const ts of Object.values(item.targets)) {
     for (const t of ts) if (t.kind === 'object') emit(g, { type: 'BecomesTarget', card: t.id, target: { kind: 'object', id: t.id }, player: item.controller, source: item.sourceId, extra: { itemId: item.id } });
   }
   const all = Object.values(item.targets).flat();
-  if (all.length) emit(g, { type: 'BecomesTargetOnce', player: item.controller, source: item.sourceId, extra: { itemId: item.id, kind: item.kind, cards: all.filter((t) => t.kind === 'object').map((t) => t.id), players: all.filter((t) => t.kind === 'player').map((t) => t.id), changedBy } });
+  const random = randomBy ?? (all.length && !changedBy && picksAtRandom(item) ? item.controller : undefined);
+  if (all.length) emit(g, { type: 'BecomesTargetOnce', player: item.controller, source: item.sourceId, extra: { itemId: item.id, kind: item.kind, cards: all.filter((t) => t.kind === 'object').map((t) => t.id), players: all.filter((t) => t.kind === 'player').map((t) => t.id), changedBy, random } });
   // CR 700.13
   if (crime && !item.isCopy) {
     const opps = g.opponents(item.controller);

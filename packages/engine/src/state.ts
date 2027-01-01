@@ -156,7 +156,7 @@ export interface ContEffect {
   controller: PlayerId;
   source?: ObjectId;
   duration: 'eot' | 'forever' | 'yourNextTurn' | 'whileSource' | 'whileControl' | 'endOfCombat' | 'untilLeaves'
-    | 'yourNextUntap' | 'yourNextUpkeep' | 'nextEndStep' | 'nextTurnEnd';
+    | 'yourNextUntap' | 'yourNextUpkeep' | 'nextEndStep' | 'nextTurnEnd' | 'endOfYourNextTurn' | 'atYourNextUpkeep' | 'atYourNextEndStep';
   /** GainControl LoseControl$ lists */
   ends?: { loseControl?: boolean; untap?: boolean; leaves?: boolean; faceDown?: boolean; unattach?: boolean;
     check?: { value: string; compare: string; svars: Record<string, string> } };
@@ -196,6 +196,8 @@ export interface Mods {
   /** Blood Sun */
   removeNonMana?: boolean;
   setName?: string;
+  /** Spy Kit */
+  allCreatureNames?: boolean;
   removeAbilityRaw?: string[];
   /** Marks a Licid-style Animate */
   licid?: boolean;
@@ -238,6 +240,8 @@ export interface DelayedTrigger {
   oneShot: boolean;
   turn: number;
   expireEndOfTurn?: boolean;
+  /** Jace, Architect of Thought */
+  lasts?: { duration: ContEffect['duration']; untilPlayer: PlayerId; untap?: boolean };
   lki?: LKI;
   imprinted?: ObjectId[];
 }
@@ -504,7 +508,7 @@ export interface PlayGrant {
   objs: ObjectId[];
   free: boolean;
   limit?: number;
-  until: 'eot' | 'yourNextTurn' | 'endOfYourNextTurn' | 'forever' | 'whileSource';
+  until: 'eot' | 'yourNextTurn' | 'endOfYourNextTurn' | 'endOfCombatYourNextTurn' | 'forever' | 'whileSource';
   turn: number;
   taken: number;
   timer?: PlayerId;

@@ -79,7 +79,7 @@ export function costWords(raw: string, self = 'CARDNAME'): string {
     case 'Return': return `Return ${what()} to ${n === '1' ? 'its' : 'their'} owner's hand`;
     case 'Reveal': return isSelf(type) ? `Reveal ${self}` : type === 'Hand' ? 'Reveal your hand' : type === 'SameColor' ? `Reveal ${cards(n)} that share a color` : `Reveal ${what('', true)}`;
     case 'Mill': return `Mill ${cards(n)}`;
-    case 'Draw': return `Draw ${cards(n)}`;
+    case 'Draw': return /^that:/.test(type) ? `Have that player draw ${cards(n)}` : /^its:/.test(type) ? `Have its controller draw ${cards(n)}` : `Draw ${cards(n)}`;
     case 'DamageYou': return `Take ${n} damage`;
     case 'GainLife': return `An opponent gains ${n} life`;
     case 'Exert': return `Exert ${self}`;

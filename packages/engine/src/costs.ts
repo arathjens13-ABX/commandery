@@ -28,6 +28,8 @@ export interface CostPart {
   filter?: string;
   desc?: string;
   counter?: string;
+  /** Baron Helmut Zemo: any number of cards that add up */
+  total?: { of: string; cmp: string; want: string };
   raw: string;
 }
 export interface ParsedCosts {
@@ -81,7 +83,12 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
       if (!m) { out.unsupported.push(`cost:${tok}`); continue; }
       const [name, argstr] = [m[1], m[2]];
       const a = argstr.split('/');
-      const part = (t: CostPart['t'], extra: Partial<CostPart> = {}) => out.parts.push({ t, n: a[0], raw: tok, ...extra });
+      const part = (t: CostPart['t'], extra: Partial<CostPart> = {}) => {
+        // Ooze Flux
+        if (a[0] === 'X1+') out.xMin = Math.max(1, out.xMin ?? 0);
+        const sum = a[0] === '1+' ? /\+withTotal(CMC|ManaSymbols_\w+?_)(EQ|GE|LE)(\w+)/.exec(extra.filter ?? '') : null;
+        out.parts.push({ t, n: a[0] === 'X1+' ? 'X' : sum ? '1' : a[0], raw: tok, ...extra, ...(sum ? { filter: extra.filter!.replace(sum[0], ''), total: { of: sum[1], cmp: sum[2], want: sum[3] } } : {}) });
+      };
       switch (name) {
         case 'Sac': part('sac', { filter: a[1] ?? 'CARDNAME', desc: a[2] }); break;
         case 'Discard': part('discard', { filter: a[1] ?? 'Card', desc: a[2] }); break;
@@ -110,7 +117,7 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'Reveal': part('reveal', { filter: (a[1] ?? 'Card').replace(/;/g, ','), desc: a[2] }); break;
         // Monstrous Emergence
         case 'RevealOrChoose': part('reveal', { filter: (a[1] ?? 'Card').replace(/;/g, ','), desc: a[2], orChoose: true }); break;
-        case 'Draw': part('draw'); break;
+        case 'Draw': part('draw', { filter: a[1] }); break;
         case 'tapPower': part('tapPower', { filter: a[1] ?? 'Creature', desc: a[2] }); break;
         case 'Exert': part('exert', { filter: a[1] ?? 'CARDNAME' }); break;
         // CR 701.59
@@ -252,6 +259,36 @@ function namedChoices(g: G, cands: GameObject[], picked: GameObject[], rule: str
   return rest.filter((o) => (picked.length ? g.nameOf(o) === g.nameOf(picked[0]) : cands.filter((c) => g.nameOf(c) === g.nameOf(o)).length >= n));
 }
 
+// Baron Helmut Zemo, Fabrication Foundry
+function worthFor(g: G, o: GameObject, of: string): number {
+  const c = chars(g, o);
+  if (of === 'CMC') return c.cmc;
+  const letter = ({ White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' } as Record<string, string>)[of.split('_')[1]!] ?? '?';
+  return [...(c.manaCost ?? '').matchAll(/\{([^}]+)\}/g)].filter((m) => m[1]!.includes(letter)).length;
+}
+function addsUp(g: G, cands: GameObject[], t: NonNullable<CostPart['total']>, x: number): boolean {
+  if (!cands.length) return false;
+  const want = t.want === 'X' ? x : Number(t.want);
+  const worth = cands.map((o) => worthFor(g, o, t.of));
+  if (t.cmp === 'GE') return worth.reduce((a, b) => a + b, 0) >= want;
+  if (t.cmp === 'LE') return Math.min(...worth) <= want;
+  let sums = new Set<number>();
+  for (const w of worth) sums = new Set([...sums, w, ...[...sums].map((s) => s + w)].filter((s) => s <= want));
+  return sums.has(want);
+}
+function* pickTotal(g: G, ctrl: PlayerId, source: GameObject | undefined, p: CostPart, cands: GameObject[], x: number, cancellable: boolean): Gen<GameObject[] | null> {
+  const t = p.total!, want = t.want === 'X' ? x : Number(t.want);
+  const what = t.of === 'CMC' ? 'total mana value' : `${t.of.split('_')[1]!.toLowerCase()} mana symbols in total`;
+  const say = `Choose cards to exile: ${what} ${t.cmp === 'GE' ? `${want} or more` : t.cmp === 'LE' ? `${want} or less` : want}`;
+  for (let i = 0; i < 20; i++) {
+    const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: i ? `${say}. That choice doesn't add up, choose again` : say, sourceId: source?.id, from: cands.map((o) => o.id), min: 1, max: cands.length, cancellable };
+    if (resp.kind !== 'cards') return null;
+    const got = resp.cards.map((id) => g.mustObj(id)), sum = got.reduce((a, o) => a + worthFor(g, o, t.of), 0);
+    if (t.cmp === 'GE' ? sum >= want : t.cmp === 'LE' ? sum <= want : sum === want) return got;
+  }
+  return null;
+}
+
 function* pickByRule(g: G, ctrl: PlayerId, source: GameObject | undefined, p: CostPart, cands: GameObject[], rule: string, n: number, cancellable: boolean): Gen<GameObject[] | null> {
   const chosen: GameObject[] = [];
   while (chosen.length < n) {
@@ -305,6 +342,7 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
         const rule = nameRule(p);
         if (rule && !namedChoices(g, c, [], rule, n).length) return false;
         if (c.length < n) return false;
+        if (p.total && !(p.total.want === 'X' && !ctx?.xSet && !x) && !addsUp(g, c, p.total, x)) return false;
         // reserve for subsequent parts
         for (const o of c.slice(0, n)) used.add(o.id);
         break;
@@ -326,7 +364,7 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
         if (total < n) return false;
         break;
       }
-      case 'draw': if (g.s.lists[ctrl].library.length < n) return false; break;
+      case 'draw': if (g.s.lists[drawer(p, ctrl)].library.length < n) return false; break;
       case 'exert': if (!source || source.zone !== 'battlefield') return false; break;
       case 'reveal': {
         // Sasaya, Orochi Ascendant, Land Grant
@@ -357,6 +395,10 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
   return true;
 }
 
+function drawer(p: CostPart, payer: PlayerId): PlayerId {
+  return /^(?:its|that):(.+)$/.exec(p.filter ?? '')?.[1] ?? payer;
+}
+
 function totalRemovable(o: GameObject, type: string): number {
   if (type === 'Any') return Object.values(o.counters).reduce((a, b) => a + b, 0);
   return o.counters[counterKey(type)] ?? 0;
@@ -380,8 +422,10 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
       case 'gainLife': break;
       case 'energy': removeCounters(g, { kind: 'player', id: ctrl }, 'ENERGY', n); break;
       case 'draw': {
-        const got = yield* drawCards(g, ctrl, n);
-        if (got.length) g.log(`${g.pn(ctrl)} draws ${got.length} card${got.length > 1 ? 's' : ''}.`);
+        // Tresserhorn's Lord, Shakedown Heavy
+        const who = drawer(p, ctrl);
+        const got = yield* drawCards(g, who, n);
+        if (got.length) g.log(`${g.pn(who)} draws ${got.length} card${got.length > 1 ? 's' : ''}.`);
         break;
       }
       case 'tapPower': {
@@ -664,6 +708,10 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
           const got = yield* pickByRule(g, ctrl, source, p, cands, rule, n, cancellable);
           if (!got) return false;
           chosen = got;
+        } else if (p.total) {
+          const got = yield* pickTotal(g, ctrl, source, p, cands, x, cancellable);
+          if (!got) return false;
+          chosen = got;
         // Kaervek's Spite, Soulblast
         } else if (((p.t === 'discard' || p.t === 'exileFromHand') && p.filter === 'Hand') || p.n === 'All') chosen = cands;
         // CR 118.3
@@ -709,7 +757,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
             if (host && moved?.zone === 'exile' && !(host.linked ??= []).includes(moved.id)) host.linked.push(moved.id);
           }
         }
-        if (p.t === 'discard') emitDiscardedAll(g, ctrl, discBatch);
+        if (p.t === 'discard') emitDiscardedAll(g, ctrl, discBatch, p.filter === 'Random');
         break;
       }
     }

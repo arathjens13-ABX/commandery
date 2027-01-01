@@ -60,6 +60,14 @@ export function filterCtxOf(ctx: import('./registry.js').Ctx): FilterCtx {
   return fc;
 }
 
+function nameOfPlainCreature(g: G, name: string): boolean {
+  const t = g.db.byName.get(name.toLowerCase())?.faces[0]?.types;
+  return !!t && t.cardTypes.includes('Creature') && !t.supertypes.includes('Legendary');
+}
+/** Spy Kit */
+export function sharesName(g: G, a: Chars, b: Chars): boolean {
+  return a.name === b.name || (!!a.allCreatureNames && (!!b.allCreatureNames || nameOfPlainCreature(g, b.name))) || (!!b.allCreatureNames && nameOfPlainCreature(g, a.name));
+}
 export function charsOf(fc: FilterCtx, o: GameObject): Chars {
   const l = fc.lki?.get(o.id);
   if (l) return l.chars;
@@ -167,8 +175,8 @@ export function definedSetHas(fc: FilterCtx, lower: string, cand: GameObject | P
   const set = definedSet(fc, lower);
   if (isPlayerCand(cand)) return !sameName && set.players.includes(cand);
   if (sameName) {
-    const n = fc.g.face(cand).name;
-    return set.objs.some((o) => { try { return fc.g.face(o).name === n; } catch { return false; } });
+    const c = charsOf(fc, cand);
+    return set.objs.some((o) => { try { return fc.g.face(o).name === fc.g.face(cand).name || sharesName(fc.g, charsOf(fc, o), c); } catch { return false; } });
   }
   return set.objs.some((o) => o.id === cand.id);
 }
@@ -462,14 +470,13 @@ export function registerCoreFilterProps(): void {
     if (!o) return false;
     return !hasKeyword(charsOf(fc, o), arg.replace(/([a-z])([A-Z])/g, '$1 $2'));
   });
-  registerFilterPropPrefix('named', (fc, c, arg) => {
-    const o = obj(c);
-    return !!o && charsOf(fc, o).name.replace(/[^A-Za-z0-9]/g, '').toLowerCase() === arg.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
-  });
-  registerFilterPropPrefix('notnamed', (fc, c, arg) => {
-    const o = obj(c);
-    return !!o && charsOf(fc, o).name.replace(/[^A-Za-z0-9]/g, '').toLowerCase() !== arg.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
-  });
+  const hasName = (fc: FilterCtx, o: GameObject, arg: string): boolean => {
+    const c = charsOf(fc, o);
+    const plain = (t: string): string => t.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+    return plain(c.name) === plain(arg) || (!!c.allCreatureNames && nameOfPlainCreature(fc.g, arg));
+  };
+  registerFilterPropPrefix('named', (fc, c, arg) => { const o = obj(c); return !!o && hasName(fc, o, arg); });
+  registerFilterPropPrefix('notnamed', (fc, c, arg) => { const o = obj(c); return !!o && !hasName(fc, o, arg); });
   void ({} as Color);
 }
 registerCoreFilterProps();

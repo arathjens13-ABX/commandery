@@ -21,7 +21,7 @@ import { checkpoint, priorityRound } from './priority.js';
 import { emit, emitDiscardedAll } from './events.js';
 import { declareAttackers, declareBlockers, combatDamage, needsFirstStrikeStep } from './combat.js';
 import { queryStatic, activeStatics } from './statics.js';
-import { removeEffects } from './effectsUtil.js';
+import { endTimed } from './effectsUtil.js';
 import { applyReplacements } from './replace.js';
 import { putCountersOn } from './effects/putCounter.js';
 import { setupVariant, revealFirstPlane, variantTurnStart, setSchemeInMotion } from './variant.js';
@@ -423,7 +423,7 @@ function beginTurn(g: G): void {
   for (const k of Object.keys(s.abilityUses)) if (k.includes('@') && !k.endsWith(`@${s.turn}`)) delete s.abilityUses[k];
   for (const o of Object.values(s.objects)) { o.flags = {}; delete o.regenThen; o.deathtouched = o.deathtouched && o.damage > 0; }
   // "until your next turn" effects end
-  removeEffects(g, (e) => e.duration === 'yourNextTurn' && e.untilPlayer === s.activePlayer && e.turn < s.turn);
+  endTimed(g, (e) => e.duration === 'yourNextTurn' && e.who === s.activePlayer && e.turn < s.turn);
   for (const e of s.effects) if (e.onlyTurnOf === s.activePlayer && e.turn < s.turn) e.duration = 'eot';
   s.combat = null;
   g.log(`Turn ${s.turn}: ${ap.name}`, { kind: 'game', player: ap.id });
@@ -444,8 +444,9 @@ export function* takeTurn(g: G): Gen<void> {
     if (g.finished() || s.turnAborted) break;
     s.step = step;
     s.revealed = [];
-    if (step === 'draw') removeEffects(g, (e) => e.duration === 'yourNextUpkeep' && e.untilPlayer === s.activePlayer && e.turn < s.turn);
-    if (step === 'end') removeEffects(g, (e) => e.duration === 'nextEndStep');
+    if (step === 'draw') endTimed(g, (e) => e.duration === 'yourNextUpkeep' && e.who === s.activePlayer && e.turn < s.turn);
+    if (step === 'end') endTimed(g, (e) => e.duration === 'nextEndStep' || (e.duration === 'atYourNextEndStep' && e.who === s.activePlayer));
+    if (step === 'upkeep') endTimed(g, (e) => e.duration === 'atYourNextUpkeep' && e.who === s.activePlayer);
     g.touch();
     if (shouldSkip(g, step)) {
       g.log(`${g.pn(s.activePlayer)} skips their ${step === 'beginCombat' ? 'combat phase' : step === 'main1' || step === 'main2' ? 'main phase' : `${step} step`}.`, { kind: 'game' });
@@ -501,7 +502,7 @@ export function* takeTurn(g: G): Gen<void> {
     if (step === 'end') { const t = (s.turnInfo.tally ??= {}); t.endsteps = (t.endsteps ?? 0) + 1; }
     // CR 724.1
     if (s.endTurnNow || s.endCombatNow) {
-      if (s.combat) { s.combat = null; removeEffects(g, (e) => e.duration === 'endOfCombat'); }
+      if (s.combat) { s.combat = null; endTimed(g, (e) => e.duration === 'endOfCombat'); }
       if (s.endTurnNow) { queue.length = 0; queue.push('cleanup'); s.extraPhases = []; }
       else while (queue.length && COMBAT_STEPS.includes(queue[0]) && queue[0] !== 'beginCombat') queue.shift();
       s.endTurnNow = false; s.endCombatNow = false;
@@ -511,7 +512,7 @@ export function* takeTurn(g: G): Gen<void> {
     }
     if (step === 'endCombat') {
       s.combat = null;
-      removeEffects(g, (e) => e.duration === 'endOfCombat');
+      endTimed(g, (e) => e.duration === 'endOfCombat');
       g.touch();
     }
     emptyPools(g);
@@ -591,7 +592,7 @@ function* untapStep(g: G): Gen<void> {
   // Mesmeric Orb
   for (const id of untapped) emit(g, { type: 'Untaps', card: id, player: s.objects[id]?.controller ?? s.activePlayer });
   emit(g, { type: 'Phase', phase: 'Untap', player: s.activePlayer });
-  removeEffects(g, (e) => e.duration === 'yourNextUntap' && e.untilPlayer === s.activePlayer && e.turn < s.turn);
+  endTimed(g, (e) => e.duration === 'yourNextUntap' && e.who === s.activePlayer && e.turn < s.turn);
 }
 
 function* cleanupStep(g: G): Gen<void> {
@@ -633,7 +634,7 @@ function* cleanupStep(g: G): Gen<void> {
       delete o.special!.tempCounters;
       for (const type of temp) removeCounters(g, { kind: 'object', id: o.id }, type, 1);
     }
-    removeEffects(g, (e) => e.duration === 'eot' || (e.duration === 'nextTurnEnd' && e.turn < s.turn));
+    endTimed(g, (e) => e.duration === 'eot' || (e.turn < s.turn && (e.duration === 'nextTurnEnd' || (e.duration === 'endOfYourNextTurn' && e.who === s.activePlayer))));
     for (const o of Object.values(s.objects)) if (o.textMods?.some((m) => m.eot)) { o.textMods = o.textMods.filter((m) => !m.eot); if (!o.textMods.length) delete o.textMods; }
     s.delayed = s.delayed.filter((d) => !d.expireEndOfTurn);
     g.touch();

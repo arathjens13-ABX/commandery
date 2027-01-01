@@ -37,6 +37,7 @@ export interface Chars {
   manaLost?: boolean;
   /** Changeling / "is every creature type" */
   allCreatureTypes?: boolean;
+  allCreatureNames?: boolean;
   faceDown: boolean;
 }
 
@@ -146,6 +147,7 @@ interface EffInst {
   active?: boolean;
   evaluating?: boolean;
   cda?: boolean;
+  given?: string;
 }
 interface EffCache {
   list: EffInst[];
@@ -196,6 +198,19 @@ function gatherEffects(g: G): EffInst[] {
     const o = s.objects[id];
     if (o) scan(o);
   }
+  // Rune of Might, Dan Lewis
+  for (const outer of list.slice()) {
+    const p = outer.st?.params;
+    if (!p?.AddStaticAbility || p.AffectedDefined === 'Self' || p.Affected === 'Card.Self' || !outer.source) continue;
+    const subs = p.AddStaticAbility.split(/\s*&\s*/).map((nm) => (outer.svars?.[nm] ? parseInlineScript(outer.svars[nm], 'S') : null)).filter((x): x is ScriptAbility => x?.api === 'Continuous');
+    if (!subs.length) continue;
+    const to = p.AffectedDefined === 'Equipped' || p.AffectedDefined === 'Enchanted' ? [outer.source.attachedTo ?? ''] : s.battlefield;
+    for (const id of to) {
+      const t = s.objects[id];
+      if (t?.zone !== 'battlefield' || t.phasedOut) continue;
+      for (const sub of subs) list.push({ ...instFromStatic(g, t, sub, outer.svars ?? {}), ts: outer.ts, given: sub.raw });
+    }
+  }
   for (const p of s.seatOrder) for (const z of ['graveyard', 'hand', 'exile'] as const) for (const id of s.lists[p][z]) {
     const o = s.objects[id];
     if (!o || o.faceDown) continue;
@@ -233,6 +248,7 @@ function instFromStatic(g: G, o: GameObject, st: ScriptAbility, svars: Record<st
   if (p.RemoveAllAbilities === 'True') mods.removeAllAbilities = true;
   if (p.RemoveNonManaAbilities === 'True') mods.removeNonMana = true;
   if (p.SetName) mods.setName = p.SetName;
+  if (p.AddNames) mods.allCreatureNames = true;
   if (p.AddType) {
     const items = p.AddType.split(/\s*&\s*/).flatMap((s) => {
       s = s.trim();
@@ -281,6 +297,9 @@ function parseColors(s: string, o: GameObject): Color[] {
 }
 
 function affects(g: G, e: EffInst, o: GameObject): boolean {
+  return touches(g, e, o) && (!e.given || chars(g, e.source!).statics.some((x) => x.raw === e.given));
+}
+function touches(g: G, e: EffInst, o: GameObject): boolean {
   if (e.explicit) {
     const ex = e.explicit;
     if (ex.objs) return ex.objs.includes(o.id);
@@ -402,6 +421,7 @@ function applyInstLayerPart(g: G, e: EffInst, o: GameObject, c: Chars, layer: st
       break;
     case 'type':
       if (m.setName) c.name = m.setName;
+      if (m.allCreatureNames) c.allCreatureNames = true;
       if (m.removeCreatureTypes) { c.subtypes = c.subtypes.filter((t) => !isCreatureSubtype(t, c)); c.allCreatureTypes = false; }
       if (m.allCreatureTypes) c.allCreatureTypes = true;
       if (m.removeSupertypes) c.supertypes = c.supertypes.filter((t) => !m.removeSupertypes!.includes(t));
@@ -554,20 +574,24 @@ export function chars(g: G, o: GameObject): Chars {
     // CR 613.6, 604.3
     if (c.keywords.includes('Changeling')) c.allCreatureTypes = true;
     const cantHave: string[] = [];
+    // CR 613.6: March of the Machines
+    const begun = new Set<EffInst>();
     for (const layer of LAYERS) {
       let waiting: EffInst[] = [], changed = false;
       for (const e of effs) {
         if (!layerRelevant(e, layer)) continue;
-        if (affects(g, e, o)) { applyInstLayerPart(g, e, o, c, layer); if (layer === 'ability' && e.mods?.cantHaveKeywords) cantHave.push(...e.mods.cantHaveKeywords); changed = waiting.length > 0; }
+        if (begun.has(e) || affects(g, e, o)) { begun.add(e); applyInstLayerPart(g, e, o, c, layer); if (layer === 'ability' && e.mods?.cantHaveKeywords) cantHave.push(...e.mods.cantHaveKeywords); changed = waiting.length > 0; }
         else if (layer === 'type') waiting.push(e);
       }
       // CR 613.8: Toph, the First Metalbender
       while (changed) {
         const next = waiting.find((e) => affects(g, e, o));
         if (!next) break;
+        begun.add(next);
         applyInstLayerPart(g, next, o, c, layer);
         waiting = waiting.filter((e) => e !== next);
       }
+      if (layer === 'copy' && o.zone === 'battlefield') topCardText(g, o, c);
       if (layer === 'ability') {
         // CR 701.54c
         const pl = o.zone === 'battlefield' ? g.s.players.find((p) => p.id === c.controller) : undefined;
@@ -609,6 +633,20 @@ export function chars(g: G, o: GameObject): Chars {
   return c;
 }
 
+// Volrath's Shapeshifter
+function topCardText(g: G, o: GameObject, c: Chars): void {
+  const st = c.statics.find((s) => s.params.GainTextOf === 'TopOfGraveyard.Creature');
+  const top = st && g.s.objects[g.s.lists[o.controller].graveyard.at(-1) ?? ''];
+  const f = top && g.face(top);
+  if (!st || !f?.types.cardTypes.includes('Creature')) return;
+  const own = parseInlineScript(c.svars[st.params.GainTextAbilities ?? ''] ?? '', 'AB');
+  c.name = f.name; c.manaCost = f.manaCost; c.cmc = parseManaCost(f.manaCost).cmc; c.colors = [...f.colors];
+  c.supertypes = [...f.types.supertypes]; c.types = f.types.cardTypes.map((t) => t.toLowerCase()); c.subtypes = [...f.types.subtypes];
+  c.power = f.power !== undefined ? intOrZero(f.power) : null; c.toughness = f.toughness !== undefined ? intOrZero(f.toughness) : null;
+  c.keywords = [...f.keywords]; c.abilities = [...f.abilities, ...(own ? [own] : [])]; c.triggers = [...f.triggers]; c.statics = [...f.statics];
+  c.replacements = [...f.replacements]; c.svars = { ...c.svars, ...f.svars }; c.text = f.oracle;
+}
+
 const KEYWORD_COUNTERS: Record<string, string> = {
   FLYING: 'Flying', FIRSTSTRIKE: 'First Strike', DOUBLESTRIKE: 'Double Strike', DEATHTOUCH: 'Deathtouch', DECAYED: 'Decayed', EXALTED: 'Exalted',
   HASTE: 'Haste', HEXPROOF: 'Hexproof', INDESTRUCTIBLE: 'Indestructible', LIFELINK: 'Lifelink', MENACE: 'Menace', REACH: 'Reach', SHADOW: 'Shadow',
@@ -619,7 +657,7 @@ function layerRelevant(e: EffInst, layer: string): boolean {
   const m = e.mods as Mods & { setPowerExpr?: string; setToughnessExpr?: string };
   switch (layer) {
     case 'copy': return !!m.copyFace;
-    case 'type': return !!(m.setName || m.allCreatureTypes || m.addTypes || m.removeTypes || m.removeSupertypes || m.addSubtypes || m.removeSubtypes || m.removeCreatureTypes);
+    case 'type': return !!(m.setName || m.allCreatureNames || m.allCreatureTypes || m.addTypes || m.removeTypes || m.removeSupertypes || m.addSubtypes || m.removeSubtypes || m.removeCreatureTypes);
     case 'color': return !!(m.setColors || m.addColors);
     case 'ability': return !!(m.gainedAbilities || m.addKeywords || m.removeAbilityRaw || m.removeKeywords || m.cantHaveKeywords || m.removeAllAbilities || m.removeNonMana || m.addScripts || e.st?.params.AddTrigger || e.st?.params.AddAbility || e.st?.params.AddStaticAbility || e.st?.params.AddReplacementEffects || e.st?.params.AddReplacementEffect || e.st?.params.AddHiddenKeyword || e.st?.params.AddSVar || e.st?.params.GainsAbilitiesOf || e.st?.params.GainsAbilitiesOfDefined || e.st?.params.GainsTriggerAbsOf);
     case 'cda': return !!e.cda && (m.setPowerExpr !== undefined || m.setToughnessExpr !== undefined);

@@ -13,7 +13,7 @@ import { filterCtxFor, matchesFilter } from '../filters.js';
 
 // Forge semantics
 registerEffect('Attach', {
-  handledParams: ['Defined', 'ValidTgts', 'Object', 'AILogic', 'Equip', 'Choices', 'ChoiceTitle', 'Optional', 'RememberAttached', 'Move', 'PlayerChoices', 'Chooser'],
+  handledParams: ['Defined', 'ValidTgts', 'Object', 'AILogic', 'Equip', 'Choices', 'ChoiceTitle', 'Optional', 'RememberAttached', 'Move', 'PlayerChoices', 'Chooser', 'ChoiceZone'],
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
@@ -36,7 +36,8 @@ registerEffect('Attach', {
     if (p.Choices) {
       const fc = filterCtxFor(g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
       fc.remembered = ctx.remembered; fc.imprinted ??= ctx.imprinted; fc.targets = ctx.targets; fc.event = ctx.event;
-      const pool = g.inZone('battlefield').filter((o) => matchesFilter(fc, p.Choices!, o));
+      // Spellweaver Volute
+      const pool = g.inZone(p.ChoiceZone === 'Graveyard' ? 'graveyard' : 'battlefield').filter((o) => matchesFilter(fc, p.Choices!, o));
       const picked = yield* chooseCards(ctx, chooserOf(ctx, ab), pool, p.Optional === 'True' || !pool.length ? 0 : 1, Math.min(1, pool.length), p.ChoiceTitle ?? `${ctx.sourceName}: choose`);
       if (!picked.length) return;
       if (p.Object !== undefined) { attachments = resolveDefined(ctx, p.Object).objects; hosts = picked; }
@@ -68,7 +69,7 @@ registerEffect('Attach', {
     const target = hosts[0] ? g.obj(hosts[0].id) : undefined;
     for (const att of attachments) {
       const a = g.obj(att.id);
-      if (!a || !target || a.zone !== 'battlefield' || target.zone !== 'battlefield' || a.id === target.id) continue;
+      if (!a || !target || a.zone !== 'battlefield' || (target.zone !== 'battlefield' && p.ChoiceZone !== 'Graveyard') || a.id === target.id) continue;
       const ac = chars(g, a);
       if (ac.subtypes.includes('Aura') && !auraLegal(g, a, target)) continue;
       if (ac.subtypes.includes('Equipment') && !chars(g, target).types.includes('creature')) continue;

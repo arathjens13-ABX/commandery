@@ -177,7 +177,8 @@ function* runOneInner(ctx: Ctx, ab: ScriptAbility): Gen<void> {
   // UnlessCost
   if (p.UnlessCost) {
     const payers = resolveDefinedPlayers(ctx, p.UnlessPayer ?? (ab.api === 'Counter' && ctx.targets.length ? 'TargetedController' : 'You'));
-    const switched = p.UnlessSwitched === 'True';
+    // Tresserhorn's Lord
+    const switched = p.UnlessSwitched === 'True' && !(ab.api === 'Sacrifice' && p.SacValid === 'Self');
     // Temporal Extortion, Cyclone
     const cost = p.UnlessColor ? Array(Math.max(0, evalNum(ctx, p.UnlessCost))).fill(p.UnlessColor).join(' ') || '0' : p.UnlessCost;
     let paid = false;
@@ -301,6 +302,10 @@ export function* offerUnlessCost(ctx: Ctx, payer: PlayerId, costStr: string, wil
     return true;
   }
   // Temporal Extortion
+  cs = cs.replace(/Draw<([^/>]+)\/Player\.([^>]+)>/, (_m, n: string, who: string) => {
+    const pl = who === 'Activator' ? ctx.controller : resolveDefinedPlayers(ctx, who === 'targetedBy' ? 'Targeted' : who)[0];
+    return pl === undefined || pl === payer ? `Draw<${n}/You>` : `Draw<${n}/${pl === ctx.controller ? 'its' : 'that'}:${pl}>`;
+  });
   const pc = parseCosts(cs === 'LifeTotalHalfUp' ? `PayLife<${Math.ceil(g.player(payer).life / 2)}>` : cs);
   if (pc.unsupported.length) throw new EngineUnsupported(`unless cost ${cs}`);
   // Campsite Cuisine, Nyssa of Traken

@@ -1,6 +1,6 @@
 import { queryStatic } from './statics.js';
 import { registerFilterProp, registerFilterPropPrefix } from './registry.js';
-import { matchesFilter, definedSetHas, DEFINED_WORDS, definedSet, isPlayerCand, charsOf, asObject as obj, type FilterCtx } from './filters.js';
+import { matchesFilter, definedSetHas, DEFINED_WORDS, definedSet, isPlayerCand, charsOf, sharesName, asObject as obj, type FilterCtx } from './filters.js';
 import type { GameObject } from './state.js';
 import type { G } from './core.js';
 import { chars } from './characteristics.js';
@@ -71,7 +71,7 @@ r('HasCounters', (_fc, c) => { const o = obj(c); return !!o && Object.values(o.c
 // Cut a Deal
 r('IsRememberedOrController', (fc, c) => !!fc.remembered?.some((id) => (isPlayerCand(c) ? id === 'p:' + c || fc.g.obj(id)?.controller === c : id === c.id)));
 r('IsTriggerRemembered', (fc, c) => !!fc.remembered?.includes(isPlayerCand(c) ? 'p:' + c : c.id));
-r('sameName', (fc, c) => { const o = obj(c); return !!o && !!fc.source && charsOf(fc, o).name === charsOf(fc, fc.source).name; });
+r('sameName', (fc, c) => { const o = obj(c); return !!o && !!fc.source && sharesName(fc.g, charsOf(fc, o), charsOf(fc, fc.source)); });
 r('attackedThisTurn', (fc, c) => { const o = obj(c); return !!o && fc.g.s.turnInfo.attacked.includes(o.id); });
 registerFilterPropPrefix('ThisTurnEnteredFrom_', (fc, c, arg) => { const o = obj(c); return !!o && fc.g.s.turnInfo.entered.some((e) => e.id === o.id && e.from === arg.toLowerCase()); });
 registerFilterProp('ManaFromTreasure', (fc, c) => { const o = obj(c); return (o?.cast?.kinds?.Treasure ?? 0) > 0; });
@@ -175,7 +175,7 @@ r('TriggeredAttacker', (fc, c) => definedSetHas(fc, 'triggeredcard', c, false) =
 
 type Shares = (fc: FilterCtx, a: GameObject, b: GameObject) => boolean;
 export const SHARES: Record<string, Shares> = {
-  sharesNameWith: (fc, a, b) => charsOf(fc, a).name === charsOf(fc, b).name,
+  sharesNameWith: (fc, a, b) => sharesName(fc.g, charsOf(fc, a), charsOf(fc, b)),
   // Maskwood Nexus
   sharesCreatureTypeWith: (fc, a, b) => {
     const x = charsOf(fc, a); const y = charsOf(fc, b);
