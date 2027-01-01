@@ -1,3 +1,4 @@
+import { choiceFate } from '../pickFate.js';
 import { faceDownShape } from '../ops.js';
 import { evalNum } from '../values.js';
 import { removeEffects } from '../effectsUtil.js';
@@ -22,7 +23,7 @@ registerEffect('SetState', {
       const cands = g.inZone('battlefield').filter((o) => matchesFilter(fc, ab.params.Choices!, o));
       const most = ab.params.Amount !== undefined ? evalNum(ctx, ab.params.Amount) : 1;
       const least = ab.params.MinAmount !== undefined ? evalNum(ctx, ab.params.MinAmount) : ab.params.Mandatory === 'True' ? 1 : 0;
-      if (cands.length) picked = yield* chooseCards(ctx, ctx.controller, cands, least, most, ab.params.ChoiceTitle ?? 'Choose a permanent');
+      if (cands.length) picked = yield* chooseCards(ctx, ctx.controller, cands, least, most, ab.params.ChoiceTitle ?? 'Choose a permanent', 'other', undefined, false, choiceFate(ctx, ab, ctx.controller));
     }
     for (const o0 of picked) {
       const o = g.obj(o0.id);

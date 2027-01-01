@@ -2607,7 +2607,7 @@ function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: num
   const lost = chNow.keywords.filter((k) => !after.includes(k));
   if (lost.length) g.s.effects.push({ id: ++g.s.nextMisc, ts: g.ts(), turn: g.s.turn, controller: player, source: moved.id, duration: 'forever', objs: [moved.id], mods: { addKeywords: lost } });
   if (limKey) { const t = (ti.tally ??= {}); t[limKey] = (t[limKey] ?? 0) + 1; }
-  g.log(`${g.pn(player)} casts ${faceDownCast ? 'a face-down creature spell' : g.r(moved)}${castHow(item.alt, fromZone)}${Object.values(item.targets).flat().length ? ' targeting ' + describeTargets(g, Object.values(item.targets).flat()) : ''}.`, { kind: 'action', player });
+  g.log(`${g.pn(player)} casts ${faceDownCast ? 'a face-down creature spell' : g.r(moved)}${castHow(item.alt, fromZone)}${forcedPlay.copy && forcedPlay.objId === objId ? ' as a copy' : ''}${!faceDownCast && (x || /\{X\}/.test(g.face(moved).manaCost ?? '')) ? ` with X = ${x}` : ''}${Object.values(item.targets).flat().length ? ' targeting ' + describeTargets(g, Object.values(item.targets).flat()) : ''}.`, { kind: 'action', player });
   g.touch();
   // CR 707.12: Eye of the Storm
   if (forcedPlay.copy && forcedPlay.objId === objId) { item.isCopy = true; moved.isToken = true; }

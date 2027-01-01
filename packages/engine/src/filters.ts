@@ -100,7 +100,7 @@ export function parseFilter(spec: string): ParsedAlt[] {
     const dot = alt.indexOf('.');
     const type = dot < 0 ? alt : alt.slice(0, dot);
     // Steel Hellkite
-    const rest = dot < 0 ? '' : alt.slice(dot + 1).replace(/\b(ControlledBy|OwnedBy|attacking) (Player|Opponent)\./g, '$1 $2~').replace(/\bhasAbility Activated\.otherAbility/g, 'hasAbility Activated~otherAbility').replace(/\bCastSa Spell\.(\w+)/g, 'CastSa Spell~$1').replace(/\bEnchantedBy Aura\.(\w+)/g, 'EnchantedBy Aura~$1').replace(/(ThisTurnBy |ThisGameBy )(\w+)\./g, '$1$2~')
+    const rest = dot < 0 ? '' : alt.slice(dot + 1).replace(/\b(ControlledBy|OwnedBy|attacking) (Player|Opponent)\./g, '$1 $2~').replace(/\b(ControlledBy|OwnedBy) (You|\w+Controller)\./g, '$1 $2~').replace(/(With) (?:Remembered|Imprinted)\.ExiledWithSource\b/g, '$1 ExiledWithSource').replace(/\bhasAbility Activated\.otherAbility/g, 'hasAbility Activated~otherAbility').replace(/\bCastSa Spell\.(\w+)/g, 'CastSa Spell~$1').replace(/\bEnchantedBy Aura\.(\w+)/g, 'EnchantedBy Aura~$1').replace(/(ThisTurnBy |ThisGameBy )(\w+)\./g, '$1$2~')
       .replace(/((?:With|To|Valid|ValidThisTurn) (?:Card|Creature|Permanent|Artifact|Land|Enchantment|Equipment|Player))\./g, '$1~')
       .replace(/\bcontrols([A-Z]\w*)\.([^+.]+)/g, 'controls$1~$2');
     const props = rest

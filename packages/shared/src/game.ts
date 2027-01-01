@@ -84,6 +84,8 @@ export interface CardView {
   artFace?: number;
   support?: 'full' | 'partial' | 'manual';
   chosenTypes?: string[];
+  /** Arcane Bombardment: cards in exile */
+  exiledWith?: string[];
   /** Space Beleren */
   sector?: string;
   revealed?: boolean;
@@ -295,6 +297,8 @@ export type LegalAction =
 export interface TargetSpec {
   id: string;
   prompt: string;
+  does?: string;
+  says?: string;
   min: number;
   max: number;
   legal: TargetRef[];
@@ -404,7 +408,14 @@ export interface AskWhy {
   because?: string;
 }
 
-export type Decision = { id: number; player: PlayerId; prompt: string; sourceId?: ObjectId; combatCost?: CombatCost; why?: AskWhy } & (
+/** What happens to what you pick */
+export interface PickFate {
+  /** "put into your hand", "exile", "deal 3 damage to" */
+  does?: string;
+  rest?: string;
+}
+
+export type Decision = { id: number; player: PlayerId; prompt: string; sourceId?: ObjectId; combatCost?: CombatCost; why?: AskWhy; pick?: PickFate } & (
   | { kind: 'mulligan'; mulligansTaken: number; freeMulligan: boolean; hand: ObjectId[] }
   | {
       kind: 'priority';

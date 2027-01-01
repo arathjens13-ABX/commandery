@@ -1,3 +1,4 @@
+import { choiceFate } from '../pickFate.js';
 import { attachedAs } from '../replacements/turnFaceUp.js';
 import type { ObjectId } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
@@ -38,7 +39,7 @@ registerEffect('Attach', {
       fc.remembered = ctx.remembered; fc.imprinted ??= ctx.imprinted; fc.targets = ctx.targets; fc.event = ctx.event;
       // Spellweaver Volute
       const pool = g.inZone(p.ChoiceZone === 'Graveyard' ? 'graveyard' : 'battlefield').filter((o) => matchesFilter(fc, p.Choices!, o));
-      const picked = yield* chooseCards(ctx, chooserOf(ctx, ab), pool, p.Optional === 'True' || !pool.length ? 0 : 1, Math.min(1, pool.length), p.ChoiceTitle ?? `${ctx.sourceName}: choose`);
+      const picked = yield* chooseCards(ctx, chooserOf(ctx, ab), pool, p.Optional === 'True' || !pool.length ? 0 : 1, Math.min(1, pool.length), p.ChoiceTitle ?? `${ctx.sourceName}: choose`, 'other', undefined, false, p.Object !== undefined ? choiceFate(ctx, ab, ctx.controller) : { does: 'attach' });
       if (!picked.length) return;
       if (p.Object !== undefined) { attachments = resolveDefined(ctx, p.Object).objects; hosts = picked; }
       else { attachments = picked; hosts = resolveDefined(ctx, p.Defined ?? 'Self').objects; }
@@ -93,7 +94,7 @@ registerEffect('AuraSwap', {
     if (!me || me.zone !== 'battlefield' || me.owner !== ctx.controller || !host) return;
     const fits = g.inZone('hand', ctx.controller).filter((o) => chars(g, o).subtypes.includes('Aura') && auraLegal(g, o, host));
     if (!fits.length) { g.log(`${ctx.sourceName}: no Aura in hand can take its place.`); return; }
-    const resp = yield { kind: 'chooseCards', purpose: 'other', player: ctx.controller, prompt: `${ctx.sourceName}: exchange it with which Aura?`, sourceId: me.id, from: fits.map((o) => o.id), min: 1, max: 1, cancellable: false };
+    const resp = yield { kind: 'chooseCards', purpose: 'other', player: ctx.controller, prompt: `${ctx.sourceName}: exchange it with which Aura?`, pick: { does: 'exchange' }, sourceId: me.id, from: fits.map((o) => o.id), min: 1, max: 1, cancellable: false };
     const pick = (resp.kind === 'cards' ? fits.find((o) => o.id === resp.cards[0]) : undefined) ?? fits[0];
     const hostId = host.id;
     yield* moveObject(g, me.id, 'hand');

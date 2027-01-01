@@ -65,6 +65,11 @@ registerEffect('Play', {
     const amount = p.Amount === 'All' ? cands.length : p.Amount !== undefined ? Math.max(0, evalNum(ctx, p.Amount)) : 1;
     const optional = p.Optional === 'True';
     const free = p.WithoutManaCost === 'True';
+    // CR 107.3b
+    const noX = (list: GameObject[]) => {
+      const names = free ? [...new Set(list.filter((o) => /\{X\}/.test(g.face(o).manaCost ?? '')).map((o) => g.nameOf(o)))] : [];
+      return names.length ? ` (X is 0 for ${names.join(', ')})` : '';
+    };
     let played = 0;
     // Primeval Spawn, Rod of Absorption
     let budget = p.WithTotalCMC !== undefined ? Math.max(0, evalNum(ctx, p.WithTotalCMC)) : Infinity;
@@ -82,8 +87,8 @@ registerEffect('Play', {
         batch = false;
       }
       if (!batch && optional && left > 1 && p.AllowRepeats !== 'True') {
-        const how = `${ctx.sourceName}: choose cards to cast${free ? ' without paying their mana costs' : ''}, in the order you want to cast them`;
-        queue = yield* chooseCards(ctx, who, cands, 0, left, how, 'other', budget === Infinity ? undefined : totalRule(g, cands, 'mana value', budget));
+        const how = `${ctx.sourceName}: choose cards to cast${free ? ' without paying their mana costs' : ''}, in the order you want to cast them${noX(cands)}`;
+        queue = yield* chooseCards(ctx, who, cands, 0, left, how, 'other', budget === Infinity ? undefined : totalRule(g, cands, 'mana value', budget), false, { does: 'cast' });
         if (!queue.length) break;
         batch = true;
         missed = false;
@@ -95,9 +100,9 @@ registerEffect('Play', {
       } else
       if (cands.length === 1 && (amount >= 1)) {
         pick = cands[0];
-        if (optional && !(yield* yesNo(ctx, who, `${ctx.sourceName}: cast ${g.nameOf(pick)}${free ? ' without paying its mana cost' : ''}?`))) break;
+        if (optional && !(yield* yesNo(ctx, who, `${ctx.sourceName}: cast ${g.nameOf(pick)}${free ? ' without paying its mana cost' : ''}${noX([pick])}?`))) break;
       } else {
-        const ch = yield* chooseCards(ctx, who, cands, optional ? 0 : 1, 1, `${ctx.sourceName}: choose a card to cast${free ? ' without paying its mana cost' : ''}`);
+        const ch = yield* chooseCards(ctx, who, cands, optional ? 0 : 1, 1, `${ctx.sourceName}: choose a card to cast${free ? ' without paying its mana cost' : ''}${noX(cands)}`, 'other', undefined, false, { does: free ? 'cast without paying its mana cost' : 'cast' });
         pick = ch[0];
       }
       if (!pick) break;

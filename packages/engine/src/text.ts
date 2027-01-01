@@ -55,8 +55,8 @@ export function describeFilter(spec: string | undefined, fallback = 'card', onFi
   return uniq.length ? uniq.join(' or ') : fallback;
 }
 
-export function chooseCardsPrompt(maxN: number, desc: string | undefined): string {
+export function chooseCardsPrompt(maxN: number, desc: string | undefined, exact = false): string {
   const d = (desc ?? '').trim();
   const suffix = d && !/^cards?$/i.test(d) ? ` (${d})` : '';
-  return `Choose ${maxN > 1 ? 'up to ' + maxN + ' ' : 'a '}card${maxN > 1 ? 's' : ''}${suffix}`;
+  return `Choose ${maxN > 1 ? (exact ? '' : 'up to ') + maxN + ' ' : 'a '}card${maxN > 1 ? 's' : ''}${suffix}`;
 }

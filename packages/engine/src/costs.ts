@@ -281,13 +281,14 @@ function* pickTotal(g: G, ctrl: PlayerId, source: GameObject | undefined, p: Cos
   const what = t.of === 'CMC' ? 'total mana value' : `${t.of.split('_')[1]!.toLowerCase()} mana symbols in total`;
   const say = `Choose cards to exile: ${what} ${t.cmp === 'GE' ? `${want} or more` : t.cmp === 'LE' ? `${want} or less` : want}`;
   for (let i = 0; i < 20; i++) {
-    const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: i ? `${say}. That choice doesn't add up, choose again` : say, sourceId: source?.id, from: cands.map((o) => o.id), min: 1, max: cands.length, cancellable };
+    const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: i ? `${say}. That choice doesn't add up, choose again` : say, sourceId: source?.id, from: cands.map((o) => o.id), min: 1, max: cands.length, cancellable, pick: { does: 'exile' } };
     if (resp.kind !== 'cards') return null;
     const got = resp.cards.map((id) => g.mustObj(id)), sum = got.reduce((a, o) => a + worthFor(g, o, t.of), 0);
     if (t.cmp === 'GE' ? sum >= want : t.cmp === 'LE' ? sum <= want : sum === want) return got;
   }
   return null;
 }
+const COST_VERB = (p: CostPart): string => (({ sac: 'sacrifice', reveal: 'reveal', return: p.counter === 'libBottom' ? 'put on the bottom of its owner\'s library' : p.counter === 'libTop' ? 'put on top of its owner\'s library' : 'return to its owner\'s hand', exile: 'exile', discard: 'discard', exileFromGrave: 'exile', exileAnyGrave: 'exile', exiledToGrave: 'put into its owner\'s graveyard', exileCtrlOrGrave: 'exile', exileFromHand: 'exile', tapXType: 'tap', untapXType: 'untap', gainControl: 'take control of' } as Partial<Record<CostPart['t'], string>>)[p.t] ?? 'exile');
 
 function* pickByRule(g: G, ctrl: PlayerId, source: GameObject | undefined, p: CostPart, cands: GameObject[], rule: string, n: number, cancellable: boolean): Gen<GameObject[] | null> {
   const chosen: GameObject[] = [];
@@ -296,7 +297,7 @@ function* pickByRule(g: G, ctrl: PlayerId, source: GameObject | undefined, p: Co
     if (!from.length) return null;
     let pick = from[0];
     if (from.length > 1) {
-      const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${p.desc ?? (rule === 'SameColor' ? 'cards that share a color' : 'a card')} (${chosen.length + 1} of ${n})`, sourceId: source?.id, from: from.map((o) => o.id), min: 1, max: 1, cancellable };
+      const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${p.desc ?? (rule === 'SameColor' ? 'cards that share a color' : 'a card')} to ${COST_VERB(p)} (${chosen.length + 1} of ${n})`, sourceId: source?.id, from: from.map((o) => o.id), min: 1, max: 1, cancellable };
       if (resp.kind === 'cancel') return null;
       if (resp.kind === 'cards') pick = g.mustObj(resp.cards[0]);
     }
@@ -703,6 +704,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
       case 'sac': case 'return': case 'exile': case 'discard': case 'exileFromGrave': case 'exileAnyGrave': case 'exiledToGrave': case 'exileCtrlOrGrave': case 'exileFromHand': case 'tapXType': case 'untapXType': case 'gainControl': {
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
         let chosen: GameObject[];
+        const verb = COST_VERB(p);
         const rule = nameRule(p);
         if (rule) {
           const got = yield* pickByRule(g, ctrl, source, p, cands, rule, n, cancellable);
@@ -719,7 +721,6 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         else if (p.filter === 'Random') chosen = g.shuffleArr([...cands]).slice(0, n);
         else if (p.filter === 'CARDNAME' || cands.length <= n) chosen = cands.slice(0, n);
         else {
-          const verb = { sac: 'sacrifice', return: 'return', exile: 'exile', discard: 'discard', exileFromGrave: 'exile', exileAnyGrave: 'exile', exiledToGrave: 'put into its owner\'s graveyard', exileCtrlOrGrave: 'exile', exileFromHand: 'exile', tapXType: 'tap', untapXType: 'untap', gainControl: 'take control of' }[p.t];
           const resp = yield {
             kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${n} ${p.desc ?? 'card(s)'} to ${verb}`, sourceId: source?.id,
             from: cands.map((o) => o.id), min: n, max: n, cancellable,

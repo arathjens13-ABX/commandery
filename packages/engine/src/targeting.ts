@@ -1,3 +1,4 @@
+import { targetFate, targetSays } from './pickFate.js';
 import { cleanText } from './sanitize.js';
 import { describeFilter } from './text.js';
 // CR 608.2b
@@ -236,6 +237,12 @@ function targetAux(ctx: Ctx, list: TargetNeed[]): TargetAux {
   return { needs: list.map((n) => ({ ab: n.ab, num: num(n.ab.params.NumDmg ?? n.ab.params.NumDef ?? n.ab.params.LifeAmount) })), svars: ctx.svars };
 }
 
+const doesFor = (ctx: Ctx, n: TargetNeed): { does?: string; says?: string } => {
+  const does = targetFate(ctx, n.ab, n.max > 1);
+  const says = does ? undefined : targetSays(ctx, n.ab, n.prompt);
+  return does ? { does } : says ? { says } : {};
+};
+
 /** CR 601.2c, 603.3d */
 export interface TargetRun { index: number; of: number; same?: Record<string, TargetRef[]> }
 export function reuseTargets(needs: TargetNeed[], same: Record<string, TargetRef[]> | undefined): Record<string, TargetRef[]> | null {
@@ -298,7 +305,7 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
   // Kitsune, Dragon's Daughter
   for (const n of ask) if (grouped(n) && n.min > 1 && !firstFit(ctx, n)) return 'fail';
   for (const [who, list] of groups) for (let tries = 0; ; tries++) {
-    const specs: TargetSpec[] = list.map((n, i) => ({ id: `t${i}`, prompt: n.ab.params.TargetsWithDifferentControllers === 'True' && n.max > 1 ? `${n.prompt} (each controlled by a different player)` : n.prompt, min: n.min, max: Math.min(n.max, n.legal.length), legal: n.legal }));
+    const specs: TargetSpec[] = list.map((n, i) => ({ id: `t${i}`, prompt: n.ab.params.TargetsWithDifferentControllers === 'True' && n.max > 1 ? `${n.prompt} (each controlled by a different player)` : n.prompt, min: n.min, max: Math.min(n.max, n.legal.length), legal: n.legal, ...doesFor(ctx, n) }));
     const resp = yield { kind: 'chooseTargets', player: who, prompt, sourceId: ctx.source?.id, specs, cancellable: cancellable && who === player, ...(how.decline && who === player ? { decline: how.decline } : {}), ...(repeat ? { repeat } : {}), aux: targetAux(ctx, list) };
     if (resp.kind === 'cancel') return null;
     if (resp.kind !== 'targets') return null;
@@ -323,7 +330,7 @@ export function* chooseTargetsFor(ctx: Ctx, needs: TargetNeed[], cancellable: bo
     if (legal.length === n.min && n.min > 0 && (autoPick || n.min === n.max)) { result[n.key] = [...legal]; continue; }
     if (!legal.length) { result[n.key] = []; continue; }
     if (n.ab.params.TargetsAtRandom === 'True') { result[n.key] = atRandom(ctx.g, n, legal); continue; }
-    const resp = yield { kind: 'chooseTargets', player: who, prompt, sourceId: ctx.source?.id, specs: [{ id: 't0', prompt: n.prompt, min: n.min, max: Math.min(n.max, legal.length), legal }], cancellable: cancellable && who === player, ...(how.decline && who === player ? { decline: how.decline } : {}) };
+    const resp = yield { kind: 'chooseTargets', player: who, prompt, sourceId: ctx.source?.id, specs: [{ id: 't0', prompt: n.prompt, min: n.min, max: Math.min(n.max, legal.length), legal, ...doesFor(ctx, n) }], cancellable: cancellable && who === player, ...(how.decline && who === player ? { decline: how.decline } : {}) };
     if (resp.kind !== 'targets') return null;
     result[n.key] = resp.targets.t0 ?? [];
   }

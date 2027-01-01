@@ -145,7 +145,7 @@ registerEffect('RepeatEach', {
         const orderer = p.ChooseOrder === 'True' ? ctx.controller : resolveDefined(ctx, p.ChooseOrder).players[0] ?? ctx.controller;
         let rest = [...cards];
         while (rest.length > 1) {
-          const [one] = yield* chooseCards(ctx, orderer, rest, 1, 1, 'Choose the next one to process');
+          const [one] = yield* chooseCards(ctx, orderer, rest, 1, 1, `${ctx.sourceName}: choose which one comes next`, 'other', undefined, false, { does: 'go next' });
           ordered.push(one);
           rest = rest.filter((o) => o.id !== one.id);
         }

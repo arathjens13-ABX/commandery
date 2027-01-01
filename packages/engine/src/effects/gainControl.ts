@@ -1,3 +1,4 @@
+import { choiceFate } from '../pickFate.js';
 import { registerEffect } from '../registry.js';
 import { addEffect, durationFromForge } from '../effectsUtil.js';
 import { subjects, chooseCards } from './util.js';
@@ -22,7 +23,7 @@ registerEffect('GainControl', {
     if (ab.params.Choices) {
       const pool = g.inZone('battlefield').filter((o) => o.controller !== newCtrl && matchesFilter(filterCtxOf(ctx), ab.params.Choices, o));
       const chooser = ab.params.Chooser ? resolveDefined(ctx, ab.params.Chooser).players[0] ?? ctx.controller : ctx.controller;
-      objs = pool.length ? yield* chooseCards(ctx, chooser, pool, 1, 1, ab.params.ChoiceTitle ?? `${ctx.sourceName}: choose a permanent to gain control of`) : [];
+      objs = pool.length ? yield* chooseCards(ctx, chooser, pool, 1, 1, ab.params.ChoiceTitle ?? `${ctx.sourceName}: choose a permanent to gain control of`, 'other', undefined, false, choiceFate(ctx, ab, chooser)) : [];
     }
     // Guardian Beast
     objs = objs.filter((o) => o.controller === newCtrl || !queryStatic(g, 'CantGainControl', o));

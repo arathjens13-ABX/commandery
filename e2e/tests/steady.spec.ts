@@ -73,7 +73,7 @@ test('real game: cards hold their size over several turns', async ({ page }) => 
   await startPracticeGame(page);
   const end = Date.now() + 25_000;
   while (Date.now() < end) {
-    await decision(page).getByRole('button', { name: /^(Pass(?! until)|Yes, pass|No blocks|Confirm)/ }).first().click({ timeout: 400 }).catch(() => {});
+    await decision(page).getByRole('button', { name: /^(Pass(?! until)|Yes, pass|No blocks|Confirm|Put |Discard|Choose none)/ }).first().click({ timeout: 400 }).catch(() => {});
     await page.waitForTimeout(80);
   }
   for (const [who, list] of Object.entries(await sizes(page))) {
