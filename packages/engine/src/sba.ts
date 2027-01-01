@@ -26,6 +26,11 @@ function isFinished(g: G): boolean {
 }
 
 /** CR 704.3 */
+// Ogre Enforcer
+const ONE_SOURCE = "CARDNAME can't be destroyed by lethal damage unless lethal damage dealt by a single source is marked on it.";
+const oneSourceEnough = (g: G, o: GameObject, c: { keywords: string[]; toughness: number | null }) => !c.keywords.includes(ONE_SOURCE)
+  || Object.entries(g.s.turnInfo.tally ?? {}).some(([k, n]) => k.startsWith(`dmgfrom:${o.id}:`) && n >= (c.toughness ?? 0));
+
 const lethalByPower = (g: G, o: GameObject) => activeStatics(g, 'Continuous').some((sc) => sc.st.params.LethalDamageByPower === 'True' && matchesFilter(staticFc(sc), sc.st.params.Affected ?? 'Creature', o));
 export function* performSBA(g: G): Gen<boolean> {
   let any = false;
@@ -136,7 +141,7 @@ export function* performSBA(g: G): Gen<boolean> {
       const c = chars(g, o);
       if (c.types.includes('creature')) {
         if (c.toughness !== null && c.toughness <= 0) toGrave.push(o); // 704.5f
-        else if (c.toughness !== null && ((o.damage >= (lethalByPower(g, o) ? c.power ?? 0 : c.toughness) && o.damage > 0) || (o.deathtouched && o.damage > 0))) toDestroy.push(o); // 704.5g/h
+        else if (c.toughness !== null && ((o.damage >= (lethalByPower(g, o) ? c.power ?? 0 : c.toughness) && o.damage > 0 && oneSourceEnough(g, o, c)) || (o.deathtouched && o.damage > 0))) toDestroy.push(o); // 704.5g/h
       }
       if (c.types.includes('planeswalker') && (o.counters['LOYALTY'] ?? 0) <= 0 && !queryStatic(g, 'IgnorePlaneswalkerZeroLoyaltyRule', o)) toGrave.push(o); // 704.5i
       if (c.types.includes('battle') && (o.counters['DEFENSE'] ?? 0) <= 0) toGrave.push(o); // 704.5v

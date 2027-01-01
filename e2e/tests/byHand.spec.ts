@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './base';
 import { mockArt, watchErrors } from './helpers';
 
-const LIST = ['Commander', '1 Baba Lysaga, Night Witch', '', 'Deck', '1 Sol Ring', '1 Karn Liberated', '1 Caller of the Hunt', '48 Swamp', '48 Forest'].join('\n');
+const LIST = ['Commander', '1 Baba Lysaga, Night Witch', '', 'Deck', '1 Sol Ring', '1 Panglacial Wurm', '1 Caller of the Hunt', '1 Word of Command', '47 Swamp', '48 Forest'].join('\n');
 const CLEAN = ['Commander', '1 Marwyn, the Nurturer', '', 'Deck', '1 Sol Ring', '98 Forest'].join('\n');
 const SIZES = { computer: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
 const shots = process.env.SHOTS;
@@ -22,9 +22,9 @@ const paste = async (page: Page, text: string) => {
 const warned = async (page: Page) => {
   const box = dialog(page).locator('.imp-by-hand');
   await expect(box).toContainText("3 cards the game can't fully play for you");
-  await expect(box.locator('summary strong')).toHaveText(['Baba Lysaga, Night Witch', 'Caller of the Hunt', 'Karn Liberated']);
-  await expect(box).toContainText('Restart the game, leaving in exile');
-  await expect(box).not.toContainText('Exile target permanent.');
+  await expect(box.locator('summary strong')).toHaveText(['Caller of the Hunt', 'Panglacial Wurm', 'Word of Command']);
+  await expect(box).toContainText("While you're searching your library");
+  await expect(box).not.toContainText('Trample');
   await expect(box).not.toContainText('Sol Ring');
 };
 const note = (page: Page) => page.locator('.by-hand-note');
@@ -44,14 +44,14 @@ for (const [size, viewport] of Object.entries(SIZES))
     await shot(page, `review-${size}`);
     await finish(page);
     await expect(note(page)).toContainText("3 cards the game can't fully play for you");
-    await expect(note(page).getByText('Restart the game')).toBeHidden();
+    await expect(note(page).getByText("While you're searching your library")).toBeHidden();
     await shot(page, `deck-${size}`);
     await note(page).locator('summary').first().click();
-    await expect(note(page).getByText('Restart the game')).toBeVisible();
+    await expect(note(page).getByText("While you're searching your library")).toBeVisible();
     await fits(page);
     await shot(page, `deck-open-${size}`);
     await note(page).locator('summary').first().click();
-    await expect(note(page).getByText('Restart the game')).toBeHidden();
+    await expect(note(page).getByText("While you're searching your library")).toBeHidden();
     if (!shots) expect(errs).toEqual([]);
   });
 
