@@ -48,22 +48,23 @@ export function* performSBA(g: G): Gen<boolean> {
         emit(g, { type: 'ChangesController', card: o.id, player: o.controller, extra: { from: last } });
       }
     }
-    if (g.s.effects.some((e) => e.whileCounter)) {
+    if (g.s.effects.some((e) => e.whileCounter || e.whileMonarch)) {
       const before = g.s.effects.length;
-      // Shield Broker
-      for (const e of g.s.effects) if (e.whileCounter && e.objs && e.mods.control) {
+      // Shield Broker, Garland, Royal Kidnapper
+      const holds = (e: (typeof g.s.effects)[number], o: GameObject | undefined) => (e.whileMonarch ? g.s.monarch === e.whileMonarch : (o?.counters[e.whileCounter!] ?? 0) > 0);
+      for (const e of g.s.effects) if ((e.whileCounter || e.whileMonarch) && e.objs && e.mods.control) {
         for (const id of e.objs) {
           const o = g.obj(id);
           const prev = e.mods.prevControl?.[id];
-          if (!o || !prev || (o.counters[e.whileCounter] ?? 0) > 0 || o.controller !== e.mods.control) continue;
+          if (!o || !prev || holds(e, o) || o.controller !== e.mods.control) continue;
           o.controller = g.player(prev).status === 'playing' ? prev : o.owner;
           o.ctrlTs = g.ts();
           changed = true;
           g.log(`${g.r(o)} returns to ${g.pn(o.controller)}'s control.`);
         }
       }
-      for (const e of g.s.effects) if (e.whileCounter && e.objs) e.objs = e.objs.filter((id) => (g.s.objects[id]?.counters[e.whileCounter!] ?? 0) > 0);
-      g.s.effects = g.s.effects.filter((e) => !e.whileCounter || !e.objs || e.objs.length > 0);
+      for (const e of g.s.effects) if ((e.whileCounter || e.whileMonarch) && e.objs) e.objs = e.objs.filter((id) => holds(e, g.s.objects[id]));
+      g.s.effects = g.s.effects.filter((e) => !(e.whileCounter || e.whileMonarch) || !e.objs || e.objs.length > 0);
       if (g.s.effects.length !== before) { changed = true; g.touch(); }
     }
     // ---- players (704.5a-c, 704.5u/903.10a)

@@ -190,6 +190,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         if (sp.AddHiddenKeyword && /^(This card|CARDNAME) doesn't untap during (your|its controller's) next untap step\.?$/i.test(sp.AddHiddenKeyword.trim())) {
           const fc = filterCtxOf(ctx);
           fc.remembered = [...ctx.remembered, ...rememberedObjects(ctx, p)];
+          fc.imprinted = (p.ImprintCards ?? '').split(',').filter(Boolean).flatMap((n) => resolveDefined(ctx, n.trim()).objects.map((o) => o.id));
           const hit = g.inZone('battlefield').filter((o) => matchesFilter(fc, sp.Affected ?? 'Permanent', o));
           for (const o of hit) (o.special ??= {}).skipNextUntap = 1;
           g.log(hit.length ? `${hit.map((o) => g.r(o)).join(', ')} won't untap during the next untap step.` : `${ctx.sourceName}: nothing is affected.`);
@@ -220,14 +221,20 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         if (sp.ControlVote === 'True') { g.s.voteControl = { by: ctx.controller, turn: g.s.turn }; g.log(`${g.pn(ctx.controller)} chooses how each player votes this turn.`); g.touch(); continue; }
         // Shield Broker
         if (sp.GainControl) {
-          if (sp.GainControl !== 'You' || sp.CheckSVar) throw new EngineUnsupported('Effect static param GainControl');
+          // Garland, Royal Kidnapper
+          const crowned = sp.CheckSVar !== undefined && /HasPropertyisMonarch$/.test(ctx.svars[sp.CheckSVar] ?? '') && sp.SVarCompare === 'EQ1';
+          if (sp.GainControl !== 'You' || (sp.CheckSVar && !crowned)) throw new EngineUnsupported('Effect static param GainControl');
+          const king = crowned ? resolveDefined(ctx, 'TriggeredPlayer').players[0] : undefined;
+          if (crowned && (!king || g.s.monarch !== king)) continue;
           const fc = filterCtxOf(ctx);
           fc.remembered = [...ctx.remembered, ...rememberedObjects(ctx, p)];
+          fc.imprinted = (p.ImprintCards ?? '').split(',').filter(Boolean).flatMap((n) => resolveDefined(ctx, n.trim()).objects.map((o) => o.id));
           for (const o of g.inZone('battlefield').filter((x) => x.controller !== ctx.controller && matchesFilter(fc, sp.Affected ?? 'Card.IsRemembered', x))) {
             const prevControl = { [o.id]: o.controller };
             o.controller = ctx.controller;
             o.ctrlTs = g.ts();
-            addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs: [o.id], mods: { control: ctx.controller, prevControl }, untilPlayer: ctx.controller });
+            const eff = addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, objs: [o.id], mods: { control: ctx.controller, prevControl }, untilPlayer: ctx.controller });
+            if (king) eff.whileMonarch = king;
             g.log(`${g.pn(ctx.controller)} gains control of ${g.r(o)}.`);
           }
           g.touch();
@@ -315,6 +322,8 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
         if (!trig) throw new EngineUnsupported(`Effect trigger ${nm}`);
         const exec = svarAbility(ctx.svars, trig.params.Execute) as ScriptAbility | undefined;
         if (!exec) throw new EngineUnsupported('Effect trigger without Execute');
+        // Garland, Royal Kidnapper: whileMonarch ends the control instead
+        if (trig.api === 'Always' && /HasPropertyisMonarch$/.test(ctx.svars[trig.params.CheckSVar ?? ''] ?? '')) continue;
         // Ertai's Meddling
         const owner = p.EffectOwner ? resolveDefined(ctx, p.EffectOwner).players[0] ?? ctx.controller : ctx.controller;
         const imprinted = (p.ImprintCards ?? '').split(',').map((x) => x.trim()).filter(Boolean).flatMap((n) => resolveDefined(ctx, n).objects.map((o) => o.id));
