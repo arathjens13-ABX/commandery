@@ -12,7 +12,7 @@ import { chooseCardsPrompt, describeFilter } from '../text.js';
 import type { PlayerId, ZoneName } from '@commandery/shared';
 import { registerEffect, getEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
-import { arriving, moveObject, shuffleLibrary, simultaneous, attachTo, hasProtectionFrom, faceDownShape, type MoveOpts } from '../ops.js';
+import { arriving, moveObject, releaseHeld, shuffleLibrary, simultaneous, attachTo, hasProtectionFrom, faceDownShape, type MoveOpts } from '../ops.js';
 import type { GameObject, Mods } from '../state.js';
 import type { G } from '../core.js';
 import type { Color } from '@commandery/shared';
@@ -192,7 +192,7 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
     if (moved && ab.params.Craft === 'True') moved.linked = ((ctx.scratch.exiled ?? []) as GameObject[]).map((x) => g.s.turnInfo.entered.find((e) => e.oldId === x.id)?.id).filter((id): id is string => !!id && id !== cur.id && g.obj(id)?.zone === 'exile');
     // Parallax Wave
     if (moved && to === 'exile' && moved.zone === 'exile' && ctx.source && ctx.source.zone === 'battlefield') { const L = (ctx.source.linked ??= []); if (!L.includes(moved.id)) { L.push(moved.id); g.touch(); } }
-    if (moved && holdHost && moved.zone === 'exile') { const sp = (holdHost.special ??= {}); sp.holds = (sp.holds ? `${sp.holds},` : '') + `${moved.id}:${fromZone}`; g.touch(); }
+    if (moved && holdHost && moved.zone === 'exile') { if (g.obj(holdHost.id)?.zone !== 'battlefield') yield* releaseHeld(g, `${moved.id}:${fromZone}`, '', holdHost.controller); else { const sp = (holdHost.special ??= {}); sp.holds = (sp.holds ? `${sp.holds},` : '') + `${moved.id}:${fromZone}`; g.touch(); } }
     // Curse of the Swine
     if (ab.params.RememberLKI === 'True' && cur.zone !== to && g.s.lki[cur.id]) ctx.remembered.push(cur.id);
     if (moved) {
@@ -441,7 +441,7 @@ registerEffect('ChangeZone', {
               if (hosts.length) { const [host] = yield* chooseCards(ctx, searcher, hosts, 1, 1, `Attach ${g.r(m)} to which creature?`); if (host) attachTo(g, m, host); }
             }
           }
-          if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); if (p.ForgetChanged === 'True') { const at = ctx.remembered.indexOf(o.id); if (at >= 0) ctx.remembered.splice(at, 1); } imprintMoved(ctx, ab, m); if (holdHost && m.zone === 'exile') { const sp = (holdHost.special ??= {}); sp.holds = (sp.holds ? `${sp.holds},` : '') + `${m.id}:${fromZone}`; g.touch(); } }
+          if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); if (p.ForgetChanged === 'True') { const at = ctx.remembered.indexOf(o.id); if (at >= 0) ctx.remembered.splice(at, 1); } imprintMoved(ctx, ab, m); if (holdHost && m.zone === 'exile') { if (g.obj(holdHost.id)?.zone !== 'battlefield') yield* releaseHeld(g, `${m.id}:${fromZone}`, '', holdHost.controller); else { const sp = (holdHost.special ??= {}); sp.holds = (sp.holds ? `${sp.holds},` : '') + `${m.id}:${fromZone}`; g.touch(); } } }
         }
         if (dest === 'library') placed = moved.map((o) => o.id);
         if (moved.length) g.log(`${g.pn(searcher)} puts ${moved.map((o) => ((dest === 'hand' || dest === 'library' || (dest === 'exile' && p.ExileFaceDown === 'True')) && (origins.includes('library') || origins.includes('hand')) ? 'a card' : g.r(o))).join(', ')} ${dest === 'battlefield' ? 'onto' : 'into'} the ${dest}.`);

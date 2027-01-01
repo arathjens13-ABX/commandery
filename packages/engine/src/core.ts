@@ -1,7 +1,7 @@
 import { changedFace } from './textChange.js';
 import type { CardFace, CardDef, LogEntry, PlayerId, ObjectId, LogRef } from '@commandery/shared';
 import type { CardDatabase, GameConfig } from './api.js';
-import type { GameState, GameObject, PlayerState, LKI } from './state.js';
+import type { GameState, GameObject, PlayerState, LKI, StackItem, GameEvent } from './state.js';
 import type { Chars } from './characteristics.js';
 import { rngInt, rngShuffle, rngCoin } from './rng.js';
 import { scrubLogText } from './sanitize.js';
@@ -197,8 +197,22 @@ export class G {
   r(o: GameObject | ObjectId): string {
     return `[[${typeof o === 'string' ? o : o.id}]]`;
   }
+  /** Stifle, Strionic Resonator */
+  refOf(id: string): string {
+    if (this.obj(id)) return this.r(id);
+    const it = this.s.stack.find((i) => i.id === id);
+    return it ? `${it.sourceName}'s ability` : '(gone)';
+  }
   pn(p: PlayerId): string {
     return this.player(p).name;
+  }
+
+  /** Double Vision, Rings of Brighthearth */
+  leftStack(item: StackItem): void {
+    const s = this.s;
+    const waits = (e?: GameEvent) => !!e && (e.card === item.id || e.extra?.stackId === item.id);
+    if (!s.stack.some((i) => i.id !== item.id && waits(i.event)) && !s.pending.some((t) => waits(t.event))) return;
+    (s.left ??= {})[item.id] = { item: structuredClone(item), obj: structuredClone(s.objects[item.id]) };
   }
 
   saveLki(o: GameObject, chars: LKI['chars'], from: GameObject['zone']): LKI {

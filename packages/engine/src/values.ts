@@ -344,7 +344,9 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
     if (!conditionOk(ctx, { ...p, ConditionNotPresent: '', ConditionPresent: p.ConditionNotPresent, ConditionCompare: 'EQ0' }, prefix)) return false;
   }
   const second = p[prefix === '' ? 'IsPresent2' : 'ConditionPresent2'];
-  if (second && !conditionOk(ctx, { ConditionPresent: second, ConditionCompare: p[prefix === '' ? 'PresentCompare2' : 'ConditionCompare2'] ?? 'GE1' }, 'Condition')) return false;
+  // Barren Glory
+  const [zone2, player2] = prefix === '' ? [p.PresentZone2, p.PresentPlayer2] : [p.ConditionZone2, p.ConditionPlayer2];
+  if (second && !conditionOk(ctx, { ConditionPresent: second, ConditionCompare: p[prefix === '' ? 'PresentCompare2' : 'ConditionCompare2'] ?? 'GE1', ...(zone2 ? { ConditionZone: zone2 } : {}), ...(player2 ? { ConditionPlayer: player2 } : {}) }, 'Condition')) return false;
   const pres = p[prefix === '' ? 'IsPresent' : 'ConditionPresent'];
   if (pres) {
     const zone = (p[prefix === '' ? 'PresentZone' : 'ConditionZone'] ?? 'Battlefield').toLowerCase();

@@ -82,7 +82,7 @@ export function parseFilter(spec: string): ParsedAlt[] {
     .replace(/^TriggeredCard\.(shares\w+With|SharesColorWith)(?=\+|$)/, 'Card.$1 TriggeredCard');
   // Aegar, the Freezing Flame
   const spec1 = spec0.replace(/\bDamagedBy(\w+\.YouCtrl(?:;\w+\.YouCtrl)*)/g, (_m, by: string) => `DamagedByYour ${by.replace(/\.YouCtrl/g, '').replace(/;/g, '|')}`);
-  r = splitTop(spec1.replace('HasCardsInCommand_Effect.named', 'HasCardsInCommand_Effect_named').replace(/((?:named|sharesNameWith )[^,.+;]*); /g, '$1 '), /[,;]/).map((alt) => {
+  r = splitTop(spec1.replace('HasCardsInCommand_Effect.named', 'HasCardsInCommand_Effect_named').replace(/((?:named|sharesNameWith )[^,.+;]*)[,;] (?![A-Z]\w*\.)/g, '$1 '), /[,;]/).map((alt) => {
     alt = alt.trim();
     alt = alt.replace(/^(Card|Creature|Permanent|Artifact|Land|Enchantment|Equipment)~/, '$1.');
     // Silumgar, the Drifting Death

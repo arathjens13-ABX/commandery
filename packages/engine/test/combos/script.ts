@@ -137,6 +137,25 @@ export function play(co: Combo, sc: Script, rounds = 3): Played {
       }
       return fail(`they never could: ${what.slice(4)}`);
     }
+    // what the next opponent can do in their main phase, and an attack on you with everything
+    if (what === 'theirs' || what === 'they attack') {
+      for (let i = 0; i < 600 && !game.isOver(); i++) {
+        const q = game.pending()!, d = q.decision, note = (x: string[]) => g.log(`** ${nm(q.player)} can: ${x.join(' / ') || 'nothing'}`);
+        if (what === 'theirs' && d.kind === 'priority' && q.player !== me && g.s.activePlayer === q.player && g.s.step === 'main1' && !g.s.stack.length) { note(d.actions.map((x) => x.label).filter((x) => !/^(Pass|Undo)/.test(x))); return; }
+        if (what === 'they attack' && g.s.activePlayer !== me && g.s.step === 'main2') { note([]); return; }
+        if (d.kind === 'declareAttackers' && what === 'they attack' && q.player !== me) {
+          const go = d.attackers.filter((a) => a.canAttack.some((t) => t.id === me));
+          note(go.map((a) => 'attack you with ' + nm(a.id)));
+          say({ kind: 'attackers', attacks: go.map((a) => ({ attacker: a.id, target: a.canAttack.find((t) => t.id === me)! })) });
+          for (let k = 0; k < 40 && g.s.step !== 'main2' && !game.isOver(); k++) { const d2 = game.pending()!.decision; if (d2.kind === 'priority') say({ kind: 'action', actionId: d2.actions.find((a) => a.type === 'pass' && !a.until)!.id }); else settle(want, '!'); }
+          return;
+        }
+        if (d.kind === 'priority') say({ kind: 'action', actionId: d.actions.find((a) => a.type === 'pass' && !a.until)!.id });
+        else if (d.kind === 'declareAttackers') say({ kind: 'attackers', attacks: [] });
+        else settle(want, '!');
+      }
+      return;
+    }
     if (what === 'next!') return walk(() => g.s.turn > t && g.s.activePlayer === me && g.s.step === 'main1' && !!g.s.stack.length, want);
     if (what === 'next') return walk(() => g.s.turn > t && g.s.activePlayer === me && g.s.step === 'main1' && !g.s.stack.length, want);
     if (what === 'combat') return walk(() => g.s.step === 'beginCombat' && !g.s.stack.length, want);

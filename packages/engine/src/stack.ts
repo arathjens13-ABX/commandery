@@ -53,7 +53,7 @@ export function* putPendingTriggers(g: G): Gen<boolean> {
         const cause = t.event;
         emit(g, { type: 'AbilityTriggered', card: t.source, player: t.controller, to: cause?.to, extra: { stackId: item.id, mode: t.trigger.params.Mode ?? t.trigger.api, lastChapter: t.trigger.params.LastChapter === 'True', causeCard: cause?.card } });
         const tg = Object.values(item.targets).flat();
-        g.log(`${g.r(t.source)} triggers: ${item.text}${tg.length ? ` (targeting ${tg.map((x) => (x.kind === 'player' ? g.pn(x.id) : g.obj(x.id) ? g.r(x.id) : '(gone)')).join(', ')})` : ''}`, { kind: 'game', by: item.by, extraFrom: item.extraFrom });
+        g.log(`${g.r(t.source)} triggers: ${item.text}${tg.length ? ` (targeting ${tg.map((x) => (x.kind === 'player' ? g.pn(x.id) : g.refOf(x.id))).join(', ')})` : ''}`, { kind: 'game', by: item.by, extraFrom: item.extraFrom });
       }
     }
   }
@@ -124,7 +124,9 @@ function* triggerToItemInner(g: G, t: PendingTrigger, run: TargetRun): Gen<Stack
     if (linked?.length) { remembered = [...linked]; ctx.remembered = [...linked]; }
   }
   // Living Lore
-  if (!remembered?.length && srcObj?.remembered.length && (/Remembered/.test(t.trigger.params.ValidCard ?? '') || /(Defined|ImprintCards)\$ (Remembered|Player\.IsRemembered)\b|(ValidCards|ChangeType|Cost)\$ [^|]*\.IsRemembered/.test(t.ability.raw))) { remembered = [...srcObj.remembered]; ctx.remembered = [...srcObj.remembered]; }
+  if (!remembered?.length && srcObj?.remembered.length && (/Remembered/.test(t.trigger.params.ValidCard ?? '') || /(Defined|ImprintCards)\$ (Remembered|Player\.IsRemembered)\b|(ValidCards|ChangeType|Cost)\$ [^|]*\.IsRemembered/.test(t.ability.raw)
+    // Eye of the Storm
+    || /RepeatCards\$ Card\.IsRemembered/.test(t.svars[t.ability.params.SubAbility ?? ''] ?? ''))) { remembered = [...srcObj.remembered]; ctx.remembered = [...srcObj.remembered]; }
   let modes: string[] = [];
   const h = getEffect(t.ability.api);
   if (h?.castTimeAbilities) {
@@ -247,12 +249,14 @@ export function* resolveTop(g: G): Gen<void> {
   g.resolvingTargets = [...new Set(Object.values(item.targets ?? {}).flat().map((t) => t.id))];
   g.watch?.before(item);
   try { yield* during(g, { stage: 'resolving', id: item.sourceId, name: item.sourceName, by: item.controller, text: item.text, item }, resolveTopInner(g)); } finally { g.resolvingTargets = prevTargets; g.resolvingCtrl = prev; g.resolvingSource = prevSource; g.resolvingCycling = prevCycling; g.resolvingKeyword = prevKeyword; }
+  if (g.s.left && !g.s.stack.length && !g.s.pending.length) delete g.s.left;
   g.watch?.after(item);
 }
 function* resolveTopInner(g: G): Gen<void> {
   const s = g.s;
   const item = s.stack.pop();
   if (!item) return;
+  g.leftStack(item);
   g.touch();
   const ctx = ctxFromItem(g, item);
   if (item.kind === 'spell') {
