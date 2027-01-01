@@ -14,7 +14,7 @@ import { chars, hasKeyword, keywordArgs, isCreature, parseInlineScript, type Cha
 import { pickType } from './chosenType.js';
 import { parseManaCost, resolveX, xColor, addGeneric, slotsToText, emptyPool, MANA_SYMBOLS, type CostSlot } from './mana.js';
 import { costWords } from './costWords.js';
-import { cantPayLife, parseCosts, canPayParts, payParts, costCandidates, isSummoningSick, type ParsedCosts } from './costs.js';
+import { beforeMana, afterMana, cantPayLife, parseCosts, canPayParts, payParts, costCandidates, isSummoningSick, type ParsedCosts } from './costs.js';
 import { solveCost, type Solution, type SolverSource } from './manaSolver.js';
 import { getStatic, getEffect, getKeyword, keywordName, keywordArg } from './registry.js';
 import { castSpecial } from './effects/play.js';
@@ -903,6 +903,11 @@ export function prunePlayGrants(g: G): void {
 }
 
 /** Heirloom Epic */
+/** Skeleton Scavengers */
+const activationCost = (g: G, o: GameObject, c: Chars, ab: ScriptAbility): ParsedCosts => {
+  const each = /^Mana<(\d+)\\(\w+)>$/.exec(ab.params.Cost ?? '');
+  return parseCosts(each ? String(Number(each[1]) * evalNum(ctxForSource(g, o, c.svars), each[2])) : abilityCost(ab));
+};
 const abilityCost = (ab: ScriptAbility) => (ab.params.TapCreaturesForMana === 'True' ? ab.params.Cost?.replace(/^(\d+)\b/, 'TapCreatures<$1>') : ab.params.Cost);
 
 function staticAlternativeCosts(g: G, player: PlayerId, obj: GameObject): { cost: string; label: string; limitKey?: string; flash?: boolean }[] {
@@ -1414,10 +1419,23 @@ function asSpellChars(g: G, player: PlayerId, o: GameObject, kw: RegExp): Chars 
     return c;
   } finally { delete g.s.objects[probe.id]; g.charCache.delete(probe.id); }
 }
-function potentialResourceReduction(g: G, player: PlayerId, obj: GameObject, c: Chars): number {
-  let n = 0;
-  for (const k of payKindsOf(c)) n += resourceCandidates(g, player, k, obj).length;
-  return n;
+/** CR 702.51a */
+const convokes = (s: CostSlot, colors: readonly string[]): boolean =>
+  s.t === 'color' || s.t === 'twobrid' ? colors.includes(s.c) : s.t === 'hybrid' || s.t === 'phyrexian' ? (s.opts as string[]).some((x) => colors.includes(x)) : false;
+/** What is left when `taps` creatures pay, colors first */
+function afterConvoke(g: G, slots: CostSlot[], cands: GameObject[], taps: number): CostSlot[] {
+  const colors = cands.map((o) => chars(g, o).colors as readonly string[]), by = new Map<number, number>();
+  const seat = (i: number, seen: Set<number>): boolean => colors.some((c, k) => {
+    if (seen.has(k) || !convokes(slots[i]!, c)) return false;
+    seen.add(k);
+    const held = by.get(k);
+    if (held !== undefined && !seat(held, seen)) return false;
+    by.set(k, i);
+    return true;
+  });
+  for (let i = 0; i < slots.length && by.size < taps; i++) seat(i, new Set());
+  const paid = new Set(by.values());
+  return addGeneric(slots.filter((_, i) => !paid.has(i)), -(Math.min(taps, cands.length) - by.size));
 }
 function defilers(g: G, player: PlayerId, obj: GameObject): StaticCtx[] {
   return activeStatics(g, 'OptionalCost').filter((sc) => sc.source.id !== obj.id && sc.st.params.ReduceColor && sc.st.params.ValidCard !== 'Card.Self'
@@ -1439,11 +1457,10 @@ function reduceForAffordability(g: G, player: PlayerId, o: GameObject, slots: Co
   const c = asSpellChars(g, player, o, /Convoke|Delve|Improvise/);
   const kinds = payKindsOf(c);
   if (!kinds.length) return slots;
-  let out = addGeneric(slots, -potentialResourceReduction(g, player, o, c));
-  if (kinds.includes('Convoke')) {
-    let left = Math.max(0, resourceCandidates(g, player, 'Convoke', o).length - slots.reduce((a, s) => a + (s.t === 'generic' ? s.n : 0), 0));
-    out = out.filter((s) => { if (s.t === 'color' && left > 0) { left--; return false; } return true; });
-  }
+  const many = (k: PayKind) => resourceCandidates(g, player, k, o);
+  let out = slots;
+  if (kinds.includes('Convoke')) { const cands = many('Convoke'); out = afterConvoke(g, out, cands, cands.length); }
+  for (const k of kinds) if (k !== 'Convoke') out = addGeneric(out, -many(k).length);
   return out;
 }
 function slotCount(slots: CostSlot[]): number {
@@ -1454,10 +1471,7 @@ function slotCount(slots: CostSlot[]): number {
 function leastResources(g: G, player: PlayerId, obj: GameObject, c: Chars, slots: CostSlot[], kind: PayKind, max: number): number {
   if (payKindsOf(c).length > 1) return 0;
   for (let n = 0; n <= max; n++) {
-    const generic = slots.reduce((a, s) => a + (s.t === 'generic' ? s.n : 0), 0);
-    let rest = addGeneric(slots, -Math.min(n, generic));
-    let left = kind === 'Convoke' ? n - generic : 0;
-    rest = rest.filter((s) => { if (s.t === 'color' && left > 0) { left--; return false; } return true; });
+    const rest = kind === 'Convoke' ? afterConvoke(g, slots, resourceCandidates(g, player, kind, obj), n) : addGeneric(slots, -n);
     if (canAffordSlots(g, player, rest, undefined, obj)) return n;
   }
   return 0;
@@ -1481,7 +1495,7 @@ function* payWithResources(g: G, player: PlayerId, obj: GameObject, c: Chars, sl
       tapObject(g, o, true);
       if (kind === 'Convoke') { const sp = (obj.special ??= {}); sp.convoked = [...(typeof sp.convoked === 'string' && sp.convoked ? sp.convoked.split(',') : []), o.id].join(','); } // Venerated Loxodon, Lethal Scheme
       if (kind === 'Convoke') {
-        const i = cur.findIndex((s) => s.t === 'color' && oc.colors.includes(s.c));
+        const fits = (t: string) => cur.findIndex((s) => s.t === t && convokes(s, oc.colors)), i = [fits('color'), fits('hybrid'), fits('twobrid'), fits('phyrexian')].find((x) => x >= 0) ?? -1;
         if (i >= 0) { cur = cur.filter((_, j) => j !== i); continue; }
       }
       cur = addGeneric(cur, -1);
@@ -1905,7 +1919,7 @@ function hasLegalTargetsToCast(g: G, player: PlayerId, o: GameObject, opt: CastO
   if (root.api === 'Charm' || opt.alt === 'overload') return true;
   const ctx = ctxFor(g, { controller: player, source: o, svars: face.svars });
   // March of Otherworldly Light: some X you could pay must have a target
-  if (opt.hasX && /\bcmc(LE|EQ)X\b/.test(root.params.ValidTgts ?? '')) {
+  if (opt.hasX && /\b(cmc|power|toughness)(LE|EQ|LT|GE)X\b/.test(root.params.ValidTgts ?? '')) {
     for (let x = maxAffordableX(g, player, opt, 30) + bonus; x >= 0; x--) {
       ctx.x = x;
       ctx.xSet = true;
@@ -2020,7 +2034,7 @@ export function activationAllowed(g: G, player: PlayerId, o: GameObject, c: Char
 export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab: ScriptAbility, idx: number): boolean {
   if (!activationAllowed(g, player, o, c, ab, idx)) return false;
   const p = ab.params;
-  const pc = parseCosts(abilityCost(ab));
+  const pc = activationCost(g, o, c, ab);
   const mana = isManaAbility(ab);
   const ctx = ctxForSource(g, o, c.svars);
   ctx.controller = player;
@@ -2036,8 +2050,8 @@ export function canActivate(g: G, player: PlayerId, o: GameObject, c: Chars, ab:
   if (p.ValidTgts !== undefined && !mana) {
     const cx = ctxFor(g, { controller: player, source: o, svars: c.svars });
     // Gelatinous Cube
-    const anyX = c.svars.X === 'Count$xPaid' && /[.+](cmc|power|toughness)(EQ|LE|GE)X\b/.test(p.ValidTgts);
-    const needs = collectNeeds(cx, anyX ? { ...ab, params: { ...p, ValidTgts: p.ValidTgts.replace(/[.+](cmc|power|toughness)(EQ|LE|GE)X\b/g, '') } } : ab);
+    const anyX = c.svars.X === 'Count$xPaid' && /[.+](cmc|power|toughness)(EQ|LE|LT|GE)X\b/.test(p.ValidTgts);
+    const needs = collectNeeds(cx, anyX ? { ...ab, params: { ...p, ValidTgts: p.ValidTgts.replace(/\.(cmc|power|toughness)(EQ|LE|LT|GE)X\+/g, '.').replace(/[.+](cmc|power|toughness)(EQ|LE|LT|GE)X\b/g, '') } } : ab);
     if (!needs.every((n) => n.legal.length >= n.min)) return false;
   }
   return true;
@@ -2492,7 +2506,7 @@ function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: num
   if (addl) {
     if (addl.unsupported.length) return fail();
     const own = ownX === undefined ? addl : { ...addl, parts: addl.parts.map((p) => (p.n === 'X' ? { ...p, n: String(ownX) } : p)) };
-    const ok = yield* payParts(g, player, moved, own, x, ctx, scratch, true);
+    const ok = yield* payParts(g, player, moved, beforeMana(own), x, ctx, scratch, true);
     if (!ok) return fail();
   }
   for (const pcs of [...kcostParts, ...optParts]) {
@@ -2562,6 +2576,11 @@ function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: num
   spent = yield* payManaSlots(g, player, payslots, moved, true, face.name, undefined, moved);
   delete moved.special?.snowWild;
   if (spent === null) return fail();
+  const last = addl && afterMana(addl);
+  if (last) {
+    if (!(yield* payParts(g, player, moved, last, x, ctx, scratch, true))) return fail();
+    item.scratch = { ...(item.scratch ?? {}), ...scratch };
+  }
   // Dralnu's Pet, Vitu-Ghazi Inspector
   const cmcOf = (l: unknown) => ((l as GameObject[] | undefined) ?? []).reduce((n, o) => n + chars(g, o).cmc, 0);
   if (scratch.discarded) paid.discardedCMC = cmcOf(scratch.discarded);
@@ -2586,6 +2605,8 @@ function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: num
   if (limKey) { const t = (ti.tally ??= {}); t[limKey] = (t[limKey] ?? 0) + 1; }
   g.log(`${g.pn(player)} casts ${faceDownCast ? 'a face-down creature spell' : g.r(moved)}${castHow(item.alt, fromZone)}${forcedPlay.copy && forcedPlay.objId === objId ? ' as a copy' : ''}${!faceDownCast && (x || /\{X\}/.test(g.face(moved).manaCost ?? '')) ? ` with X = ${x}` : ''}${Object.values(item.targets).flat().length ? ' targeting ' + describeTargets(g, Object.values(item.targets).flat()) : ''}.`, { kind: 'action', player });
   g.touch();
+  // CR 707.12: Eye of the Storm
+  if (forcedPlay.copy && forcedPlay.objId === objId) { item.isCopy = true; moved.isToken = true; }
   emit(g, { type: 'SpellCast', card: moved.id, player, extra: { from: fromZone, x, stormBefore: g.s.stormCount - 1 } });
   if (spent.total > 0) {
     const t = (ti.tally ??= {});
@@ -2620,7 +2641,7 @@ function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: num
 }
 
 export function describeTargets(g: G, ts: TargetRef[]): string {
-  return ts.map((t) => (t.kind === 'player' ? g.pn(t.id) : g.obj(t.id) ? g.r(t.id) : '(gone)')).join(', ');
+  return ts.map((t) => (t.kind === 'player' ? g.pn(t.id) : g.refOf(t.id))).join(', ');
 }
 
 function maxAffordableX(g: G, player: PlayerId, opt: CastOption, limit: number): number {
@@ -2710,7 +2731,7 @@ function* activateAbilityInner(g: G, player: PlayerId, objId: ObjectId, abIdx: n
     restoreSnapshot(g, snap);
     return false;
   };
-  const pc = parseCosts(abilityCost(ab));
+  const pc = activationCost(g, obj, c, ab);
   const ctx = ctxFor(g, { controller: player, source: obj, svars: c.svars });
   let x = 0;
   if (pc.hasX || ab.params.Announce === 'X') {
@@ -2753,7 +2774,7 @@ function* activateAbilityInner(g: G, player: PlayerId, objId: ObjectId, abIdx: n
   if (ab.params.Cycling === 'True') scratch.cycling = true;
   const exclude = new Set<ObjectId>();
   void exclude;
-  const ok = yield* payParts(g, player, obj, pc, x, ctx, scratch, true);
+  const ok = yield* payParts(g, player, obj, beforeMana(pc), x, ctx, scratch, true);
   if (!ok) return fail();
   if (typeof scratch.rolledX === 'number') x = scratch.rolledX;
   let spent: Spent | null = { total: 0, colors: [] };
@@ -2761,6 +2782,8 @@ function* activateAbilityInner(g: G, player: PlayerId, objId: ObjectId, abIdx: n
     spent = yield* payManaSlots(g, player, powerUpSlots(g, obj, ab, resolveX(pc.slots, x, xColor(ab.params.XColor)), player, Object.values(targets).flat().filter((t) => t.kind === 'object').map((t) => t.id)), obj, true, g.nameOf(obj));
     if (spent === null) return fail();
   }
+  const last = afterMana(pc);
+  if (last && !(yield* payParts(g, player, obj, last, x, ctx, scratch, true))) return fail();
   const s = g.s;
   if (ab.params.PowerUp === 'True') s.abilityUses[`pu:${obj.id}:${abIdx}`] = (s.abilityUses[`pu:${obj.id}:${abIdx}`] ?? 0) + 1;
   if (ab.params.Exhaust === 'True') s.abilityUses[`ex:${obj.id}:${abIdx}`] = 1;

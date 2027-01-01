@@ -9,7 +9,7 @@ import { svarAbility } from '../abilities.js';
 import { filterCtxFor, matchesFilter, withRemembered } from '../filters.js';
 import { counterKey, evalNum, ctxForSource, conditionOk } from '../values.js';
 import { ctxFor, runChain, offerUnlessCost, resolveDefinedPlayers, hasConditionParams } from '../resolve.js';
-import type { MoveOpts } from '../ops.js';
+import { enteringChars, type MoveOpts } from '../ops.js';
 import { applyReplacements } from '../replace.js';
 import { cleanText } from '../sanitize.js';
 
@@ -116,7 +116,7 @@ registerReplacement('Moved', {
       try { n = evalNum(vctx, sub.params.CounterNum ?? '1'); } catch { n = 1; }
       n = Math.max(0, n); // Runadi, Behemoth Caller
       // CR 714.3c
-      if (eo && ct === 'LORE' && g.face(eo).keywords.includes('Read ahead')) {
+      if (eo && ct === 'LORE' && (g.face(eo).keywords.includes('Read ahead') || enteringChars(g, eo, ((x.opts as MoveOpts | undefined)?.controller ?? eo.controller)).keywords.includes('Read ahead'))) { // Barbara Wright
         const chap = g.face(eo).keywords.find((k) => k.startsWith('Chapter:'));
         const fin = chap ? parseInt(chap.split(':')[1], 10) || 1 : 1;
         if (fin > 1) {
@@ -143,14 +143,18 @@ registerReplacement('Moved', {
       const next = svarAbility(rc.svars, sub.params.SubAbility);
       if (next && !chain.some((c) => c.raw === next.raw)) x.after = { sub: next, svars: rc.svars, source: rc.source.id, controller: rc.controller, remember: sub.params.RememberChanged === 'True', event: ev } satisfies AfterMove;
     } else if (eo) {
-      const ctx = ctxFor(g, { controller: eo.controller, source: eo, svars: rc.svars });
+      // Essence of the Wild
+      const copies = sub.api === 'Clone' && sub.params.CloneTarget === 'ReplacedCard' && !rc.effect;
+      const ctx = ctxFor(g, { controller: eo.controller, source: copies ? rc.source : eo, svars: rc.svars, remembered: rc.effect ? rc.remembered : undefined });
       ctx.scratch.replacedCard = eo;
       ctx.scratch.replacedEvent = x;
       const before = { ...eo.counters };
       yield* runChain(ctx, sub);
+      // Mystic Reflection
+      if (rc.effect && svarAbility(rc.svars, sub.params.SubAbility)?.params.ImprintCards === 'ReplacedCard') rc.effect.spent = true;
       takeCounters(g, eo.id, before, x);
       // Living Lore
-      if (ctx.remembered.length) x.remember = [...ctx.remembered];
+      if (ctx.remembered.length && !rc.effect) x.remember = [...ctx.remembered];
       // Dermotaxi
       if (eo.imprinted.length) x.imprint = [...eo.imprinted];
     }

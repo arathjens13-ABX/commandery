@@ -12,6 +12,7 @@ import { splitCost } from './abilities.js';
 import { parseManaCost, forgeManaToBraces, type CostSlot } from './mana.js';
 import { chars, hasKeyword } from './characteristics.js';
 import { matchesFilter, filterCtxFor } from './filters.js';
+import { SHARES } from './filtersExtra.js';
 import { moveObject, tapObject, addCounters, removeCounters, payLife, millCards, drawCards, dealDamage, unattached } from './ops.js';
 import { counterKey, evalNum } from './values.js';
 import { lifePaidByLibrary } from './replacements/lifeGain.js';
@@ -41,6 +42,11 @@ export interface ParsedCosts {
   mana?: boolean;
   xMin?: number;
 }
+
+/** Kaervek's Spite, Tomb of Urami: pay mana before the lands go. Stormbind: before the random card shows */
+const takesAll = (p: CostPart): boolean => (p.t === 'sac' && p.n === 'All') || (p.t === 'discard' && p.filter === 'Random');
+export const beforeMana = (pc: ParsedCosts): ParsedCosts => (pc.parts.some(takesAll) ? { ...pc, parts: pc.parts.filter((p) => !takesAll(p)) } : pc);
+export const afterMana = (pc: ParsedCosts): ParsedCosts | null => (pc.parts.some(takesAll) ? { ...pc, slots: [], tap: false, untap: false, parts: pc.parts.filter(takesAll) } : null);
 
 const MANA_TOKEN = /^(\d+|[WUBRGCSXYZ]|[WUBRGC]\/[WUBRGC]|2\/[WUBRG]|[WUBRG](\/[WUBRG])?\/P)$/;
 const cache = new Map<string, ParsedCosts>();
@@ -132,7 +138,7 @@ export function parseCosts(cost: string | undefined): ParsedCosts {
         case 'PutCardToLibFromSameGrave': part('graveToBottom', { filter: a[2] ?? 'Card', counter: 'sameGrave' }); break;
         case 'AddMana': part('addMana', { filter: a[1] }); break;
         case 'FlipCoin': part('flipCoin'); break;
-        case 'ExileFromStack': part('exileFromStack'); break;
+        case 'ExileFromStack': part('exileFromStack', { filter: a[1] ?? 'Card.Self', desc: a[2] }); break;
         case 'RemoveAnyCounter': part('removeAnyCounter', { counter: a[1] ?? 'Any', filter: a[2] ?? 'CARDNAME', desc: a[3] }); break;
         default: out.unsupported.push(`cost:${name}`);
       }
@@ -180,7 +186,7 @@ function nOf(ctx: Ctx | undefined, g: G, ctrl: PlayerId, n: string, x: number): 
 export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefined, part: CostPart, ctx?: Ctx): GameObject[] {
   const fc = costFc(g, ctrl, source, ctx);
   // Osgir, the Reconstructor
-  const f = (part.filter ?? 'Card').replace(/\+With(Same|Different)Names?\b/, '').replace(/\bcmcEQX\b/g, !ctx?.x && !ctx?.xSet ? 'cmcGE0' : `cmcEQ${ctx.x}`);
+  const f = (part.filter ?? 'Card').replace(/\+With(Same|Different)Names?\b|\.sharesCreatureTypeWith$/, '').replace(/^SameColor$/, 'Card').replace(/\bcmcEQX\b/g, !ctx?.x && !ctx?.xSet ? 'cmcGE0' : `cmcEQ${ctx.x}`);
   const self = f === 'CARDNAME';
   switch (part.t) {
     case 'sac': case 'return': case 'exile': {
@@ -192,13 +198,16 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
       const wantTapped = part.t === 'untapXType';
       // Fishing Pole
       if (f === 'OriginalHost') return g.battlefieldOf(ctrl).filter((o) => o.tapped === wantTapped && o.attachedTo === source?.id && g.nameOf(o) === part.desc);
-      const base = g.battlefieldOf(ctrl).filter((o) => o.tapped === wantTapped && matchesFilter(fc, f.replace(/\bUntapped\b/g, 'Card'), o));
+      // Benthic Explorers
+      const base = (/\bOppCtrl\b/.test(f) ? g.inZone('battlefield').filter((o) => !o.phasedOut) : g.battlefieldOf(ctrl)).filter((o) => o.tapped === wantTapped && matchesFilter(fc, f.replace(/\bUntapped\b/g, 'Card'), o));
       return base.filter((o) => !(part.t === 'tapXType' && isSummoningSick(g, o) && chars(g, o).types.includes('creature') && false));
     }
     case 'discard': {
       if (self) return source && source.zone === 'hand' ? [source] : [];
+      // Jandor's Ring
+      if (f === 'LastDrawn') return g.inZone('hand', ctrl).filter((o) => o.drawnTurn === g.s.turn && o.drawnNo === g.player(ctrl).cardsDrawn);
       // Forgotten Creation
-      return g.inZone('hand', ctrl).filter((o) => (f === 'Hand' || matchesFilter(fc, f, o)) && o.id !== source?.id);
+      return g.inZone('hand', ctrl).filter((o) => (f === 'Hand' || f === 'Random' || matchesFilter(fc, f, o)) && o.id !== source?.id);
     }
     case 'exileFromGrave': return g.inZone('graveyard', ctrl).filter((o) => (f === 'CARDNAME' ? o.id === source?.id : matchesFilter(fc, f, o)));
     case 'exileAnyGrave': {
@@ -212,24 +221,51 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
       return g.inZone('hand', ctrl).filter((o) => (f === 'Hand' || matchesFilter(fc, f, o)) && o.id !== source?.id);
     // Craft
     case 'exileCtrlOrGrave': return [...g.battlefieldOf(ctrl), ...g.inZone('graveyard', ctrl)].filter((o) => o.id !== source?.id && matchesFilter(fc, f, o));
+    // Nivmagus Elemental, Synthesis Pod
+    case 'exileFromStack': return f === 'Card.Self' ? (source?.zone === 'stack' ? [source] : []) : g.s.stack.filter((i) => i.kind === 'spell' && i.controller === ctrl).map((i) => g.obj(i.id)).filter((o): o is GameObject => !!o && matchesFilter(fc, f, o));
     case 'gainControl': return g.inZone('battlefield').filter((o) => o.controller !== ctrl && !o.phasedOut && matchesFilter(fc, f, o));
     case 'tapPower': return g.battlefieldOf(ctrl).filter((o) => !o.tapped && matchesFilter(fc, f, o));
-    case 'reveal': return [...(part.orChoose ? g.battlefieldOf(ctrl) : []), ...g.inZone('hand', ctrl)].filter((o) => (f === 'Hand' || matchesFilter(fc, f, o)) && o.id !== source?.id);
+    case 'reveal':
+      // Heir to Dragonfire
+      if (self) return source && source.zone === 'hand' ? [source] : [];
+      return [...(part.orChoose ? g.battlefieldOf(ctrl) : []), ...g.inZone('hand', ctrl)].filter((o) => (f === 'Hand' || matchesFilter(fc, f, o)) && o.id !== source?.id);
     default: return [];
   }
 }
 
 // Sphinx of the Chimes, Transmutation Font
-const nameRule = (part: CostPart) => /\+With(Same|Different)Names?\b/.exec(part.filter ?? '')?.[1];
+const nameRule = (part: CostPart) => /\+With(Same|Different)Names?\b/.exec(part.filter ?? '')?.[1] ?? /^SameColor$|\bsharesCreatureTypeWith$/.exec(part.filter ?? '')?.[0];
 /** Cards that can still join `picked` */
 function namedChoices(g: G, cands: GameObject[], picked: GameObject[], rule: string, n: number): GameObject[] {
   const rest = cands.filter((o) => !picked.includes(o));
+  // Illuminated Folio, Weight of Conscience
+  const shares = rule === 'SameColor' ? SHARES.sharesColorWith : SHARES[rule];
+  if (shares) {
+    const fc = costFc(g, cands[0]?.controller ?? '', undefined);
+    return rest.filter((o) => (picked.length ? picked : cands.filter((c) => c !== o)).some((c) => shares(fc, o, c)));
+  }
   if (rule === 'Different') {
     const used = new Set(picked.map((o) => g.nameOf(o)));
     const free = rest.filter((o) => !used.has(g.nameOf(o)));
     return used.size + new Set(free.map((o) => g.nameOf(o))).size >= n ? free : [];
   }
   return rest.filter((o) => (picked.length ? g.nameOf(o) === g.nameOf(picked[0]) : cands.filter((c) => g.nameOf(c) === g.nameOf(o)).length >= n));
+}
+
+function* pickByRule(g: G, ctrl: PlayerId, source: GameObject | undefined, p: CostPart, cands: GameObject[], rule: string, n: number, cancellable: boolean): Gen<GameObject[] | null> {
+  const chosen: GameObject[] = [];
+  while (chosen.length < n) {
+    const from = namedChoices(g, cands, chosen, rule, n);
+    if (!from.length) return null;
+    let pick = from[0];
+    if (from.length > 1) {
+      const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${p.desc ?? (rule === 'SameColor' ? 'cards that share a color' : 'a card')} (${chosen.length + 1} of ${n})`, sourceId: source?.id, from: from.map((o) => o.id), min: 1, max: 1, cancellable };
+      if (resp.kind === 'cancel') return null;
+      if (resp.kind === 'cards') pick = g.mustObj(resp.cards[0]);
+    }
+    chosen.push(pick);
+  }
+  return chosen;
 }
 
 function graveCards(g: G, owner: PlayerId, source: GameObject | undefined, part: CostPart, ctx?: Ctx): GameObject[] {
@@ -282,7 +318,7 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
       case 'graveToBottom': if (!graveOwners(g, ctrl, source, p, n, ctx).length) return false; break;
       case 'handToTop': if (g.s.lists[ctrl].hand.filter((id) => id !== source?.id).length < n) return false; break;
       case 'addMana': case 'flipCoin': break;
-      case 'exileFromStack': if (source?.zone !== 'stack') return false; break;
+      case 'exileFromStack': if (!costCandidates(g, ctrl, source, p, ctx).length) return false; break;
       case 'exileFromTop': if (g.s.lists[ctrl].library.length < n) return false; break;
       case 'energy': if ((g.player(ctrl).counters['ENERGY'] ?? 0) < n) return false; break;
       case 'tapPower': {
@@ -294,7 +330,8 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
       case 'exert': if (!source || source.zone !== 'battlefield') return false; break;
       case 'reveal': {
         // Sasaya, Orochi Ascendant, Land Grant
-        if (p.filter !== 'Hand' && costCandidates(g, ctrl, source, p, ctx).length < n) return false;
+        const c = costCandidates(g, ctrl, source, p, ctx), rule = nameRule(p);
+        if (p.filter !== 'Hand' && (c.length < n || (rule && !namedChoices(g, c, [], rule, n).length))) return false;
         break;
       }
       case 'waterbend': {
@@ -376,7 +413,12 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
       case 'reveal': {
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
         let chosen: GameObject[] = p.filter === 'Hand' ? cands : cands.slice(0, n);
-        if (p.filter !== 'Hand' && cands.length > n) {
+        const rule = nameRule(p);
+        if (rule) {
+          const got = yield* pickByRule(g, ctrl, source, p, cands, rule, n, cancellable);
+          if (!got) return false;
+          chosen = got;
+        } else if (p.filter !== 'Hand' && cands.length > n) {
           const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: p.orChoose ? `Choose a ${p.filter?.toLowerCase() ?? 'card'} you control, or one in your hand to reveal` : `Choose ${n} ${p.desc ?? 'card(s)'} to reveal`, sourceId: source?.id, from: cands.map((o) => o.id), min: n, max: n, cancellable };
           if (resp.kind === 'cancel') return false;
           chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)) : chosen;
@@ -554,7 +596,20 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         g.log(`${g.pn(ctrl)} flips a coin and ${won ? 'wins' : 'loses'} the flip.`);
         emit(g, { type: 'FlippedCoin', player: ctrl, extra: { heads, won } });
       } break;
-      case 'exileFromStack': if (source) yield* moveObject(g, source.id, 'exile', { cause: 'exileFromStack' }); break;
+      case 'exileFromStack': {
+        const spells = costCandidates(g, ctrl, source, p, ctx);
+        let pick = spells[0];
+        if (spells.length > 1) {
+          const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${p.desc ?? 'a spell'} to exile`, sourceId: source?.id, from: spells.map((o) => o.id), min: 1, max: 1, cancellable };
+          if (resp.kind === 'cancel') return false;
+          if (resp.kind === 'cards') pick = g.mustObj(resp.cards[0]);
+        }
+        if (!pick) return false;
+        ((scratch.exiled ??= []) as GameObject[]).push(structuredClone(pick));
+        if (pick.id !== source?.id) g.log(`${g.pn(ctrl)} exiles ${g.r(pick)} from the stack.`, { kind: 'game', player: ctrl });
+        yield* moveObject(g, pick.id, 'exile', { cause: 'exileFromStack' });
+        break;
+      }
       case 'graveToBottom': {
         const owners = graveOwners(g, ctrl, source, p, n, ctx);
         let owner = owners[0];
@@ -606,21 +661,14 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         let chosen: GameObject[];
         const rule = nameRule(p);
         if (rule) {
-          chosen = [];
-          while (chosen.length < n) {
-            const from = namedChoices(g, cands, chosen, rule, n);
-            if (!from.length) return false;
-            let pick = from[0];
-            if (from.length > 1) {
-              const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: `Choose ${p.desc ?? 'a card'} (${chosen.length + 1} of ${n})`, sourceId: source?.id, from: from.map((o) => o.id), min: 1, max: 1, cancellable };
-              if (resp.kind === 'cancel') return false;
-              if (resp.kind === 'cards') pick = g.mustObj(resp.cards[0]);
-            }
-            chosen.push(pick);
-          }
-        } else if ((p.t === 'discard' || p.t === 'exileFromHand') && p.filter === 'Hand') chosen = cands;
+          const got = yield* pickByRule(g, ctrl, source, p, cands, rule, n, cancellable);
+          if (!got) return false;
+          chosen = got;
+        // Kaervek's Spite, Soulblast
+        } else if (((p.t === 'discard' || p.t === 'exileFromHand') && p.filter === 'Hand') || p.n === 'All') chosen = cands;
         // CR 118.3
         else if (cands.length < n) return false;
+        else if (p.filter === 'Random') chosen = g.shuffleArr([...cands]).slice(0, n);
         else if (p.filter === 'CARDNAME' || cands.length <= n) chosen = cands.slice(0, n);
         else {
           const verb = { sac: 'sacrifice', return: 'return', exile: 'exile', discard: 'discard', exileFromGrave: 'exile', exileAnyGrave: 'exile', exiledToGrave: 'put into its owner\'s graveyard', exileCtrlOrGrave: 'exile', exileFromHand: 'exile', tapXType: 'tap', untapXType: 'untap', gainControl: 'take control of' }[p.t];

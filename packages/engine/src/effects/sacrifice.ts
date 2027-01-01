@@ -17,7 +17,7 @@ registerEffect('Sacrifice', {
     const any = sacrificesAnyNumber(ab.params);
     const doSac = function* (id: string, who: string) {
       const o = g.obj(id);
-      if (!o || o.zone !== 'battlefield') return;
+      if (!o || o.zone !== 'battlefield' || o.phasedOut) return;
       if (queryStatic(g, 'CantSacrifice', o, { causeController: ctx.controller, triggered: !!ctx.trigger })) return;
       // Imperial Edict
       if (ab.params.Destroy === 'True') { yield* destroyObject(g, o, { causer: ctx.controller }); return; }
