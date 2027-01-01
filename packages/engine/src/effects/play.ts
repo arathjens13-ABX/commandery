@@ -26,14 +26,22 @@ function saOk(ctx: Ctx, spec: string | undefined, o: GameObject): boolean {
 }
 
 registerEffect('Play', {
-  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC', 'PlayRaiseCost', 'PlayReduceCost', 'AllowRepeats', 'ShowCards', 'ManaConversion', 'ForgetRemembered', 'ImprintPlayed', 'CastFaceDown', 'ReplaceIlluMask'],
+  handledParams: ['Defined', 'Valid', 'ValidSA', 'ValidZone', 'WithoutManaCost', 'Amount', 'Controller', 'Optional', 'ReplaceGraveyard', 'ReplaceGraveyardValid', 'ForgetPlayed', 'RememberPlayed', 'ValidTgts', 'TgtZone', 'TgtPrompt', 'DefinedDesc', 'AILogic', 'StackDescription', 'CopyCard', 'CopyFromChosenName', 'PlayCost', 'ShowCardToActivator', 'WithTotalCMC', 'PlayRaiseCost', 'PlayReduceCost', 'AllowRepeats', 'ShowCards', 'ManaConversion', 'ForgetRemembered', 'ImprintPlayed', 'CastFaceDown', 'ReplaceIlluMask'],
   aiKind: 'draw',
   *resolve(ctx, ab) {
     const g = ctx.g;
     const p = ab.params;
     const who: PlayerId = p.Controller ? resolveDefined(ctx, p.Controller).players[0] ?? ctx.controller : ctx.controller;
     let cands: GameObject[];
-    if (p.ValidTgts !== undefined) cands = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o);
+    // Garth One-Eye
+    let named: GameObject | undefined;
+    if (p.CopyFromChosenName === 'True') {
+      const def = g.db.byName.get((ctx.source?.chosen.name ?? '').toLowerCase());
+      if (!def) return;
+      named = newObject(g, { owner: who, controller: who, zone: 'exile', cardId: def.id, faceIndex: 0 });
+      g.s.lists[who].exile.push(named.id);
+      cands = [named];
+    } else if (p.ValidTgts !== undefined) cands = ctx.targets.filter((t) => t.kind === 'object').map((t) => g.obj(t.id)).filter((o): o is GameObject => !!o);
     else if (p.Defined) cands = resolveDefined(ctx, p.Defined).objects.map((o) => g.obj(o.id)).filter((o): o is GameObject => !!o);
     else {
       const zones = (p.ValidZone ?? 'Hand').toLowerCase().split(',').map((z) => z.trim());
@@ -47,7 +55,13 @@ registerEffect('Play', {
     const landOk = ab.api === 'Play' && (!p.ValidSA || /\bSpellAbility\.Land\b/.test(p.ValidSA)) && g.s.activePlayer === who && landDropLeft(g, who);
     cands = cands.filter((o) => o.zone !== 'battlefield' && o.zone !== 'stack' && (!isLand(o) || (landOk && landDropLeft(g, who, o))) && saOk(ctx, p.ValidSA, o));
     cands = cands.filter((o) => isLand(o) || !queryStatic(g, 'CantBeCast', o, { player: who }));
-    if (!cands.length) return;
+    const drop = (o: GameObject) => {
+      if (g.s.objects[o.id]?.zone !== 'exile') return;
+      g.s.lists[who].exile = g.s.lists[who].exile.filter((x) => x !== o.id);
+      delete g.s.objects[o.id];
+      g.touch();
+    };
+    if (!cands.length) { if (named) drop(named); return; }
     const amount = p.Amount === 'All' ? cands.length : p.Amount !== undefined ? Math.max(0, evalNum(ctx, p.Amount)) : 1;
     const optional = p.Optional === 'True';
     const free = p.WithoutManaCost === 'True';
@@ -97,19 +111,17 @@ registerEffect('Play', {
         continue;
       }
       if (pick.faceDown && pick.zone === 'exile') { pick.faceDown = false; g.touch(); }
-      if (p.CopyCard === 'True') {
+      if (p.CopyCard === 'True' || named) {
         // CR 707.12: Isochron Scepter, Mizzix's Mastery
-        const copy = newObject(g, { owner: who, controller: who, zone: 'exile', cardId: pick.cardId, faceIndex: pick.faceIndex, copyFace: pick.copyFace });
-        g.s.lists[who].exile.push(copy.id);
+        const copy = named ?? newObject(g, { owner: who, controller: who, zone: 'exile', cardId: pick.cardId, faceIndex: pick.faceIndex, copyFace: pick.copyFace });
+        if (!named) g.s.lists[who].exile.push(copy.id);
         const before = g.s.stack.length;
         const ok = yield* castNow(ctx, ab, who, copy, free);
         const item = g.s.stack.length > before ? g.s.stack[g.s.stack.length - 1] : undefined;
         // CR 707.10, 111.12
         if (ok && item) { item.isCopy = true; const so = g.obj(item.id); if (so) so.isToken = true; played++; }
         else if (g.s.objects[copy.id]?.zone === 'exile') {
-          g.s.lists[who].exile = g.s.lists[who].exile.filter((x) => x !== copy.id);
-          delete g.s.objects[copy.id];
-          g.touch();
+          drop(copy);
           missed = true;
         }
         continue;
@@ -118,6 +130,7 @@ registerEffect('Play', {
       const ok = yield* castNow(ctx, ab, who, pick, free);
       if (ok) { played++; budget -= cost; } else missed = true;
     }
+    if (named) drop(named);
   },
 });
 

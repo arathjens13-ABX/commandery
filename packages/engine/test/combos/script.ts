@@ -127,6 +127,16 @@ export function play(co: Combo, sc: Script, rounds = 3): Played {
     const t = g.s.turn;
     if (/^attack /.test(what)) { const n = g.s.log.length; return walk(() => !g.s.stack.length && g.s.log.slice(n).some((l) => /Combat damage/.test(l.text)), want, list(what.slice(7))); }
     if (/^strike /.test(what)) return walk(() => !g.s.stack.length, want, list(what.slice(7)));
+    if (/^foe /.test(what)) {
+      for (let i = 0; i < 300 && !game.isOver(); i++) {
+        const q = game.pending()!, d = q.decision, a = q.player !== me && d.kind === 'priority' ? d.actions.find((x) => new RegExp(what.slice(4).replace(/!$/, ''), 'i').test(x.label)) : undefined;
+        if (a) { say({ kind: 'action', actionId: a.id }); return settle(want, what.endsWith('!') ? '!' : ''); }
+        if (d.kind === 'priority') say({ kind: 'action', actionId: d.actions.find((x) => x.type === 'pass' && !x.until)!.id });
+        else if (d.kind === 'declareAttackers') say({ kind: 'attackers', attacks: [] });
+        else settle([], '!');
+      }
+      return fail(`they never could: ${what.slice(4)}`);
+    }
     if (what === 'next!') return walk(() => g.s.turn > t && g.s.activePlayer === me && g.s.step === 'main1' && !!g.s.stack.length, want);
     if (what === 'next') return walk(() => g.s.turn > t && g.s.activePlayer === me && g.s.step === 'main1' && !g.s.stack.length, want);
     if (what === 'combat') return walk(() => g.s.step === 'beginCombat' && !g.s.stack.length, want);

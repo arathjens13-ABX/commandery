@@ -214,7 +214,7 @@ export function costCandidates(g: G, ctrl: PlayerId, source: GameObject | undefi
     case 'exileCtrlOrGrave': return [...g.battlefieldOf(ctrl), ...g.inZone('graveyard', ctrl)].filter((o) => o.id !== source?.id && matchesFilter(fc, f, o));
     case 'gainControl': return g.inZone('battlefield').filter((o) => o.controller !== ctrl && !o.phasedOut && matchesFilter(fc, f, o));
     case 'tapPower': return g.battlefieldOf(ctrl).filter((o) => !o.tapped && matchesFilter(fc, f, o));
-    case 'reveal': return [...(part.orChoose ? g.battlefieldOf(ctrl) : []), ...g.inZone('hand', ctrl)].filter((o) => matchesFilter(fc, f, o) && o.id !== source?.id);
+    case 'reveal': return [...(part.orChoose ? g.battlefieldOf(ctrl) : []), ...g.inZone('hand', ctrl)].filter((o) => (f === 'Hand' || matchesFilter(fc, f, o)) && o.id !== source?.id);
     default: return [];
   }
 }
@@ -293,7 +293,8 @@ export function canPayParts(g: G, ctrl: PlayerId, source: GameObject | undefined
       case 'draw': if (g.s.lists[ctrl].library.length < n) return false; break;
       case 'exert': if (!source || source.zone !== 'battlefield') return false; break;
       case 'reveal': {
-        if (costCandidates(g, ctrl, source, p, ctx).length < n) return false;
+        // Sasaya, Orochi Ascendant, Land Grant
+        if (p.filter !== 'Hand' && costCandidates(g, ctrl, source, p, ctx).length < n) return false;
         break;
       }
       case 'waterbend': {
@@ -374,8 +375,8 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
       case 'exert': if (source) { source.special = { ...(source.special ?? {}), exerted: g.s.turn }; g.log(`${g.r(source)} is exerted.`, { kind: 'game' }); g.touch(); emit(g, { type: 'Exerted', card: source.id, player: ctrl }); } break;
       case 'reveal': {
         const cands = costCandidates(g, ctrl, source, p, ctx).filter((o) => !taken.has(o.id));
-        let chosen: GameObject[] = cands.slice(0, n);
-        if (cands.length > n) {
+        let chosen: GameObject[] = p.filter === 'Hand' ? cands : cands.slice(0, n);
+        if (p.filter !== 'Hand' && cands.length > n) {
           const resp = yield { kind: 'chooseCards', purpose: 'additionalCost', player: ctrl, prompt: p.orChoose ? `Choose a ${p.filter?.toLowerCase() ?? 'card'} you control, or one in your hand to reveal` : `Choose ${n} ${p.desc ?? 'card(s)'} to reveal`, sourceId: source?.id, from: cands.map((o) => o.id), min: n, max: n, cancellable };
           if (resp.kind === 'cancel') return false;
           chosen = resp.kind === 'cards' ? resp.cards.map((id) => g.mustObj(id)) : chosen;
@@ -383,7 +384,7 @@ export function* payParts(g: G, ctrl: PlayerId, source: GameObject | undefined, 
         for (const o of chosen) taken.add(o.id);
         ((scratch.revealedCost ??= []) as GameObject[]).push(...chosen.map((o) => structuredClone(o)));
         g.s.revealed.push({ id: ++g.s.nextReveal, cards: chosen.map((o) => o.id), by: ctrl, to: 'all', reason: source ? g.nameOf(source) : 'cost' });
-        g.log(`${g.pn(ctrl)} reveals ${chosen.map((o) => g.nameOf(o)).join(', ')}.`, { kind: 'game', player: ctrl });
+        g.log(`${g.pn(ctrl)} reveals ${chosen.map((o) => g.nameOf(o)).join(', ') || 'an empty hand'}.`, { kind: 'game', player: ctrl });
         g.touch();
         break;
       }

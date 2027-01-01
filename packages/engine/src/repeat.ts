@@ -22,7 +22,7 @@ interface Mark { snap: Snap; at: number; stack: string; ids: Set<ObjectId> }
 interface Run { player: PlayerId; stack: string; steps: Step[]; next: number; total: number; left: number; permanents: number; last: Numbers; step: Snap; seen: Set<string>; delta?: Snap; asking?: 'new' | 'again'; asked: number; pays: number }
 
 /** Everything that may be multiplied */
-interface Numbers { snap: Snap; ids: string; lists: string; counters: Map<ObjectId, Record<string, number>> }
+interface Numbers { snap: Snap; ids: string; lists: string; kinds: Record<string, Record<string, Partial<Record<string, number>>>>; counters: Map<ObjectId, Record<string, number>> }
 
 const stackOf = (g: G) => g.s.stack.map((it) => `${keyOf(it)}|${it.alt ?? ''}|${it.kicked}|${it.x}|${it.modes}|${it.isCopy}>${Object.values(it.targets).flat().map((t) => { const o = t.kind === 'object' ? g.obj(t.id) : undefined; return o ? objName(g, o) : t.id; })}`).join();
 
@@ -70,7 +70,8 @@ function numbers(g: G): Numbers {
   return {
     snap: snapshot(g),
     ids: s.battlefield.join(),
-    lists: JSON.stringify([s.effects.length, s.delayed.length, s.rng, s.players.map((p) => [p.manaKinds, p.persistentMana, p.combatMana])]),
+    lists: JSON.stringify([s.effects.length, s.delayed.length, s.rng, s.players.map((p) => [Object.keys(p.manaKinds ?? {}), p.persistentMana, p.combatMana])]),
+    kinds: structuredClone(Object.fromEntries(s.players.map((p) => [p.id, p.manaKinds ?? {}]))),
     counters: new Map(s.battlefield.map((id) => [id, { ...s.objects[id]!.counters }])),
   };
 }
@@ -367,6 +368,11 @@ export class ComboWatch {
       const add = (to: Record<string, number>, kind: string) => { for (const [k, n] of step) { const [x, who, what] = k.split('|') as [string, string, string]; if (x === kind && who === p.id) to[what] = (to[what] ?? 0) + times * n; } };
       add(p.mana as unknown as Record<string, number>, 'mana');
       add(p.counters, 'pc');
+      // Shadow the Hedgehog
+      for (const [k, t] of Object.entries(p.manaKinds ?? {})) for (const sy of Object.keys(t)) {
+        const n = (b.kinds[p.id]?.[k]?.[sy] ?? 0) - (a.kinds[p.id]?.[k]?.[sy] ?? 0);
+        t[sy] = Math.max(0, Math.min((t[sy] ?? 0) + times * n, (p.mana as unknown as Record<string, number>)[sy] ?? 0));
+      }
     }
     const t = g.s.turnInfo;
     const more = <T>(list: T[] | undefined, each: number) => { if (list && each > 0) { const last = list.slice(-each); for (let i = 0; i < times && list.length < MOST_LISTED; i++) list.push(...last); } };

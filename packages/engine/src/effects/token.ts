@@ -3,7 +3,7 @@ import { emit } from '../events.js';
 import { enterAttacking } from '../combat.js';
 import type { TargetRef } from '@commandery/shared';
 import { registerEffect } from '../registry.js';
-import { createToken, attachTo } from '../ops.js';
+import { arriving, createToken, attachTo } from '../ops.js';
 import { resolveDefined } from '../defined.js';
 import { num } from './util.js';
 import { applyReplacements } from '../replace.js';
@@ -60,7 +60,15 @@ registerEffect('Token', {
             const type = ctx.source.chosen.type;
             face = { ...face, name: `${type} Token`, typeLine: `${face.typeLine} — ${type}`, types: { ...face.types, subtypes: [type] } };
           }
-          const tok = yield* createToken(g, face, td.id, ctrl ?? owner, { tapped: p.TokenTapped === 'True', like });
+          const tok = yield* arriving(g, !!p.TokenAttacking && !!g.s.combat, () => createToken(g, face, td.id, ctrl ?? owner, { tapped: p.TokenTapped === 'True', like }), function* (x) {
+            let prefer: TargetRef | undefined;
+            if (p.TokenAttacking !== 'True') {
+              const r = resolveDefined(ctx, p.TokenAttacking);
+              if (r.players[0]) prefer = { kind: 'player', id: r.players[0] };
+              else if (r.objects[0]) prefer = { kind: 'object', id: r.objects[0].id };
+            }
+            yield* enterAttacking(g, x, { prefer, like: ctx.source?.id });
+          });
           if (!tok) continue;
           // Printlifter Ooze
           if (p.WithCountersType) { const k = counterKey(p.WithCountersType); const c = p.WithCountersAmount ? evalNum(ctx, p.WithCountersAmount) : 1; if (c > 0) { tok.counters[k] = (tok.counters[k] ?? 0) + c; g.touch(); } }
@@ -74,15 +82,6 @@ registerEffect('Token', {
           if (p.AttachedTo) {
             const host = resolveDefined(ctx, p.AttachedTo).objects.map((x) => g.obj(x.id)).find((x) => x && x.zone === 'battlefield');
             if (host) attachTo(g, tok, host);
-          }
-          if (p.TokenAttacking && g.s.combat) {
-            let prefer: TargetRef | undefined;
-            if (p.TokenAttacking !== 'True') {
-              const r = resolveDefined(ctx, p.TokenAttacking);
-              if (r.players[0]) prefer = { kind: 'player', id: r.players[0] };
-              else if (r.objects[0]) prefer = { kind: 'object', id: r.objects[0].id };
-            }
-            yield* enterAttacking(g, tok, { prefer, like: ctx.source?.id });
           }
           // CR 509.1h
           if (p.TokenBlocking && g.s.combat) {

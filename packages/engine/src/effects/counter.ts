@@ -79,7 +79,8 @@ registerEffect('Counter', {
       // Equinox
       if (ab.params.ConditionWouldDestroy && !wouldDestroy(ctx, o.id, ab.params.ConditionWouldDestroy)) { g.log(`${g.r(o)} wouldn't destroy a land, so it isn't countered.`); continue; }
       const item = g.s.stack.find((i) => i.id === o.id);
-      const rep = yield* applyReplacements(g, { type: 'Counter', card: o.id, player: o.controller } as never);
+      const rep = yield* applyReplacements(g, { type: 'Counter', card: o.id, player: o.controller, extra: { by: ctx.controller } } as never);
+      if (rep.ev?.extra?.replaced) continue;
       if (rep.prevented || o.special?.uncounterable) { g.log(`${g.r(o)} can't be countered.`); continue; }
       if (item?.isCopy) { yield* moveObject(g, o.id, 'graveyard', { raw: true }); continue; }
       // Hinder

@@ -39,10 +39,10 @@ export interface GameObject {
   commanderKey?: CommanderKey;
   signatureKey?: CommanderKey;
   intensity?: number;
-  chosen: { color?: Color; /** two chosen colors (Seal of the Guildpact) */ colors?: Color[]; type?: string; player?: PlayerId; card?: ObjectId; type2?: string; typeTurn?: number; modes?: string[]; /** several chosen cards (Cataclysm) */ cards?: ObjectId[]; name?: string; number?: number; mode?: string; room?: string; /** Favored Enemy */ noted?: string[]; /** ChooseDirection */ direction?: 'left' | 'right' };
+  chosen: { color?: Color; /** two chosen colors (Seal of the Guildpact) */ colors?: Color[]; type?: string; player?: PlayerId; card?: ObjectId; type2?: string; typeTurn?: number; modes?: string[]; /** several chosen cards (Cataclysm) */ cards?: ObjectId[]; name?: string; number?: number; mode?: string; /** Garth One-Eye */ names?: string[]; room?: string; /** Favored Enemy */ noted?: string[]; /** ChooseDirection */ direction?: 'left' | 'right' };
   remembered: string[]; // object ids or "p:<player>"
   imprinted: string[];
-  cast?: { from: ZoneName; x: number; kicked: number; alt?: string; manaSpent: number; colorsSpent: Color[]; kinds?: Record<string, number>; byColor?: Partial<Record<Color, number>>; paid?: Record<string, number | string | boolean>; via?: ObjectId };
+  cast?: { from: ZoneName; x: number; kicked: number; alt?: string; manaSpent: number; colorsSpent: Color[]; kinds?: Record<string, number>; byColor?: Partial<Record<Color, number>>; paid?: Record<string, number | string | boolean>; via?: ObjectId; copied?: boolean };
   /** Adventure */
   onAdventure?: boolean;
   /** CR 702.143 */

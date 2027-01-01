@@ -12,7 +12,7 @@ import { chooseCardsPrompt, describeFilter } from '../text.js';
 import type { PlayerId, ZoneName } from '@commandery/shared';
 import { registerEffect, getEffect } from '../registry.js';
 import type { Ctx } from '../registry.js';
-import { moveObject, shuffleLibrary, simultaneous, attachTo, hasProtectionFrom, faceDownShape, type MoveOpts } from '../ops.js';
+import { arriving, moveObject, shuffleLibrary, simultaneous, attachTo, hasProtectionFrom, faceDownShape, type MoveOpts } from '../ops.js';
 import type { GameObject, Mods } from '../state.js';
 import type { G } from '../core.js';
 import type { Color } from '@commandery/shared';
@@ -176,7 +176,16 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
     const fromZone = cur.zone;
     // Ertai's Meddling
     const spell = fromZone === 'stack' && ab.params.Imprint === 'True' && ab.params.WithCountersType ? structuredClone(g.s.stack.find((i) => i.id === cur.id && i.kind === 'spell')) : undefined;
-    const moved = yield* moveObject(g, cur.id, to, opts);
+    const striking = to === 'battlefield' && !!ab.params.Attacking && !!g.s.combat;
+    const moved = yield* arriving(g, striking, () => moveObject(g, cur.id, to, opts), function* (m) {
+      let prefer = ctx.scratch.returnedAttack as TargetRef | undefined;
+      if (ab.params.Attacking !== 'True') {
+        const r = resolveDefined(ctx, ab.params.Attacking);
+        if (r.players[0]) prefer = { kind: 'player', id: r.players[0] };
+        else if (r.objects[0]) prefer = { kind: 'object', id: r.objects[0].id };
+      }
+      yield* enterAttacking(g, m, { prefer, like: ctx.source?.id !== cur.id ? ctx.source?.id : undefined });
+    });
     if (moved && to === 'library' && (ab.params.LibraryPosition !== undefined || opts.position)) placeInLibrary(g, moved.owner, [moved.id], deep);
     if (moved && spell) moved.heldSpell = spell;
     // Jadeheart Attendant: CR 702.167c
@@ -199,15 +208,6 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
           execute: { kind: 'DB', api: 'ChangeZone', params: { Defined: 'DelayTriggerRememberedLKI', Origin: 'Battlefield', Destination: 'Exile' }, raw: '' },
           svars: {}, remembered: [moved.id], oneShot: true, turn: g.s.turn,
         });
-      }
-      if (to === 'battlefield' && ab.params.Attacking && g.s.combat) {
-        let prefer = ctx.scratch.returnedAttack as TargetRef | undefined;
-        if (ab.params.Attacking !== 'True') {
-          const r = resolveDefined(ctx, ab.params.Attacking);
-          if (r.players[0]) prefer = { kind: 'player', id: r.players[0] };
-          else if (r.objects[0]) prefer = { kind: 'object', id: r.objects[0].id };
-        }
-        yield* enterAttacking(g, moved, { prefer, like: ctx.source?.id !== cur.id ? ctx.source?.id : undefined });
       }
       // Ilharg, the Raze-Boar
       if (to === 'battlefield' && ab.params.AtEOT && moved.zone === 'battlefield') atNextEndStep(ctx, [moved.id], ab.params.AtEOT);
@@ -421,21 +421,19 @@ registerEffect('ChangeZone', {
           // Sovereigns of Lost Alara
           if (dest === 'battlefield' && p.AttachedTo && mo.attachTo === undefined) { const host = resolveDefined(ctx, p.AttachedTo).objects.map((x) => g.obj(x.id)).find((x) => x?.zone === 'battlefield'); if (host) mo.attachTo = host.id; }
           const fromZone = o.zone;
-          const m = yield* moveObject(g, o.id, dest, mo);
+          const m = yield* arriving(g, dest === 'battlefield' && !!p.Attacking && !!g.s.combat, () => moveObject(g, o.id, dest, mo), function* (x) {
+            let prefer: TargetRef | undefined;
+            if (p.Attacking !== 'True') {
+              const r = resolveDefined(ctx, p.Attacking);
+              if (r.players[0]) prefer = { kind: 'player', id: r.players[0] };
+              else if (r.objects[0]) prefer = { kind: 'object', id: r.objects[0].id };
+            }
+            yield* enterAttacking(g, x, { prefer, like: ctx.source?.id });
+          });
           // Abdel Adrian
           if (p.RememberLKI === 'True' && fromZone === 'battlefield' && g.obj(o.id)?.zone !== fromZone && g.s.lki[o.id]) ctx.remembered.push(o.id);
           if (m && dest === 'exile' && m.zone === 'exile' && ctx.source && ctx.source.zone === 'battlefield') { const L = (ctx.source.linked ??= []); if (!L.includes(m.id)) L.push(m.id); }
           if (m && dest === 'battlefield' && m.zone === 'battlefield') {
-            // Kaalia, Zenith Seeker, Preeminent Captain
-            if (p.Attacking && g.s.combat) {
-              let prefer: TargetRef | undefined;
-              if (p.Attacking !== 'True') {
-                const r = resolveDefined(ctx, p.Attacking);
-                if (r.players[0]) prefer = { kind: 'player', id: r.players[0] };
-                else if (r.objects[0]) prefer = { kind: 'object', id: r.objects[0].id };
-              }
-              yield* enterAttacking(g, m, { prefer, like: ctx.source?.id });
-            }
             if (p.AtEOT) atNextEndStep(ctx, [m.id], p.AtEOT);
             // Stonehewer Giant
             if (p.AttachAfter) {

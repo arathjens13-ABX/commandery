@@ -6,7 +6,7 @@ import type { G } from './core.js';
 import type { Ctx } from './registry.js';
 import type { Color, PlayerId } from '@commandery/shared';
 import { getValue, registerValue } from './registry.js';
-import { matchesFilter, filterCtxFor, charsOf } from './filters.js';
+import { matchesFilter, filterCtxFor, filterCtxOf, charsOf } from './filters.js';
 import { resolveDefined, objOrLki, sacrificedTokens } from './defined.js';
 import { chars } from './characteristics.js';
 import { splitTop } from './util.js';
@@ -52,6 +52,7 @@ function xPaidOf(ctx: Ctx): number {
   if (ctx.event?.type === 'SpellCast' && typeof ctx.event.extra?.x === 'number') return ctx.event.extra.x;
   return ctx.source?.cast?.x ?? 0;
 }
+const CAST_TYPES = new Set(['Instant', 'Sorcery', 'Creature', 'Artifact', 'Enchantment', 'Planeswalker', 'Battle']);
 export class UnsupportedValue extends Error {
   constructor(public expr: string) {
     super(`unsupported value expression: ${expr}`);
@@ -579,7 +580,7 @@ export function registerCoreValues(): void {
   rv('Count$TriggerRememberAmount', (ctx) => Number(ctx.svars.__TriggerRememberAmount) || 0);
   registerBoolValue('Count$Escaped', (ctx) => ctx.source?.cast?.alt === 'escape');
   for (const [k, z] of [['Graveyard', 'graveyard'], ['Exile', 'exile'], ['YourHand', 'hand'], ['YourHandByYou', 'hand'], ['YourLibrary', 'library']] as const) {
-    registerBoolValue(`Count$wasCastFrom${k}`, (ctx) => ctx.source?.cast?.from === z && !(ctx.source.cast as { alt?: string }).alt?.startsWith('copy'));
+    registerBoolValue(`Count$wasCastFrom${k}`, (ctx) => ctx.source?.cast?.from === z && !ctx.source.cast.copied && !(ctx.source.cast as { alt?: string }).alt?.startsWith('copy'));
   }
   registerBoolValue('Count$AllFourBend', (ctx) => allFourBent(ctx.g, ctx.controller));
   registerBoolValue('Count$IfCastInOwnMainPhase', (ctx) => !!ctx.item?.castInOwnMain);
@@ -646,21 +647,32 @@ export function registerCoreValues(): void {
   rv('Count$YourTurns', (ctx) => ctx.g.s.turnsTaken?.[ctx.controller] ?? 0);
   // Desert Cenote
   rv('Count$StartingPlayer', (ctx, arg) => { const m = /^\.?(\d+)\.(\d+)/.exec(arg ?? ''); const yes = ctx.g.s.startingPlayer === ctx.controller; return m ? Number(yes ? m[1] : m[2]) : yes ? 1 : 0; });
-  for (const T of ['Card', 'Instant', 'Sorcery', 'Creature', 'Artifact', 'Enchantment', 'Planeswalker', 'Battle']) {
+  // Veil of Summer, Storm Entity, Rootha, Mastering the Moment
+  for (const T of ['Card', 'Instant', 'Sorcery', 'Creature', 'Artifact', 'Enchantment', 'Planeswalker', 'Battle', 'Merfolk']) {
     rv(`Count$ThisTurnCast_${T}`, (ctx, arg) => {
-      const by = /ControlledBy (Player\.Active|TriggeredPlayer|TriggeredActivator)/.exec(arg ?? '');
-      const who = !by ? ctx.controller : by[1] === 'Player.Active' ? ctx.g.s.activePlayer : ctx.event?.player ?? ctx.controller;
-      const list = (ctx.g.s.turnInfo.cast[who] ?? []).filter((c) => T === 'Card' || c.types.includes(T.toLowerCase()));
-      const types = /\$CardTypes$/.test(arg ?? '');
-      const count = (cs: typeof list) => (types ? new Set(cs.flatMap((c) => c.types)).size : cs.length);
-      const props = (arg ?? '').replace(/\$CardTypes$/, '').replace(/\+?ControlledBy [A-Za-z.]+/, '').split(' ')[0].split('+').filter((x) => x && x !== 'YouCtrl');
-      if (!props.length) return count(list);
-      const fc = filterCtxFor(ctx.g, ctx.controller, ctx.source ?? ctx.sourceLki?.obj, ctx.svars); fc.event = ctx.event;
-      return count(list.filter((c) => { const o = objOrLki(ctx, c.id); if (!o) return true; try { return matchesFilter(fc, `Card.${props.join('+')}`, o); } catch { return true; } }));
+      const m = /^(.*?)(?:\$(CardTypes|CardManaCost|GreatestCardManaCost))?$/.exec(arg ? `${T}.${arg}` : T)!;
+      const fc = filterCtxOf(ctx);
+      const wanted = m[1].split(',').map((alt) => {
+        const dot = alt.indexOf('.');
+        return { type: (dot < 0 ? alt : alt.slice(0, dot)).trim(), props: dot < 0 ? [] : alt.slice(dot + 1).split('+').filter(Boolean) };
+      });
+      const hits = Object.entries(ctx.g.s.turnInfo.cast).flatMap(([who, list]) => list.filter((c) => wanted.some(({ type, props }) => {
+        if (CAST_TYPES.has(type) && !c.types.includes(type.toLowerCase())) return false;
+        if (props.includes('YouCtrl') && who !== ctx.controller) return false;
+        if (props.includes('OppCtrl') && who === ctx.controller) return false;
+        const rest = props.filter((x) => x !== 'YouCtrl' && x !== 'OppCtrl');
+        const as = type === 'Card' || CAST_TYPES.has(type) ? 'Card' : type;
+        if (!rest.length && as === 'Card') return true;
+        const o = objOrLki(ctx, c.id);
+        if (!o) return true;
+        try { return matchesFilter(fc, rest.length ? `${as}.${rest.join('+')}` : as, o.controller === who ? o : { ...o, controller: who as PlayerId }); } catch { return true; }
+      })));
+      if (m[2] === 'CardTypes') return new Set(hits.flatMap((c) => c.types)).size;
+      if (m[2] === 'CardManaCost') return hits.reduce((a, c) => a + c.cmc, 0);
+      if (m[2] === 'GreatestCardManaCost') return Math.max(0, ...hits.map((c) => c.cmc));
+      return hits.length;
     });
   }
-  rv('Count$ThisTurnEntered_Battlefield_Creature', (ctx) => ctx.g.s.turnInfo.entered.filter((e) => e.to === 'battlefield' && e.types.includes('creature')).length);
-  rv('Count$ThisTurnEntered_Graveyard_from_Battlefield_Creature', (ctx) => ctx.g.s.turnInfo.entered.filter((e) => e.to === 'graveyard' && e.from === 'battlefield' && e.types.includes('creature')).length);
   rv('Count$Compare', (ctx, arg) => {
     const m = /^(\S+)\s+(GE|LE|EQ|NE|GT|LT)(\w+)\.(\w+)\.(\w+)$/.exec(arg);
     if (!m) throw new UnsupportedValue(`Count$Compare ${arg}`);

@@ -98,7 +98,8 @@ registerEffect('NameCard', {
       const shown = new Set(resolveDefined(ctx, p.ChooseFromDefinedCards).objects.map((o) => g.def(o)?.name));
       names = names.filter((n) => shown.has(n));
     }
-    if (p.ExcludeChosen === 'True' && ctx.source?.chosen.name) names = names.filter((n) => n !== ctx.source!.chosen.name);
+    // Garth One-Eye
+    if (p.ExcludeChosen === 'True') { const used = new Set([...(ctx.source?.chosen.names ?? []), ctx.source?.chosen.name]); names = names.filter((n) => !used.has(n)); }
     if (!names.length) return;
     for (const pl of playersOf(ctx, ab, 'You')) {
       let name: string;
@@ -117,7 +118,7 @@ registerEffect('NameCard', {
         const resp = yield { kind: 'chooseOption', purpose: 'other', player: pl, prompt: `${ctx.sourceName}: choose a ${p.ValidDescription ? p.ValidDescription + ' ' : ''}card name`, sourceId: ctx.source?.id, options: ordered.map((n) => ({ id: n, label: n })), min: 1, max: 1, cancellable: false };
         name = resp.kind === 'options' && resp.ids[0] && names.includes(resp.ids[0]) ? resp.ids[0] : ordered[0];
       }
-      if (ctx.source) { const live = g.obj(ctx.source.id) ?? ctx.source; live.chosen.name = name; ctx.source.chosen.name = name; }
+      if (ctx.source) { const live = g.obj(ctx.source.id) ?? ctx.source; live.chosen.name = name; ctx.source.chosen.name = name; if (p.ExcludeChosen === 'True') live.chosen.names = [...new Set([...(live.chosen.names ?? []), name])]; }
       g.log(`${g.pn(pl)} chooses the name ${name}.`);
       g.touch();
     }

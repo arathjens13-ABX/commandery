@@ -139,11 +139,13 @@ registerEffect('RepeatEach', {
         cards = pool.filter((o) => matchesFilter(fc, p.RepeatCards, o));
       } else throw new EngineUnsupported('RepeatEach without players or cards');
       // Divergent Transformations
-      if (p.ChooseOrder === 'True' && cards.length > 1 && cards.every((c) => g.obj(c.id))) {
+      if (p.ChooseOrder && cards.length > 1 && cards.every((c) => g.obj(c.id))) {
         const ordered: GameObject[] = [];
+        // Aetherspouts
+        const orderer = p.ChooseOrder === 'True' ? ctx.controller : resolveDefined(ctx, p.ChooseOrder).players[0] ?? ctx.controller;
         let rest = [...cards];
         while (rest.length > 1) {
-          const [one] = yield* chooseCards(ctx, ctx.controller, rest, 1, 1, 'Choose the next one to process');
+          const [one] = yield* chooseCards(ctx, orderer, rest, 1, 1, 'Choose the next one to process');
           ordered.push(one);
           rest = rest.filter((o) => o.id !== one.id);
         }

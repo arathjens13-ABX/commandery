@@ -23,12 +23,13 @@ r('ExiledWithSourceLKI', (fc, c) => { const o = obj(c); return !!o && o.zone ===
 
 const castInfo = (fc: FilterCtx, o: GameObject) => (o.cast && !charsOf(fc, o).types.includes('land') && (o.zone === 'stack' || o.zone === 'battlefield') ? o.cast : undefined);
 const caster = (o: GameObject) => o.controller;
-r('wasCast', (fc, c) => { const o = obj(c); return !!o && !!castInfo(fc, o); });
-r('wasCastByYou', (fc, c) => { const o = obj(c); return !!o && !!castInfo(fc, o) && caster(o) === fc.controller; });
+const wasCast = (fc: FilterCtx, o: GameObject) => (o.cast?.copied ? undefined : castInfo(fc, o));
+r('wasCast', (fc, c) => { const o = obj(c); return !!o && !!wasCast(fc, o); });
+r('wasCastByYou', (fc, c) => { const o = obj(c); return !!o && !!wasCast(fc, o) && caster(o) === fc.controller; });
 r('kicked', (fc, c) => { const o = obj(c); return !!o && (castInfo(fc, o)?.kicked ?? 0) > 0; });
 const castFrom = (zone: string, own: 'you' | 'their' | 'any', byYou: boolean) => (fc: FilterCtx, c: GameObject | PlayerId) => {
   const o = obj(c);
-  const ci = o && castInfo(fc, o);
+  const ci = o && wasCast(fc, o);
   if (!o || !ci || ci.from !== zone) return false;
   if (byYou && caster(o) !== fc.controller) return false;
   if (own === 'you' && o.owner !== fc.controller) return false;
@@ -111,6 +112,14 @@ const playersOfDefined = (fc: FilterCtx, word: string): PlayerId[] => {
   switch (w) {
     case 'triggeredtarget': { const t = ev?.target; if (t) { if (t.kind === 'player') out.push(t.id); else { const o = lookup(t.id); if (o) out.push(o.controller); } } break; }
     case 'triggereddefendingplayer': { const d = ev?.defender; if (d) { if (d.kind === 'player') out.push(d.id); else { const o = lookup(d.id); if (o) out.push(o.controller); } } break; }
+    // Zara, Renegade Recruiter, Hans Eriksson
+    case 'defendingplayer': { const a = fc.g.s.combat?.attackers.find((x) => x.id === fc.source?.id); if (a) out.push(a.defender); break; }
+    // Exterminator Magmarch
+    case 'triggeredspellabilitytargetsorcontroller': {
+      const item = fc.g.s.stack.find((i) => i.id === (ev?.source ?? ev?.card));
+      for (const t of Object.values(item?.targets ?? {}).flat()) { if (t.kind === 'player') out.push(t.id as PlayerId); else { const o = lookup(t.id); if (o) out.push(o.controller); } }
+      break;
+    }
     case 'triggeredplayer': if (ev?.player) out.push(ev.player); break;
     case 'triggeredcardcontroller': { const o = lookup(ev?.card ?? ev?.oldId); if (o) out.push(o.controller); break; }
     case 'targetedorcontroller': { const t = fc.targets?.[0]; if (t) { if (t.kind === 'player') out.push(t.id); else { const o = lookup(t.id); if (o) out.push(o.controller); } } else out.push(fc.controller); break; }
@@ -144,7 +153,7 @@ const playersOfDefined = (fc: FilterCtx, word: string): PlayerId[] => {
   }
   return out;
 };
-for (const w of ['TriggeredTarget', 'TriggeredDefendingPlayer', 'TriggeredPlayer', 'TriggeredCardController', 'TargetedOrController', 'TargetedController', 'ParentTarget', 'DelayTriggerRemembered', 'Player', 'Opponent', 'You', 'EnchantedOwner', 'EnchantedController', 'TriggeredSourceSAController', 'CardController',
+for (const w of ['DefendingPlayer', 'TriggeredSpellAbilityTargetsOrController', 'TriggeredTarget', 'TriggeredDefendingPlayer', 'TriggeredPlayer', 'TriggeredCardController', 'TargetedOrController', 'TargetedController', 'ParentTarget', 'DelayTriggerRemembered', 'Player', 'Opponent', 'You', 'EnchantedOwner', 'EnchantedController', 'TriggeredSourceSAController', 'CardController',
   'Remembered', 'RememberedController', 'Targeted', 'TargetedPlayer', 'ThisTargetedPlayer', 'ParentTargetedController', 'ChosenPlayer', 'ChoosingPlayer', 'ActivePlayer',
   'TriggeredTargetController', 'TriggeredActivator', 'TriggeredAttackingPlayer', 'AttackingPlayer', 'NextOpponentToYourLeft', 'NextPlayerToYourLeft']) {
   r('ControlledBy ' + w, (fc, c) => { const o = obj(c); return !!o && playersOfDefined(fc, w).includes(o.controller); });
@@ -208,9 +217,25 @@ function sharedWith(fc: FilterCtx, what: string): GameObject[] {
       const casts = Object.values(s.turnInfo.cast).flat();
       return list((what === 'ThisTurnCast' ? casts : casts.slice(-2, -1)).map((c) => c.id));
     }
+    // Marvin, Murderous Mimic
+    case 'Self': return fc.source ? [fc.source] : [];
+    // Bazaar of Wonders
+    case 'Graveyard': return fc.g.inZone('graveyard');
+    // Tibalt's Trickery
+    case 'Remembered': return list(fc.remembered ?? []);
+    // Grimoire Thief
+    case 'ExiledWithSource': return list(fc.source?.linked ?? []).filter((o) => o.zone === 'exile');
+    // Diviner of Fates
+    case 'TriggeredCards': return list((fc.event?.extra?.cards as string[] | undefined) ?? [fc.event?.card]);
+    // Crown of Fury
+    case 'AttachedBy Sacrificed': return list((s.turnInfo.sacrificedIds ?? []).slice(-1).map((x) => { const was = s.lki[x.id]?.obj ?? s.objects[x.id]; return (was?.attachedTo ?? was?.lastAttachedTo) as string | undefined; }));
+    // Jester's Scepter
+    case 'MovedToGrave': return list(s.turnInfo.entered.filter((e) => e.from === 'exile' && e.to === 'graveyard').slice(-1).map((e) => e.id));
     case 'NonToken': return fc.g.inZone('battlefield').filter((o) => !o.isToken);
   }
   const m = /^Valid(Battlefield|Exile|Graveyard|Hand|Library)? (.+)$/.exec(what);
+  // The Apprentice's Folly, Light-Paws, Emperor's Voice
+  if (!m && /^(Aura|Room|Card)[.~]/.test(what)) return fc.g.battlefieldOf(fc.controller).filter((o) => matchesFilter(fc, what.replace(/~/g, '.'), o));
   if (!m) return [];
   const zone = (m[1] ?? 'Battlefield').toLowerCase() as GameObject['zone'];
   const mine = zone === 'graveyard' || zone === 'hand' || zone === 'library';
@@ -230,7 +255,7 @@ for (const [name, fn] of Object.entries(SHARES)) {
       return objs.some((b) => fn(fc, o, b));
     });
   }
-  registerFilterPropPrefix(`${name} `, (fc, c, arg) => { const o = obj(c); return !!o && sharedWith(fc, arg).some((b) => b.id !== o.id && fn(fc, o, b)); });
+  registerFilterPropPrefix(`${name} `, (fc, c, arg) => { const o = obj(c); return !!o && sharedWith(fc, arg).some((b) => (b.id !== o.id || arg === 'Self' || arg === 'AttachedBy Sacrificed') && fn(fc, o, b)); });
   registerFilterPropPrefix(`doesNotShare${name.slice(6)} `, (fc, c, arg) => { const o = obj(c); return !!o && !sharedWith(fc, arg).some((b) => b.id !== o.id && fn(fc, o, b)); });
   // Path of Ancestry
   r(`${name} Commander`, (fc, c) => {
@@ -239,6 +264,19 @@ for (const [name, fn] of Object.entries(SHARES)) {
     return Object.values(fc.g.s.objects).some((b) => !!b.commanderKey && b.owner === fc.controller && b.id !== o.id && fn(fc, o, b));
   });
 }
+// Tsabo's Assassin, Protective Sphere, C.A.M.P.
+const mostCommon = (fc: FilterCtx): string[] => {
+  const count: Record<string, number> = {};
+  for (const o of fc.g.inZone('battlefield')) for (const c of charsOf(fc, o).colors) count[c] = (count[c] ?? 0) + 1;
+  const max = Math.max(0, ...Object.values(count));
+  return max ? Object.keys(count).filter((c) => count[c] === max) : [];
+};
+const colorWords: Record<string, (fc: FilterCtx) => string[]> = {
+  MostProminentColor: mostCommon,
+  ActivationColor: (fc) => fc.paidColors ?? [],
+  TriggeredProduced: (fc) => (fc.event?.extra?.produced as string[] | undefined) ?? [],
+};
+for (const [w, of] of Object.entries(colorWords)) r(`SharesColorWith ${w}`, (fc, c) => { const o = obj(c); return !!o && charsOf(fc, o).colors.some((x) => of(fc).includes(x)); });
 // Grindstone, Sphinx's Tutelage, The Tale of Tamiyo
 const others = (fc: FilterCtx, o: GameObject) => definedSet(fc, 'remembered').objs.filter((b) => b.id !== o.id);
 r('SharesColorWithOther Remembered', (fc, c) => { const o = obj(c); return !!o && others(fc, o).some((b) => SHARES.sharesColorWith!(fc, o, b)); });
@@ -311,7 +349,10 @@ registerFilterPropPrefix('attacking ', (fc, c, arg) => {
   if (spec === 'Player') return !!fc.g.s.lists[a.defender as never];
   // Within Range
   if (spec === 'RememberedPlayer') return !!fc.remembered?.includes('p:' + a.defender);
-return matchesFilter(fc, spec.includes('.') ? spec : `Player.${spec}`, a.defender);
+  // Echoing Assault, Ordruun Mentor, Namor, Atlantean King
+  if (spec === 'TriggeredAttackedTarget' || spec === 'TriggeredDefender') return !!fc.event?.defender && fc.event.defender.id === a.target.id;
+  if (spec === 'EnchantedPlayer') return matchesFilter(fc, 'Player.EnchantedBy', a.defender);
+  return matchesFilter(fc, spec.includes('.') ? spec : `Player.${spec}`, a.defender);
 });
 
 registerFilterPropPrefix('CastSa ', (fc, c, arg) => {
@@ -322,6 +363,9 @@ registerFilterPropPrefix('CastSa ', (fc, c, arg) => {
     case 'MayPlaySource': return !!fc.source && c.cast.via === fc.source.id;
     case 'ManaSpent': return c.cast.manaSpent > 0;
     case 'ManaFromTreasure': return (c.cast.kinds?.Treasure ?? 0) > 0;
+    case 'ManaFromArtifact': return (c.cast.kinds?.Artifact ?? 0) > 0;
+    // Satoru, the Infiltrator
+    case 'ManaSpent EQ0': return c.cast.manaSpent === 0;
     case 'OppCtrl': return c.controller !== fc.controller;
     case 'Mayhem': case 'Warp': return c.cast.alt?.toLowerCase() === want.toLowerCase();
     default: return false;
@@ -423,7 +467,7 @@ registerFilterPropPrefix('OpponentOf ', (fc, c, arg) => {
   let who: string[] = [];
   if (arg === 'Remembered') who = (fc.remembered ?? []).map((id) => (id.startsWith('p:') ? id.slice(2) : id)).filter((id) => fc.g.s.players.some((p) => p.id === id));
   else if (arg === 'TriggeredPlayer' || arg === 'ReplacedPlayer' || arg === 'TriggeredAttackingPlayer') who = fc.eventPlayer ? [fc.eventPlayer] : [];
-  else return false;
+  else who = playersOfDefined(fc, arg);
   return who.length > 0 && who.every((p) => p !== c);
 });
 

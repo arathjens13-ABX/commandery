@@ -1871,13 +1871,13 @@ function hasLegalTargetsToCast(g: G, player: PlayerId, o: GameObject, opt: CastO
 }
 
 /** Berserk */
-export function phaseRestrictionOk(g: G, p: Record<string, string>): boolean {
+export function phaseRestrictionOk(g: G, p: Record<string, string>, step: string = g.s.step): boolean {
   const s = g.s;
   if (p.ActivationPhases) {
     const names = p.ActivationPhases.split(',').map((x) => x.trim().toLowerCase().replace(/[^a-z0-9>-]/g, ''));
-    const stepName = s.step.toLowerCase();
+    const stepName = step.toLowerCase();
     const aliases: Record<string, string[]> = { main1: ['main1'], main2: ['main2'], beginCombat: ['begincombat'], declareAttackers: ['declareattackers'], declareBlockers: ['declareblockers'], upkeep: ['upkeep'], draw: ['draw'], end: ['end', 'endofturn'], combatDamage: ['combatdamage'], firstStrikeDamage: ['firststrikedamage', 'combatdamage'], endCombat: ['endcombat'] };
-    const mine = aliases[s.step] ?? [stepName];
+    const mine = aliases[step] ?? [stepName];
     // Berserk, Loyal Retainers
     const ORDER = ['untap', 'upkeep', 'draw', 'main1', 'begincombat', 'declareattackers', 'declareblockers', 'firststrikedamage', 'combatdamage', 'endcombat', 'main2', 'end', 'cleanup'];
     const at = ORDER.indexOf(stepName.toLowerCase());

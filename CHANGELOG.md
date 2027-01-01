@@ -38,6 +38,14 @@ Found by playing the most popular Commander combos through the game.
 - **Sacrifice any number** lets you pick how many: Scapeshift, God-Eternal Bontu, Ravenous Rotbelly and about 22 more. It was all or nothing.
 - **Once each game** limits last the whole game, and effects that look at a sacrificed token find it (Minsc & Boo, Fireblade Artist).
 - **Yedora, Missy and Cybership** bring cards back as lands right away, so landfall sees them.
+- **Creatures that enter attacking** are attacking when other cards look, so Arni Metalbrow, Thousand-Faced Shadow and Echoing Assault work.
+- **Copies of a spell** were never cast and no mana was spent on them: a copied Zacama untaps no lands, and Errant, Street Artist can copy a copy.
+- **Counting what happened this turn** uses the card's own conditions: Veil of Summer, Thrasta, Storm Entity, Rootha, Fresh Meat, Bontu, Galadriel, Voracious Dragon and about 50 more.
+- **Cards that compare names, colors or players** find the right ones: Tibalt's Trickery, Light-Paws, Marvin, Bazaar of Wonders, Tsabo's Assassin, the Crown of Fury cycle, Satoru, Ordruun Mentor and about 30 more.
+- **Guile** exiles the spell you counter and lets you play it. **Garth One-Eye** casts his copies, each name once. **Dino DNA** copies what it exiled.
+- **Cards you can only use in combat, in your upkeep or in another step** make the game stop there for you: Savage Beating, Augur of Skulls, Desert and about 100 more.
+- **Face-down piles** stay hidden for Atris, Fortune's Favor and Sauron's Ransom.
+- **Land Grant and Sasaya** let you reveal your hand, and **Sarevok** takes life only when nothing left the battlefield that turn.
 - **Terra, Jill, Clive** and the others that turn into Sagas get their first chapter. Two chapters at once happen in order.
 - **Spark Double** and other extra counters come on top of a planeswalker's own loyalty. **Saw in Half** works on tokens.
 - **Echoing Deeps and Body Double** can copy a card that comes back from the graveyard with them.

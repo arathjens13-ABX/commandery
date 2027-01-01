@@ -58,12 +58,14 @@ registerEffect('TwoPiles', {
     pool = pool.map((o) => g.obj(o.id)!).filter(Boolean);
     const separator = yield* pickPlayer(ctx, p.Separator, owner);
     const chooser = yield* pickPlayer(ctx, p.Chooser, owner);
-    const pile1 = pool.length ? yield* chooseCards(ctx, separator, pool, 0, pool.length, `${ctx.sourceName}: separate the cards into two piles (the cards you pick are pile 1)`) : [];
+    const pile1 = pool.length ? yield* chooseCards(ctx, separator, pool, 0, pool.length, `${ctx.sourceName}: separate the cards into two piles (the cards you pick are ${p.FaceDown === 'One' ? 'the face-down pile' : 'pile 1'})`) : [];
     const set1 = new Set(pile1.map((o) => o.id));
     const pile2 = pool.filter((o) => !set1.has(o.id));
     const hidden = p.FaceDown === 'True';
-    const label = (pile: GameObject[], n: number) => (hidden ? `Pile ${n} (${pile.length} card${pile.length === 1 ? '' : 's'})` : `Pile ${n}: ${pile.length ? pile.map((o) => g.r(o)).join(', ') : 'empty'}`);
-    g.log(`${g.pn(separator)} separates the cards into two piles${hidden ? '' : `: ${pile1.map((o) => g.r(o)).join(', ') || 'nothing'} / ${pile2.map((o) => g.r(o)).join(', ') || 'nothing'}`}.`);
+    // Fortune's Favor, Sauron's Ransom
+    const oneDown = p.FaceDown === 'One';
+    const label = (pile: GameObject[], n: number) => (hidden || (oneDown && n === 1) ? `Pile ${n} (${pile.length} ${oneDown ? 'face-down ' : ''}card${pile.length === 1 ? '' : 's'})` : `Pile ${n}: ${pile.length ? pile.map((o) => g.r(o)).join(', ') : 'empty'}`);
+    g.log(`${g.pn(separator)} separates the cards into two piles${hidden ? '' : `: ${oneDown ? `${pile1.length} face down` : pile1.map((o) => g.r(o)).join(', ') || 'nothing'} / ${pile2.map((o) => g.r(o)).join(', ') || 'nothing'}`}.`);
     const resp = yield { kind: 'chooseOption', purpose: 'other', player: chooser, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: choose a pile`, options: [{ id: '1', label: label(pile1, 1) }, { id: '2', label: label(pile2, 2) }], min: 1, max: 1, cancellable: false };
     const first = !(resp.kind === 'options' && resp.ids[0] === '2');
     const chosen = first ? pile1 : pile2;
