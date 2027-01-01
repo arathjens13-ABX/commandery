@@ -6,7 +6,7 @@ import type { GameObject } from './state.js';
 import type { PlayerId } from '@commandery/shared';
 import { matchesFilter } from './filters.js';
 import { filterCtxOf } from './filters.js';
-import { resolveDefined, objOrLki, UnsupportedDefined, votedOpponents } from './defined.js';
+import { resolveDefined, objOrLki, sacrificedTokens, UnsupportedDefined, votedOpponents } from './defined.js';
 import { chars } from './characteristics.js';
 import { evalNum, evalValue, counterKey, UnsupportedValue } from './values.js';
 
@@ -28,7 +28,7 @@ function definedNs(ns: string, def: string): void {
     let r;
     const from = def === 'TriggeredCard' && ctx.event?.from === 'battlefield' && ctx.event.to !== 'battlefield' ? 'TriggeredCardLKICopy' : def;
     try { r = resolveDefined(ctx, from); } catch (e) { if (e instanceof UnsupportedDefined) throw new UnsupportedValue(full); throw e; }
-    const objs = only ?? r.objects.map((o) => objOrLki(ctx, o.id) ?? o);
+    const objs = only ?? [...r.objects.map((o) => objOrLki(ctx, o.id) ?? o), ...(def === 'Remembered' ? sacrificedTokens(ctx) : [])];
     const sum = (f: (o: GameObject) => number) => objs.reduce((a, o) => a + f(o), 0);
     const psum = (f: (p: PlayerId) => number) => r.players.reduce((a, p) => a + f(p), 0);
     const g = ctx.g;

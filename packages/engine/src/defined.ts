@@ -58,6 +58,12 @@ function remToResult(ctx: Ctx, list: string[], out: DefinedResult, lki = false):
   }
 }
 
+/** Wanderwine Prophets, Minsc & Boo, Timeless Heroes */
+export function sacrificedTokens(ctx: Ctx): GameObject[] {
+  const { objects, lki, turnInfo } = ctx.g.s;
+  return ctx.remembered.map((id) => (objects[id] ? undefined : lki[id]?.obj)).filter((o): o is GameObject => !!o?.isToken && !!turnInfo.sacrificedIds?.some((x) => x.id === o.id));
+}
+
 export function originalHost(ctx: Ctx): GameObject | undefined {
   const id = ctx.item?.ability.params.OriginalHostId;
   return id ? objOrLki(ctx, id) : undefined;

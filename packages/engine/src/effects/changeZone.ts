@@ -302,7 +302,7 @@ registerEffect('ChangeZone', {
       const moved = yield* moveAll(ctx, ab, objs, dest, ctx.controller);
       // Brainstorm
       const hiddenMove = (dest === 'hand' || dest === 'library') && origins.some((z) => z === 'hand' || z === 'library');
-      for (const m of moved) g.log(hiddenMove ? `A card moves to the ${dest}.` : `${g.r(m)} moves to the ${dest}.`);
+      for (const m of moved) { const at = ab.params.DestinationAlternative ? m.zone : dest; g.log(hiddenMove ? `A card moves to the ${at}.` : `${g.r(m)} moves to the ${at}.`); }
       // Chaos Warp
       if (p.Shuffle === 'True' && (dest === 'library' || origins.includes('library'))) {
         const libs = new Set(objs.map((o) => o.owner));

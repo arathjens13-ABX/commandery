@@ -7,7 +7,7 @@ import type { Ctx } from './registry.js';
 import type { Color, PlayerId } from '@commandery/shared';
 import { getValue, registerValue } from './registry.js';
 import { matchesFilter, filterCtxFor, charsOf } from './filters.js';
-import { resolveDefined, objOrLki } from './defined.js';
+import { resolveDefined, objOrLki, sacrificedTokens } from './defined.js';
 import { chars } from './characteristics.js';
 import { splitTop } from './util.js';
 import { FORMATS } from '@commandery/shared';
@@ -355,7 +355,10 @@ export function conditionOk(ctx: Ctx, p: Record<string, string>, prefix = ''): b
     fc.allTargets = ctx.allTargets;
     let cands: GameObject[];
     const defd = prefix === '' ? undefined : p['ConditionDefined'];
-    if (defd !== undefined) cands = resolveDefined(ctx, defd).objects;
+    if (defd !== undefined) {
+      cands = [...resolveDefined(ctx, defd).objects];
+      if (/^(DelayTrigger)?Remembered(Card|LKI)?$/.test(defd)) cands.push(...sacrificedTokens(ctx));
+    }
     else if (zone === 'battlefield') cands = g.inZone('battlefield');
     else if (zone === 'stack') {
       cands = g.s.stack.filter((i) => i.kind === 'spell').map((i) => g.s.objects[i.id]).filter(Boolean);
