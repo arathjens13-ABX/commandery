@@ -63,7 +63,7 @@ registerEffect('Clone', {
       const zones = (p.ChoiceZone ?? 'Battlefield').toLowerCase().split(',').map((z) => z.trim());
       const pool = zones.flatMap((z) => g.inZone(z as 'battlefield')).filter((o) => o.id !== ctx.source?.id && !o.faceDown && matchesFilter(fc, p.Choices, o));
       if (!pool.length) { g.log(`${ctx.sourceName}: there is nothing to copy.`); return; }
-      from = (yield* chooseCards(ctx, ctx.controller, pool, p.Optional === 'True' || p.ChoiceOptional === 'True' ? 0 : 1, 1, p.ChoiceTitle ?? `${ctx.sourceName}: choose what to copy`))[0];
+      from = (yield* chooseCards(ctx, ctx.controller, pool, p.Optional === 'True' || p.ChoiceOptional === 'True' ? 0 : 1, 1, p.ChoiceTitle ?? `${ctx.sourceName}: choose what to copy`, 'other', undefined, false, { does: 'copy' }))[0];
     } else if (p.ValidTgts !== undefined) {
       const t = ctx.targets.find((x) => x.kind === 'object');
       from = t ? g.obj(t.id) : undefined;

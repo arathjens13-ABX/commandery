@@ -6,6 +6,7 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 ## [Unreleased]
 
 ### Fixed from game reports
+- **Noxious Gearhulk** gains life equal to the toughness the creature had on the table, with Auras, counters and other bonuses. It used the printed number. The same goes for 30 or so cards that destroy, exile or sacrifice something and then use its power, toughness or counters, such as Disciple of Bolas, Saw in Half, Kalitas, Bloodchief of Ghet, Devour Flesh and Parting Thoughts.
 - **Fall from Favor** lets the creature untap while its controller is the monarch. It never did.
 - **Cemetery Protector, Cemetery Illuminator, Thought Prison, Godsend, Ashiok's Erasure and Circle of Confinement** compare spells with the card they exiled. They never matched.
 - **Prahv** stops your attacks once you have cast a spell that turn.
@@ -114,6 +115,15 @@ Found by playing the most popular Commander combos through the game.
 - **Every choice a card asks for names that card** and shows its picture and what it says: "Clone is entering the battlefield", "You're casting Rite of Replication", "Bo's Diabolic Edict is resolving". Pictures and names open the whole card. This also holds in the search, scry and hand windows, and on phones without opening "More".
 - **A copy that asks something as it enters** says what made it: "because of Rite of Replication".
 - **The stack keeps showing a spell or ability while it resolves**, marked "Resolving now". It used to vanish before its questions were asked, so nothing on the table explained them. Opponents see it too while they wait.
+
+### See what happens to the card you pick
+- **Every pick says what it does** in its title and on its button: "Choose a card to put into your hand", "on the bottom of your library", "to exile", "to sacrifice", "to keep". Targets too: "Select target creature to destroy".
+- **It also says what happens to the other cards**, such as "The other 3 cards go on the bottom of your library" or "What you don't pick is sacrificed".
+- **Yes or no questions** that only said "do you want to do this?" say what yes does (Path to Exile).
+- **Expressive Iteration** exiled the card you chose for the bottom of your library. That card now goes to the bottom, also with Jace, the Mind Sculptor, Petals of Insight, Lantern of Revealing and about 19 more.
+- **Unusual cards too:** about 130 cards whose pick is only explained in their text (Sylvan Library, Killing Wave, Forcefield) are worded one by one. Other targets show the sentence from the card.
+- **Colors, creature types, players, numbers, card names, votes and piles** say what they are for ("Exile each permanent with the most votes").
+- **Cryptek, Rushed Rebirth, Hazduhr the Abbot** and a few more no longer ask you to "choose a card" again after you picked the target.
 
 ### Small table annoyances
 - **Buttons for abilities say what they cost:** "Cost: Sacrifice a creature" on Ashnod's Altar, life, counters, cards to discard, and +1 or -3 on planeswalkers. The pay window uses the same words.

@@ -1,3 +1,4 @@
+import type { PickFate } from '@commandery/shared';
 // Shared helpers for effect handlers.
 import { chars, hasKeyword, keywordGivers } from '../characteristics.js';
 import { fitPicks, mostPicks, type PickRule, type PlayerId, type ScriptAbility } from '@commandery/shared';
@@ -85,14 +86,14 @@ export function num(ctx: Ctx, ab: ScriptAbility, key: string, dflt: number): num
   return evalNum(ctx, v);
 }
 
-export function* chooseCards(ctx: Ctx, player: PlayerId, from: GameObject[], min: number, max: number, prompt: string, purpose: 'other' | 'additionalCost' = 'other', rule?: PickRule, take = false): Gen<GameObject[]> {
+export function* chooseCards(ctx: Ctx, player: PlayerId, from: GameObject[], min: number, max: number, prompt: string, purpose: 'other' | 'additionalCost' = 'other', rule?: PickRule, take = false, pick?: PickFate): Gen<GameObject[]> {
   const g = ctx.g;
   min = Math.min(min, from.length);
   max = Math.min(max, from.length);
   if (rule) { max = Math.min(max, mostPicks(rule, from.map((o) => o.id))); min = Math.min(min, max); }
   if (max <= 0 || from.length === 0) return [];
   if (min === max && from.length === min) return [...from];
-  const resp = yield { kind: 'chooseCards', purpose, player, prompt, sourceId: ctx.source?.id, from: from.map((o) => o.id), min, max, cancellable: false, ...(rule ? { rule } : {}), ...(take && from.length === 1 ? { suggested: [from[0].id] } : {}) };
+  const resp = yield { kind: 'chooseCards', purpose, player, prompt, sourceId: ctx.source?.id, from: from.map((o) => o.id), min, max, cancellable: false, ...(rule ? { rule } : {}), ...(take && from.length === 1 ? { suggested: [from[0].id] } : {}), ...(pick ? { pick } : {}) };
   const ids = resp.kind === 'cards' ? resp.cards : fitPicks(rule, from.map((o) => o.id), min);
   return ids.map((id) => g.mustObj(id));
 }

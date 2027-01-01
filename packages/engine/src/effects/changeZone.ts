@@ -1,3 +1,4 @@
+import { searchFate } from '../pickFate.js';
 import { RestartSignal } from '../util.js';
 import { queryStatic } from '../statics.js';
 import { activeStatics } from '../statics.js';
@@ -163,7 +164,7 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
       let host: GameObject | undefined = hosts[0];
       // Reins of the Vinesteed
       if (hosts.length > 1 && /^(Creature|Permanent|Artifact|Enchantment|Land|Planeswalker)(\.|$)/.test(ab.params.AttachedTo)) {
-        const resp = yield { kind: 'chooseCards', purpose: 'other', player: chooser, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: attach ${g.nameOf(cur)} to which permanent?`, from: hosts.map((h) => h.id), min: 1, max: 1, cancellable: false };
+        const resp = yield { kind: 'chooseCards', purpose: 'other', player: chooser, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: attach ${g.nameOf(cur)} to which permanent?`, pick: { does: `attach ${g.nameOf(cur)} to` }, from: hosts.map((h) => h.id), min: 1, max: 1, cancellable: false };
         if (resp.kind === 'cards' && resp.cards[0]) host = g.obj(resp.cards[0]) ?? host;
       }
       if (host) opts.attachTo = host.id;
@@ -226,7 +227,7 @@ function* moveAllInner(ctx: Ctx, ab: ScriptAbility, objs: GameObject[], dest: Zo
           const hosts = g.inZone('battlefield').filter((o) => o.id !== moved.id && matchesFilter(fc, spec, o) && auraLegal(g, moved, o));
           let host = hosts[0];
           if (hosts.length > 1) {
-            const resp = yield { kind: 'chooseCards', purpose: 'other', player: moved.controller, sourceId: moved.id, prompt: `Choose what ${g.nameOf(moved)} enchants`, from: hosts.map((o) => o.id), min: 1, max: 1, cancellable: false };
+            const resp = yield { kind: 'chooseCards', purpose: 'other', player: moved.controller, sourceId: moved.id, prompt: `Choose what ${g.nameOf(moved)} enchants`, pick: { does: `enchant with ${g.nameOf(moved)}` }, from: hosts.map((o) => o.id), min: 1, max: 1, cancellable: false };
             host = (resp.kind === 'cards' ? hosts.find((o) => o.id === resp.cards[0]) : undefined) ?? host;
           }
           if (host) attachTo(g, moved, host);
@@ -359,33 +360,34 @@ registerEffect('ChangeZone', {
       if (p.Optional === 'True' && cands.length > 0 && !fromLibrary) { /* optional handled by min=0 */ }
       // Boros Garrison
       const where = origins.length === 1 && origins[0] === 'battlefield' && dest === 'hand' ? ' to return to its owner\'s hand' : '';
+      const fate = searchFate(ctx, ab, picker, owner, maxN > 1);
       let chosen: GameObject[];
       if (kinds.length) {
         const rule = slotsRule(cands, kinds.map((k) => kindText(k)), (o, i) => matchesFilter(fc, kinds[i], o));
-        chosen = yield* chooseCards(ctx, picker, cands, mandatory ? maxN : 0, maxN, chooseCardsPrompt(maxN, kinds.map((k) => kindText(k)).join(' and/or ')) + where, 'other', rule);
+        chosen = yield* chooseCards(ctx, picker, cands, mandatory ? maxN : 0, maxN, chooseCardsPrompt(maxN, kinds.map((k) => kindText(k)).join(' and/or '), mandatory) + where, 'other', rule, false, fate);
       } else if (p.ShareLandType === 'True' && maxN > 1) {
         // Myriad Landscape
         const keys = Object.fromEntries(cands.map((o) => [o.id, chars(g, o).subtypes.filter((t) => LAND_TYPES.has(t))]));
-        chosen = yield* chooseCards(ctx, picker, cands, min, maxN, chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? kindText(p.ChangeType)), 'other', { text: 'They must share a land type', share: { what: 'land type', keys } });
+        chosen = yield* chooseCards(ctx, picker, cands, min, maxN, chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? kindText(p.ChangeType), min === maxN), 'other', { text: 'They must share a land type', share: { what: 'land type', keys } }, false, fate);
       } else if (differ && maxN > 1) {
-        chosen = yield* chooseCards(ctx, picker, cands, min, maxN, chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? kindText(p.ChangeType)), 'other', distinctRule(g, cands, differ));
+        chosen = yield* chooseCards(ctx, picker, cands, min, maxN, chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? kindText(p.ChangeType), min === maxN), 'other', distinctRule(g, cands, differ), false, fate);
       } else if (p.SameNameAsEach !== undefined) {
         // Doubling Chant
         const spec = p.SameNameAsEach;
         const names = (spec === 'ChosenCard' ? resolveDefined(ctx, 'ChosenCard').objects : g.inZone('battlefield').filter((o) => matchesFilter(fc, spec.replace(/^Valid /, ''), o))).map((m) => g.nameOf(m));
         const pool = cands.filter((o) => names.includes(g.nameOf(o)));
         const rule = slotsRule(pool, names, (o, i) => g.nameOf(o) === names[i], `One for each: ${names.join(', ')}`);
-        chosen = yield* chooseCards(ctx, picker, pool, 0, names.length, `${ctx.sourceName}: you may choose a card with the same name for each`, 'other', rule);
+        chosen = yield* chooseCards(ctx, picker, pool, 0, names.length, `${ctx.sourceName}: you may choose a card with the same name for each`, 'other', rule, false, fate);
       } else if (p.AtRandom === 'True') {
         const pool = [...cands]; chosen = [];
         while (pool.length && chosen.length < maxN) chosen.push(pool.splice(g.int(pool.length), 1)[0]);
       } else if (p.WithTotalCMC || p.WithTotalPower) {
         const what = p.WithTotalCMC ? 'mana value' : 'power';
         const rule = totalRule(g, cands, what, num(ctx, ab, p.WithTotalCMC ? 'WithTotalCMC' : 'WithTotalPower', 0));
-        chosen = yield* chooseCards(ctx, picker, cands, 0, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? kindText(p.ChangeType)) + where, 'other', rule);
+        chosen = yield* chooseCards(ctx, picker, cands, 0, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? kindText(p.ChangeType)) + where, 'other', rule, false, fate);
       } else {
         const take = picker === searcher && (dest === 'hand' || dest === 'battlefield') && !origins.includes('battlefield');
-        chosen = yield* chooseCards(ctx, picker, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? kindText(p.ChangeType)) + where, 'other', undefined, take);
+        chosen = yield* chooseCards(ctx, picker, cands, min, maxN, p.SelectPrompt ?? chooseCardsPrompt(maxN, p.ChangeTypeDesc ?? kindText(p.ChangeType), min === maxN) + where, 'other', undefined, take, fate);
       }
       if (p.WithTotalCardTypes && new Set(chosen.flatMap((o) => chars(g, o).types)).size < num(ctx, ab, 'WithTotalCardTypes', 0)) chosen = [];
       // Archivist of Oghma
@@ -438,7 +440,7 @@ registerEffect('ChangeZone', {
             // Stonehewer Giant
             if (p.AttachAfter) {
               const hosts = g.inZone('battlefield').filter((o) => o.id !== m.id && !o.phasedOut && matchesFilter(fc, p.AttachAfter, o) && !hasProtectionFrom(g, o, m));
-              if (hosts.length) { const [host] = yield* chooseCards(ctx, searcher, hosts, 1, 1, `Attach ${g.r(m)} to which creature?`); if (host) attachTo(g, m, host); }
+              if (hosts.length) { const [host] = yield* chooseCards(ctx, searcher, hosts, 1, 1, `Attach ${g.r(m)} to which creature?`, 'other', undefined, false, { does: `attach ${g.nameOf(m)} to` }); if (host) attachTo(g, m, host); }
             }
           }
           if (m) { moved.push(m); if (p.RememberChanged === 'True') ctx.remembered.push(m.id); if (p.ForgetChanged === 'True') { const at = ctx.remembered.indexOf(o.id); if (at >= 0) ctx.remembered.splice(at, 1); } imprintMoved(ctx, ab, m); if (holdHost && m.zone === 'exile') { if (g.obj(holdHost.id)?.zone !== 'battlefield') yield* releaseHeld(g, `${m.id}:${fromZone}`, '', holdHost.controller); else { const sp = (holdHost.special ??= {}); sp.holds = (sp.holds ? `${sp.holds},` : '') + `${m.id}:${fromZone}`; g.touch(); } } }

@@ -4,7 +4,7 @@ const TYPES = new Set(['Card', 'Creature', 'Artifact', 'Land', 'Enchantment', 'P
 const COLORS = new Set(['White', 'Blue', 'Black', 'Red', 'Green', 'Colorless']);
 const FEW = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 
-function counterWord(kind: string): string {
+export function counterWord(kind: string): string {
   const m = /^([PM])(\d)([PM])(\d)$/.exec(kind);
   if (m) return `${m[1] === 'P' ? '+' : '-'}${m[2]}/${m[3] === 'P' ? '+' : '-'}${m[4]}`;
   return kind === 'Any' ? '' : kind.toLowerCase().replace(/_/g, ' ');

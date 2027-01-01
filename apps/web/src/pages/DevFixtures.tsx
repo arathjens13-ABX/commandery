@@ -1041,6 +1041,16 @@ export function DevFixturesPage() {
   if (fx4 && Number(params.get('trample')) > 0) fx4 = { ...fx4, view: withDemoTrample(fx4.view, Number(params.get('trample')), { total: Number(params.get('total')) || undefined, walker: params.get('walker') === '1', plain: params.get('plain') === '1' }) };
   if (fx4 && Number(params.get('search')) > 0) fx4 = { ...fx4, view: withDemoSearch(fx4.view, Number(params.get('search')), params.get('rule') ?? undefined) };
   if (fx4 && params.get('why')) fx4 = { ...fx4, view: withDemoWhy(fx4.view, params.get('why')!) };
+  if (fx4 && params.get('pick') && fx4.view.pending?.mine) {
+    // Expressive Iteration, Divine Reckoning
+    const pick = params.get('pick') === 'keep' ? { does: 'keep', rest: "What you don't pick is destroyed." } : { does: 'put on the bottom of your library', rest: 'The other card is exiled.' };
+    const now = fx4.view.pending.decision;
+    // Adarkar Valkyrie, Door of Destinies
+    const shown = params.get('pick') === 'says' && now.kind === 'chooseTargets' ? { ...now, prompt: 'Adarkar Valkyrie: choose a target', specs: now.specs.slice(0, 1).map((s) => ({ ...s, prompt: 'Choose target creature', does: undefined, says: 'When target creature other than Adarkar Valkyrie dies this turn, return that card to the battlefield under your control.' })) }
+      : params.get('pick') === 'says' ? { ...now, pick: { rest: 'Creatures you control of the chosen type get +1/+1 for each charge counter on Door of Destinies.' } }
+      : { ...now, prompt: 'Choose a card', pick };
+    fx4 = { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: shown as never } } };
+  }
   if (fx4 && Number(params.get('hand')) > 0) fx4 = { ...fx4, view: withBigHand(fx4.view, Number(params.get('hand')), params.get('theirs') === '1') };
   if (fx4 && Number(params.get('hand')) > 0 && params.get('rule') === 'total' && fx4.view.pending?.mine && fx4.view.pending.decision.kind === 'chooseCards') {
     const d = fx4.view.pending.decision;
