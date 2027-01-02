@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { artFileOf, type ArtFile, type ArtRow } from '@commandery/shared';
+import { artFileOf, artPrinting, type ArtFile, type ArtRow } from '@commandery/shared';
 
 export const PRINTINGS_FILE = join(dirname(fileURLToPath(import.meta.url)), '../printings.tsv');
 
@@ -21,6 +21,7 @@ export interface ScryPrinting {
   border_color: string;
   frame: string;
   frame_effects?: string[];
+  promo_types?: string[];
   illustration_id?: string;
   flavor_name?: string;
   type_line?: string;
@@ -41,10 +42,14 @@ export interface Shot {
 
 const NOT_CARDS = new Set(['token', 'double_faced_token', 'art_series', 'emblem', 'front_card', 'vanguard', 'planar', 'scheme']);
 
-/** b borderless, s showcase, x extended, f full art, o old frame, u future frame, e etched, t textless */
+/** Universes Beyond */
+export const crossover = (c: Pick<ScryPrinting, 'promo_types'>): boolean => !!c.promo_types?.includes('universesbeyond');
+
+/** c crossover, b borderless, s showcase, x extended, f full art, o old frame, u future frame, e etched, t textless */
 function looksOf(c: ScryPrinting): string {
   const fx = new Set(c.frame_effects ?? []);
   return [
+    crossover(c) && 'c',
     c.border_color === 'borderless' && 'b',
     fx.has('showcase') && 's',
     fx.has('extendedart') && 'x',
@@ -101,6 +106,13 @@ export function writePrintings(byCard: Map<string, Shot[]>, updated: string): vo
   }
   const head = [`# Every printing of each card, from Scryfall's card file of ${updated}. Written by src/fetchPictures.ts; format: src/printings.ts.`, ...[...sets].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, n]) => `@${k}\t${n}`)];
   writeFileSync(PRINTINGS_FILE, [...head, ...body, ''].join('\n'));
+}
+
+/** set/number of every crossover printing */
+export function loadCrossovers(): Set<string> {
+  if (!existsSync(PRINTINGS_FILE)) return new Set();
+  const { cards } = parsePrintings(readFileSync(PRINTINGS_FILE, 'utf8'));
+  return new Set([...cards.values()].flatMap((rows) => rows.filter((r) => r[3].includes('c')).map((r) => artPrinting(r[0]))));
 }
 
 export function parsePrintings(text: string): { sets: Map<string, string>; cards: Map<string, ArtRow[]> } {

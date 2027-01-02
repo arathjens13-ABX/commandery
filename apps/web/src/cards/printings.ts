@@ -50,6 +50,7 @@ const LOOKS: [mark: string, label: string][] = [
   ['u', 'Future frame'],
   ['e', 'Etched'],
   ['t', 'No rules text'],
+  ['c', 'Crossover'],
 ];
 const LANGS: Record<string, string> = {
   ja: 'Japanese', es: 'Spanish', fr: 'French', it: 'Italian', de: 'German', pt: 'Portuguese', ru: 'Russian', ko: 'Korean', zhs: 'Chinese', zht: 'Chinese', ph: 'Phyrexian', tlh: 'Klingon', qya: 'Elvish', dw: 'Dwarvish', la: 'Latin', grc: 'Greek', he: 'Hebrew', ar: 'Arabic', sa: 'Sanskrit',

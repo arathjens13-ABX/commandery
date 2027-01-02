@@ -31,4 +31,10 @@ describe('the printings of each card', () => {
     const treasure = load<ClientToken[]>('tokens.client.json').find((t) => t.name === 'Treasure Token')!;
     expect(rows(`tok:${treasure.id}`).length).toBeGreaterThan(5);
   });
+  it('show a crossover only when Magic has no paper printing of its own', () => {
+    const usual = (c: ClientCard) => rows(c.id).find((r) => artPrinting(r[0]) === `${c.image!.scryfallSet}/${c.image!.collectorNumber}`.toLowerCase());
+    const crossover = new Set(cards.filter((c) => usual(c)?.[3].includes('c')).map((c) => c.name));
+    for (const n of ['Sol Ring', 'Arcane Signet', 'Command Tower', 'Forest', 'Lightning Bolt', 'Swords to Plowshares']) expect(crossover.has(n), n).toBe(false);
+    for (const n of ['The One Ring', 'Cloud, Midgar Mercenary']) expect(crossover.has(n), n).toBe(true);
+  });
 });

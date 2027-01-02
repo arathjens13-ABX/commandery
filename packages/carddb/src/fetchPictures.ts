@@ -9,7 +9,7 @@ import { normalizeName, tokenArtId } from '@commandery/shared';
 import type { CardDef, TokenDef } from '@commandery/shared';
 import { loadEditions, printingsOf, rankImagePrintings, rankTokenImages } from './editions.js';
 import { PICTURES_FILE, printingKey } from './pictures.js';
-import { isCard, pickShots, shotOf, writePrintings, type ScryPrinting, type Shot } from './printings.js';
+import { crossover, isCard, pickShots, shotOf, writePrintings, type ScryPrinting, type Shot } from './printings.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FORGE_RES = resolve(process.env.FORGE_RES ?? join(HERE, '../../../vendor/forge/forge-gui/res'));
@@ -26,6 +26,7 @@ interface Found {
   line: string;
   released: string;
   digital: boolean;
+  crossover: boolean;
 }
 
 const addressOf = (id: string, side: 'front' | 'back') => `https://cards.scryfall.io/normal/${side}/${id[0]}/${id[1]}/${id}.jpg`;
@@ -56,7 +57,7 @@ async function scryfall(): Promise<{ byKey: Map<string, Found>; byName: Map<stri
     const c = JSON.parse(row) as ScryCard;
     const line = toLine(c);
     if (!line) continue;
-    const found: Found = { key: printingKey(c.set, c.collector_number), line, released: c.released_at, digital: c.digital };
+    const found: Found = { key: printingKey(c.set, c.collector_number), line, released: c.released_at, digital: c.digital, crossover: crossover(c) };
     byKey.set(found.key, found);
     for (const n of new Set([c.name, c.name.split(' // ')[0]!].map(normalizeName))) byName.set(n, [...(byName.get(n) ?? []), found]);
     const shot = shotOf(c, line.split('\t')[2]!);
@@ -78,13 +79,14 @@ const cards = load<CardDef[]>('cards.full.json');
 const tokens = load<TokenDef[]>('tokens.json');
 const ed = loadEditions(join(FORGE_RES, 'editions'), (m) => console.warn(m));
 const { byKey, byName, shots, shotsByName, updated } = await scryfall();
+const isCrossover = (set: string, collector: string) => !!byKey.get(printingKey(set, collector))?.crossover;
 
 const lines = new Set<string>();
 const standIns: string[] = [];
 const chosen = new Map<string, Found>();
 const without: CardDef[] = [];
 for (const c of cards) {
-  const hit = rankImagePrintings(printingsOf(ed, c)).map((p) => byKey.get(printingKey(p.set, p.collector))).find(Boolean);
+  const hit = rankImagePrintings(printingsOf(ed, c), isCrossover).map((p) => byKey.get(printingKey(p.set, p.collector))).find(Boolean);
   if (!hit) {
     without.push(c);
     continue;
@@ -94,7 +96,7 @@ for (const c of cards) {
 }
 const nothing: string[] = [];
 for (const c of without) {
-  const own = [...(byName.get(normalizeName(c.name)) ?? [])].sort((a, b) => Number(a.digital) - Number(b.digital) || b.released.localeCompare(a.released))[0];
+  const own = [...(byName.get(normalizeName(c.name)) ?? [])].sort((a, b) => Number(a.digital) - Number(b.digital) || Number(a.crossover) - Number(b.crossover) || b.released.localeCompare(a.released))[0];
   const like = own ?? chosen.get(normalizeName(c.name.replace(/^[AP]-/, '')));
   if (!like) {
     nothing.push(c.name);
@@ -106,7 +108,7 @@ for (const c of without) {
 }
 const tokensWithout: string[] = [];
 for (const t of tokens) {
-  const hit = rankTokenImages(ed.tokens.get(t.id)).map((p) => byKey.get(printingKey(p.set, p.collector))).find(Boolean);
+  const hit = rankTokenImages(ed.tokens.get(t.id), isCrossover).map((p) => byKey.get(printingKey(p.set, p.collector))).find(Boolean);
   if (hit) lines.add(hit.line);
   else tokensWithout.push(t.id);
 }
@@ -123,7 +125,7 @@ for (const c of cards) {
   printings.set(c.id, pickShots(shown ? [...own, shown] : own, usual));
 }
 for (const t of tokens) {
-  const own = rankTokenImages(ed.tokens.get(t.id)).map((p) => shots.get(printingKey(p.set, p.collector))).filter((s): s is Shot => !!s);
+  const own = rankTokenImages(ed.tokens.get(t.id), isCrossover).map((p) => shots.get(printingKey(p.set, p.collector))).filter((s): s is Shot => !!s);
   printings.set(tokenArtId(t.id), pickShots(own, own[0]?.key));
 }
 writePrintings(printings, updated);

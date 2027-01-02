@@ -40,6 +40,7 @@ From a report about Arcane Bombardment, which did what the card says but didn't 
 - **Pick the art of any card in your deck** with its "Art" button: every official printing, by set, artist, year or look (borderless, old frame, showcase). Everyone at the table sees it, from your next game on.
 - **Pick art just for you.** "Always, for me" keeps one art for a card on your own screen, whoever plays it. Pick it in the deck builder, on a card's page, or at the table: right-click or hold a card and choose "Change its art for me". Tokens work too. Your picks follow your account.
 - **Your own pick comes first** on your screen, then the art its owner chose, then the usual art.
+- **The usual art is Magic's own.** About 550 cards, such as Sol Ring and the basic lands, no longer show a crossover picture (Star Trek, Marvel) unless someone picks it. Cards that only exist as a crossover keep theirs.
 - **Imported lists that name printings** can bring their art along: pasted lists, CSV files, Moxfield, Archidekt and share links.
 - **Hard-to-read art**, such as Japanese cards or cards with no rules text, shows the usual card when you point at it. Settings > Card art can turn off the art other players chose.
 - **Holding a card on a phone** opens the card's menu. The player's menu covered it.

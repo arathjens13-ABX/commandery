@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writeArtFiles } from './printings.js';
+import { loadCrossovers, writeArtFiles } from './printings.js';
 import { createCardLookup, legalVersion, legalityIn, normalizeName, slugify, tokenArtId } from '@commandery/shared';
 import type {
   BracketData,
@@ -166,6 +166,8 @@ function computeCanBeCommander(front: CardFace, textLines: string[]): boolean {
 }
 
 const pictures = loadPictures();
+const crossovers = loadCrossovers();
+const isCrossover = (set: string, collector: string) => crossovers.has(printingKey(set, collector));
 const pictureOf = (i: { scryfallSet: string; collectorNumber: string }) => pictures.printings.get(printingKey(i.scryfallSet, i.collectorNumber));
 /** For the browser */
 function withPicture<T extends { scryfallSet: string; collectorNumber: string }>(image: T): T & { pic?: CardPicture } {
@@ -338,7 +340,7 @@ function main(): void {
         return 'legal';
       };
 
-      const ranked = rankImagePrintings(ps);
+      const ranked = rankImagePrintings(ps, isCrossover);
       const known = ranked.find((p) => pictures.printings.has(printingKey(p.set, p.collector)));
       const img = known ?? ranked[0];
       const standIn = known ? undefined : pictures.standIns.get(normalizeName(name));
@@ -418,7 +420,7 @@ function main(): void {
       }
       const id = f.slice(0, -4);
       const tok: TokenDef = { id, face: buildFace(rc.blocks[0], warnFor('token')) };
-      const ranked = rankTokenImages(ed.tokens.get(id)).map((t) => ({ scryfallSet: t.set, collectorNumber: t.collector }));
+      const ranked = rankTokenImages(ed.tokens.get(id), isCrossover).map((t) => ({ scryfallSet: t.set, collectorNumber: t.collector }));
       const ti = ranked.find(pictureOf);
       const alts = ranked.filter((t) => t !== ti);
       if (ti) tok.image = { ...ti, ...(alts.length ? { alts: alts.slice(0, 4) } : {}) };
