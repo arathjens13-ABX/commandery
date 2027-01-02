@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { fateButton, fateTitle, pickMissing, pickProblem, pickTotal } from '@commandery/shared';
 import { ExplainButton } from '../components/Explain';
+import { HandAdvice } from '../components/HandAdvice';
+import { useHandVerdict } from './handAdvice';
 import type { TermId } from '../lib/glossary';
 import type { CardView, CombatCost, DecisionResponse, GameView, LegalAction, ManaPick, ManaPool, ManaSymbol, ObjectId, TargetRef } from '@commandery/shared';
 import { GameText, ManaCost, ManaSymbol as Pip, RichText } from '../components/ManaCost';
@@ -256,6 +258,7 @@ function DealtDeck() {
 
 function MulliganPanel({ d, title, respond }: { d: DecisionOf<'mulligan'>; title: string; respond: Respond }) {
   const g = useGame();
+  const verdict = useHandVerdict(d);
   const keep = () => respond({ kind: 'mulligan', keep: true });
   const inBar = new Set(g.you ? (g.view.zones[g.you]?.hand ?? []) : []);
   const missing = d.hand.filter((id) => !inBar.has(id));
@@ -263,6 +266,7 @@ function MulliganPanel({ d, title, respond }: { d: DecisionOf<'mulligan'>; title
     <Shell kind="mulligan" title={title || 'Keep this hand?'} hint={`Your hand is below. Mulligans taken: ${d.mulligansTaken}.${d.freeMulligan ? ' Your next mulligan is free (you keep seven cards).' : ''}`}>
       <Keys onPrimary={keep} />
       <DealtDeck />
+      {verdict && <HandAdvice key={d.id} v={verdict} />}
       {missing.length > 0 && (
         <div className="tile-row">
           {missing.map((id) => (

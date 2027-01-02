@@ -34,6 +34,7 @@ export function TableMenu({ onConcede, onLeave, canPlay, coach, pace }: { pace?:
   const stops = useSettings((s) => s.stops);
   const autoConfirm = useSettings((s) => s.autoConfirm);
   const confirmPass = useSettings((s) => s.confirmPass);
+  const handAdvice = useSettings((s) => s.handAdvice);
   const sound = useSettings((s) => s.sound);
   const turnBanner = useSettings((s) => s.turnBanner);
   const castSpotlight = useSettings((s) => s.castSpotlight);
@@ -129,6 +130,9 @@ export function TableMenu({ onConcede, onLeave, canPlay, coach, pace }: { pace?:
               </label>
               <label className="row gap small">
                 <input type="checkbox" checked={confirmPass} onChange={(e) => set({ confirmPass: e.target.checked })} /> Check before passing when I can still play a card
+              </label>
+              <label className="row gap small">
+                <input type="checkbox" checked={handAdvice} onChange={(e) => set({ handAdvice: e.target.checked })} /> Keep-or-mulligan advice
               </label>
               <AutoToggles />
               <div className="panel-title small">Stop at (my turn) <ExplainButton id="stops" /></div>

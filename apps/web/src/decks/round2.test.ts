@@ -144,9 +144,8 @@ describe('test hand', () => {
   });
   it('hints describe land counts', () => {
     const lands = (n: number) => Array.from({ length: 7 }, (_, i) => ({ name: i < n ? `Land ${i}` : `Spell ${i}` }));
-    expect(handHints(lands(1), info)[0]!.tone).toBe('bad');
-    expect(handHints(lands(3), info).some((h) => h.tone === 'good')).toBe(true);
-    expect(handHints(lands(6), info)[0]!.tone).toBe('warn');
+    expect(handHints(lands(3), info, 0)).toEqual([]);
+    expect(handHints(lands(3), info, 3)[0]!.tone).toBe('good');
     expect(handHints(lands(1), info, 3)[0]!.tone).toBe('warn');
   });
 });
