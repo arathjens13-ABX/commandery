@@ -5,6 +5,12 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Bot speed and step by step
+- **Pick how fast bots play:** Fast, Normal (as before), Relaxed or Step by step. It is next to the bot difficulty everywhere you start a bot game, in Settings, and in the table menu during a game.
+- **Step by step** stops after each bot play, shows the card and what happened, and waits for Next or Space. "Play out turn" skips to the end of that turn. You are still asked whenever you can act.
+- **With several people at the table** the slowest choice counts, and Step by step becomes Relaxed, so nobody waits for someone else's button.
+- **Main buttons on the table** keep their color under the mouse.
+
 ### Commander playmats
 - **Every board shows its commander's painting** as a playmat, yours and your opponents', on computers and phones. Two commanders share the mat.
 - **Menu > Commander playmats** (also in Settings) picks everyone's, only yours or off. Text-only cards and the High Contrast table theme have none.

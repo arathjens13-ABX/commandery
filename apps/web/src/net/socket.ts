@@ -8,7 +8,7 @@ import { blockBeat } from '../game/combatBeat';
 
 export const pacer = new ViewPacer({
   apply: (id, view, clock) => useGames.getState().applyView(id, view, clock),
-  delayMs: () => useSettings.getState().pacingMs,
+  delayMs: () => (Object.values(useGames.getState().games).some((g) => g.clock?.pace === 'step') ? 0 : useSettings.getState().pacingMs),
   now: () => Date.now(),
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
@@ -85,7 +85,7 @@ class Connection {
       useSession.setState({ conn: 'open', reconnectIn: null, reconnectAt: null, restarting: false });
       const token = getItem(TOKEN_KEY) ?? undefined;
       const name = getItem(NAME_KEY) ?? undefined;
-      this.sendRaw({ t: 'hello', token, name });
+      this.sendRaw({ t: 'hello', token, name, botPace: useSettings.getState().botPace });
       this.pingTimer = setInterval(() => this.sendRaw({ t: 'ping' }), 25_000);
     };
     ws.onmessage = (ev) => {
@@ -330,6 +330,9 @@ class Connection {
 }
 
 export const conn = new Connection();
+useSettings.subscribe((s, was) => {
+  if (s.botPace !== was.botPace) conn.send({ t: 'botPace', pace: s.botPace });
+});
 
 export function sendGameInput(gameId: string, input: GameInput): boolean {
   const g = useGames.getState().games[gameId];
