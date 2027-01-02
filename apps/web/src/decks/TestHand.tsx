@@ -2,11 +2,13 @@ import { useMemo, useState } from 'react';
 import type { DeckList } from '@commandery/shared';
 import { CardFrame, displayFromClient } from '../components/CardFrame';
 import { Modal } from '../components/Modal';
+import { HandAdvice } from '../components/HandAdvice';
 import { deckHover } from '../components/Preview';
 import { cacheLookup, useCardCache } from '../cards/store';
+import { handVerdict, identityOf } from '../lib/handVerdict';
 import { cx } from '../lib/util';
 import { expandDeck } from './deckOps';
-import { MAX_TURNS, bottomCard, bottomNeeded, canDraw, handCards, handHints, keep, mulligan, newHand, nextTurn, turnRows } from './testHandLogic';
+import { HAND_SIZE, MAX_TURNS, bottomCard, bottomNeeded, canDraw, handCards, handHints, keep, mulligan, newHand, nextTurn, turnRows } from './testHandLogic';
 
 const rnd = () => Math.floor(Math.random() * 2 ** 31);
 
@@ -23,6 +25,16 @@ export function TestHand({ deck, onClose }: { deck: DeckList; onClose(): void })
   const cards = handCards(s);
   const hints = handHints(cards, info, s.turn);
   const rows = turnRows(s, info);
+  const verdict = useMemo(() => {
+    const known = (ns: string[]) => ns.flatMap((n) => lookup(n) ?? []);
+    const hand = known(s.order.slice(0, HAND_SIZE));
+    if (s.phase !== 'deciding' || hand.length < HAND_SIZE) return null;
+    const commanders = known(deck.commanders);
+    return handVerdict({
+      cards: hand, commanders, identity: identityOf(commanders.length ? commanders : known(names)), deckLands: known(names).filter((c) => c.types.includes('land')).length,
+      libraryCount: names.length - HAND_SIZE, drawsTurnOne: true, toBottom: bottomNeeded(s), nextIsFree: s.mulligans === 0,
+    });
+  }, [s, lookup, names, deck.commanders]);
   const lands = cards.filter((c) => info(c.name).land).length;
   const need = bottomNeeded(s) - s.bottomed.length;
   const card = (n: string) => {
@@ -77,9 +89,10 @@ export function TestHand({ deck, onClose }: { deck: DeckList; onClose(): void })
             </span>
           </div>
           {s.mulligans > 0 && s.phase === 'deciding' && <div className="muted small">London mulligan: you draw seven, then put one card on the bottom for every mulligan after the first (the first is free).</div>}
+          {verdict && <HandAdvice key={s.mulligans} v={verdict} />}
           <ul className="plain-list th-hints">
             {hints.map((h, i) => (
-              <li key={i} className={h.tone === 'good' ? 'good' : h.tone === 'bad' ? 'bad' : 'warn-text'}>
+              <li key={i} className={h.tone === 'good' ? 'good' : 'warn-text'}>
                 {h.text}
               </li>
             ))}

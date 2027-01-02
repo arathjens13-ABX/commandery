@@ -79,29 +79,14 @@ export function turnRows(s: HandState, info: (name: string) => CardInfo): TurnRo
 }
 
 export interface HandHint {
-  tone: 'good' | 'warn' | 'bad';
+  tone: 'good' | 'warn';
   text: string;
 }
 
-export function handHints(cards: { name: string }[], info: (name: string) => CardInfo, turn = 0): HandHint[] {
-  const hints: HandHint[] = [];
-  const infos = cards.map((c) => info(c.name));
-  const lands = infos.filter((i) => i.land).length;
-  const spells = infos.filter((i) => !i.land);
-  const cheap = spells.filter((i) => i.cmc <= 2).length;
-  const pricey = spells.filter((i) => i.cmc >= 5).length;
-  const n = cards.length;
-  if (turn === 0) {
-    if (lands <= 1) hints.push({ tone: 'bad', text: `Only ${lands} land${lands === 1 ? '' : 's'}: risky to keep unless it is full of cheap plays.` });
-    else if (lands >= 5 && n <= 7) hints.push({ tone: 'warn', text: `${lands} lands of ${n}: flood risk, little to do early.` });
-    else if (lands >= 2 && lands <= 4) hints.push({ tone: 'good', text: `${lands} lands of ${n}: a normal keep.` });
-    if (lands >= 2 && cheap === 0) hints.push({ tone: 'warn', text: 'No plays at mana value 2 or less: slow start.' });
-    else if (cheap >= 2) hints.push({ tone: 'good', text: `${cheap} cheap plays (mana value 2 or less).` });
-    if (pricey >= 3) hints.push({ tone: 'warn', text: `${pricey} expensive cards (5+): you need lands to cast them.` });
-  } else {
-    const need = Math.min(turn, 4);
-    if (lands < need) hints.push({ tone: 'warn', text: `Behind on lands: ${lands} seen by turn ${turn}.` });
-    else hints.push({ tone: 'good', text: `On curve: ${Math.min(lands, turn)} land drop${Math.min(lands, turn) === 1 ? '' : 's'} by turn ${turn}.` });
-  }
-  return hints;
+export function handHints(cards: { name: string }[], info: (name: string) => CardInfo, turn: number): HandHint[] {
+  if (turn < 1) return [];
+  const lands = cards.filter((c) => info(c.name).land).length;
+  if (lands < Math.min(turn, 4)) return [{ tone: 'warn', text: `Behind on lands: ${lands} seen by turn ${turn}.` }];
+  const drops = Math.min(lands, turn);
+  return [{ tone: 'good', text: `On curve: ${drops} land drop${drops === 1 ? '' : 's'} by turn ${turn}.` }];
 }

@@ -5,6 +5,13 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Keep or mulligan
+- **Your opening hand gets a verdict**: Keep, Close call or Mulligan, with the reason in a sentence, such as "Two lands plus Sol Ring: a quick start." Below it are your lands, ramp, plays by turn 3 and the colors your hand can make.
+- **"Why?"** lists the cards behind it and your chance of the next land, worked out from your own deck.
+- **After a mulligan** it judges the hand you would have left and names the card to put on the bottom. It is stricter while a mulligan is still free.
+- **Test hand** on the deck page gives the same verdict.
+- **Turn it off** in the table menu or in Settings. The guided first game leaves it to the coach.
+
 ### Fixed from game reports
 - **Bestow cards**, such as Celestial Archon, say in your hand and on the table that they boost a creature only when cast for the bestow cost. The log says when one was cast as a creature.
 - **Noxious Gearhulk** gains life equal to the toughness the creature had on the table, with Auras, counters and other bonuses. It used the printed number. The same goes for 30 or so cards that destroy, exile or sacrifice something and then use its power, toughness or counters, such as Disciple of Bolas, Saw in Half, Kalitas, Bloodchief of Ghet, Devour Flesh and Parting Thoughts.

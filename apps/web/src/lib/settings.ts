@@ -30,6 +30,7 @@ export interface SettingsState {
   stops: StopSettings;
   autoConfirm: boolean;
   confirmPass: boolean;
+  handAdvice: boolean;
   pacingMs: 0 | 500 | 1000;
   /** Play areas */
   boardLayout: 'zones' | 'compact';
@@ -76,6 +77,7 @@ function readSettings(saved: Saved): SettingsData {
     turnBanner: saved.turnBanner === 'mine' || saved.turnBanner === 'off' ? saved.turnBanner : 'all',
     autoConfirm: saved.autoConfirm ?? true,
     confirmPass: saved.confirmPass ?? true,
+    handAdvice: saved.handAdvice ?? true,
     pacingMs: saved.pacingMs === 500 || saved.pacingMs === 1000 ? saved.pacingMs : 0,
     boardLayout: saved.boardLayout === 'compact' ? 'compact' : 'zones',
     expandActive: saved.steadyBoards === STEADY_BOARDS && saved.expandActive === true,

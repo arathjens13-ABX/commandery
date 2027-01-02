@@ -63,6 +63,9 @@ export function SettingsPage() {
         <label className="row gap small">
           <input type="checkbox" checked={s.confirmPass} onChange={(e) => s.set({ confirmPass: e.target.checked })} /> Check with me before I pass while I can still play a card
         </label>
+        <label className="row gap small">
+          <input type="checkbox" checked={s.handAdvice} onChange={(e) => s.set({ handAdvice: e.target.checked })} /> Tell me whether to keep or mulligan my opening hand
+        </label>
       </section>
 
       <section className="panel">
