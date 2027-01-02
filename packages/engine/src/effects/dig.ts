@@ -56,7 +56,9 @@ registerEffect('Dig', {
       let picked: GameObject[] = [];
       // Murmurs from Beyond, Guild Feud
       const chooserSpec = p.Chooser ?? p.Choser;
-      let chooser: PlayerId = chooserSpec ? resolveDefined(ctx, chooserSpec).players[0] ?? ctx.g.opponents(pl)[0] ?? pl : pl;
+      let chooser: PlayerId = chooserSpec ? resolveDefined(ctx, chooserSpec).players[0] ?? ctx.g.opponents(pl)[0] ?? pl : ctx.controller;
+      // Gonti, Lord of Luxury: the looker orders what is left; Murmurs from Beyond: the owner
+      const orderer = chooserSpec ? pl : ctx.controller;
       // Allure of the Unknown
       if (p.SetChosenPlayer === 'True' && ctx.source) {
         const opps = ctx.g.opponents(pl);
@@ -89,7 +91,7 @@ registerEffect('Dig', {
         let order = rest.map((o) => o.id);
         if (rest.length > 1 && p.RestRandomOrder !== 'True' && p.SkipReorder !== 'True') {
           const resp = yield {
-            kind: 'arrange', player: pl, prompt: `Put the remaining cards ${toTop ? 'back on top' : 'on the bottom'} of ${pl === ctx.controller ? 'your' : `${g.pn(pl)}'s`} library in any order`, cards: order, sourceId: ctx.source?.id,
+            kind: 'arrange', player: orderer, prompt: `Put the remaining cards ${toTop ? 'back on top' : 'on the bottom'} of ${pl === orderer ? 'your' : `${g.pn(pl)}'s`} library in any order`, cards: order, sourceId: ctx.source?.id,
             piles: [{ id: 'bottom', label: toTop ? 'Top of library' : 'Bottom of library', min: order.length, max: order.length, ordered: true }],
           };
           if (resp.kind === 'arrange') order = resp.piles['bottom'] ?? order;
@@ -99,7 +101,7 @@ registerEffect('Dig', {
       } else {
         let leave = rest;
         if (p.DestZone2Optional === 'True' && rest.length) {
-          const r = yield { kind: 'chooseOption', purpose: 'optional', player: pl, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: put ${rest.map((o) => g.nameOf(o)).join(', ')} into your ${dest2}?`, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No, leave it' }], min: 1, max: 1, cancellable: false };
+          const r = yield { kind: 'chooseOption', purpose: 'optional', player: orderer, sourceId: ctx.source?.id, prompt: `${ctx.sourceName}: put ${rest.map((o) => g.nameOf(o)).join(', ')} into ${pl === orderer ? 'your' : `${g.pn(pl)}'s`} ${dest2}?`, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No, leave it' }], min: 1, max: 1, cancellable: false };
           if (!(r.kind === 'options' && r.ids[0] === 'yes')) leave = [];
         }
         for (const o of leave) {
