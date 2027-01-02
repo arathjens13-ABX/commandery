@@ -46,7 +46,11 @@ interface KeyHandlers {
   onEsc?: (() => void) | null;
   onSpace?: (() => void) | null;
   ownModal?: boolean;
+  step?: boolean;
 }
+
+/** A fast Next, Next, Next must not answer the question that follows */
+export const stepGuard = { until: 0 };
 
 export function Keys(props: KeyHandlers) {
   const ref = useRef(props);
@@ -69,7 +73,7 @@ export function Keys(props: KeyHandlers) {
         : p.onPassTurn;
       if (!fn) return;
       e.preventDefault();
-      if (e.repeat && intent2 === 'primary') return;
+      if (intent2 === 'primary' && (e.repeat || (!p.step && Date.now() < stepGuard.until))) return;
       if (t && t.tagName === 'BUTTON') (t as HTMLButtonElement).blur();
       fn();
     };

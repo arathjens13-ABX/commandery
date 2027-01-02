@@ -192,6 +192,11 @@ export interface LogEntry {
   visibleTo?: PlayerId[];
 }
 
+/** Whose turn each turn was */
+export function turnOwners(log: readonly LogEntry[]): Map<number, PlayerId> {
+  return new Map(log.filter((e) => e.player && /^Turn \d+:/.test(e.text)).map((e) => [e.turn, e.player!]));
+}
+
 export interface RevealWindow {
   id: number;
   cards: ObjectId[];

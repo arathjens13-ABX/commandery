@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { DEFAULT_STOPS, type StopSettings } from '@commandery/shared';
+import { BOT_PACES, DEFAULT_STOPS, type BotPace, type StopSettings } from '@commandery/shared';
 import { loadJSON, onOtherTab, saveJSON } from './storage';
 import type { TablePreset } from './presets';
 import { isSoundSet, type SoundSet } from '../sound/names';
@@ -31,6 +31,7 @@ export interface SettingsState {
   autoConfirm: boolean;
   confirmPass: boolean;
   pacingMs: 0 | 500 | 1000;
+  botPace: BotPace;
   /** Play areas */
   boardLayout: 'zones' | 'compact';
   expandActive: boolean;
@@ -77,6 +78,7 @@ function readSettings(saved: Saved): SettingsData {
     autoConfirm: saved.autoConfirm ?? true,
     confirmPass: saved.confirmPass ?? true,
     pacingMs: saved.pacingMs === 500 || saved.pacingMs === 1000 ? saved.pacingMs : 0,
+    botPace: BOT_PACES.includes(saved.botPace as BotPace) ? (saved.botPace as BotPace) : 'normal',
     boardLayout: saved.boardLayout === 'compact' ? 'compact' : 'zones',
     expandActive: saved.steadyBoards === STEADY_BOARDS && saved.expandActive === true,
     presets: Array.isArray(saved.presets) ? saved.presets.filter((p) => p && typeof p.name === 'string' && p.data) : [],

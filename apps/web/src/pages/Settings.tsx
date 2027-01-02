@@ -6,6 +6,7 @@ import { DEFAULT_STOPS, type Step } from '@commandery/shared';
 import { STEP_LABELS } from '../game/helpers';
 import { useSettings } from '../lib/settings';
 import { Explain, ExplainButton } from '../components/Explain';
+import { BotSpeedPicker } from '../lobby/BotSpeed';
 import { stepTerm } from '../lib/glossary';
 import { AutoToggles } from '../game/AutoToggles';
 import { AccountSettings } from '../account/AccountSettings';
@@ -104,6 +105,12 @@ export function SettingsPage() {
           <input type="checkbox" checked={s.sound} onChange={(e) => s.set({ sound: e.target.checked })} /> Play a chime when my turn starts or the game needs me, also while this tab is in the background
         </label>
         <p className="muted small">Browsers play sound only after you click, tap or press a key on the page.</p>
+      </section>
+
+      <section className="panel">
+        <h2>Bots</h2>
+        <BotSpeedPicker label="Speed" blurb />
+        <p className="muted small">You can also change this during a game, in the table menu.</p>
       </section>
 
       <section className="panel">

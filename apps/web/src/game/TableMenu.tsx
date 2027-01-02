@@ -4,7 +4,7 @@ import { SoundPicker } from '../components/SoundPicker';
 import { ThemePicker } from './WarTable';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { Step } from '@commandery/shared';
+import type { BotPace, Step } from '@commandery/shared';
 import { ExplainButton, WordList } from '../components/Explain';
 import { Modal } from '../components/Modal';
 import { useSettings } from '../lib/settings';
@@ -15,6 +15,7 @@ import { AutoToggles } from './AutoToggles';
 import { PresetsPanel } from './Presets';
 import { ImagesToggle } from '../components/ImageControls';
 import { useGameMaybe } from './ctx';
+import { BOT_PACE_INFO, BotSpeedPicker } from '../lobby/BotSpeed';
 
 const STOP_STEPS: Step[] = ['upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'combatDamage', 'main2', 'end'];
 
@@ -22,12 +23,13 @@ export function toggleStop(list: Step[], step: Step): Step[] {
   return list.includes(step) ? list.filter((s) => s !== step) : [...list, step];
 }
 
-export function TableMenu({ onConcede, onLeave, canPlay, coach }: { coach?: { hidden: boolean; setHidden(v: boolean): void }; onConcede?: (() => void) | null; onLeave?: (() => void) | null; canPlay: boolean }) {
+export function TableMenu({ onConcede, onLeave, canPlay, coach, pace }: { pace?: BotPace; coach?: { hidden: boolean; setHidden(v: boolean): void }; onConcede?: (() => void) | null; onLeave?: (() => void) | null; canPlay: boolean }) {
   const [open, setOpen] = useState(false);
   const [words, setWords] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const pacing = useSettings((s) => s.pacingMs);
+  const botPace = useSettings((s) => s.botPace);
   const g = useGameMaybe();
   const stops = useSettings((s) => s.stops);
   const autoConfirm = useSettings((s) => s.autoConfirm);
@@ -79,14 +81,20 @@ export function TableMenu({ onConcede, onLeave, canPlay, coach }: { coach?: { hi
               <ThemePicker />
             </>
           )}
-          <label className="row gap small" title="Waits a moment between what opponents do so you can follow it. Only affects what you see; nothing is skipped.">
+          {pace && canPlay && (
+            <>
+              <BotSpeedPicker blurb />
+              {pace !== botPace && <p className="small muted">Several people are at this table, so the bots play at the slowest speed anyone picked: {BOT_PACE_INFO[pace].name}.</p>}
+            </>
+          )}
+          {pace !== 'step' && <label className="row gap small" title="Waits a moment between what opponents do so you can follow it. Only affects what you see; nothing is skipped.">
             Pause on opponent actions
             <select className="input input-sm" value={pacing} aria-label="Pause briefly on opponent actions" onChange={(e) => set({ pacingMs: Number(e.target.value) as 0 | 500 | 1000 })}>
               <option value={0}>off</option>
               <option value={500}>0.5 s</option>
               <option value={1000}>1 s</option>
             </select>
-          </label>
+          </label>}
           <label className="row gap small">
             Turn banner
             <select className="input input-sm" value={turnBanner} aria-label="Turn banner" onChange={(e) => set({ turnBanner: e.target.value as 'all' | 'mine' | 'off' })}>

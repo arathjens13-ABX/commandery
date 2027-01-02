@@ -5,6 +5,12 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Bot speed and step by step
+- **Pick how fast bots play:** Fast, Normal (as before), Relaxed or Step by step. It is next to the bot difficulty everywhere you start a bot game, in Settings, and in the table menu during a game.
+- **Step by step** stops after each bot play, shows the card and what happened, and waits for Next or Space. "Play out turn" skips to the end of that turn. You are still asked whenever you can act.
+- **With several people at the table** the slowest choice counts, and Step by step becomes Relaxed, so nobody waits for someone else's button.
+- **Main buttons on the table** keep their color under the mouse.
+
 ### Fixed from game reports
 - **Bestow cards**, such as Celestial Archon, say in your hand and on the table that they boost a creature only when cast for the bestow cost. The log says when one was cast as a creature.
 - **Noxious Gearhulk** gains life equal to the toughness the creature had on the table, with Auras, counters and other bonuses. It used the printed number. The same goes for 30 or so cards that destroy, exile or sacrifice something and then use its power, toughness or counters, such as Disciple of Bolas, Saw in Half, Kalitas, Bloodchief of Ghet, Devour Flesh and Parting Thoughts.

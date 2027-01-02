@@ -9,6 +9,7 @@ import { cx } from '../lib/util';
 import { bracketTerm, variantTerm, type TermId } from '../lib/glossary';
 import { conn } from '../net/socket';
 import { useActiveGame, useLobby, useSession, useToasts } from '../net/stores';
+import { BotSpeedPicker } from './BotSpeed';
 import { BOT_LEVEL_INFO, BotLevelPicker, useBotLevel } from './botLevel';
 import { GuidedButton } from './GuidedStart';
 import { chooseFormat, useLobbyDeck } from './deckChoice';
@@ -131,6 +132,7 @@ function Practice({ open, setOpen }: { open: boolean; setOpen(v: boolean): void 
         <Options label="Practice options" onClose={close}>
           {botOptions.length > 1 && <Chips label="Opponents" options={botOptions} value={bots} onChange={(v: number) => setBots(v)} disabled={starting} />}
           <BotLevelPicker disabled={starting} />
+          <BotSpeedPicker label="Speed" disabled={starting} />
           {FORMATS[format].variants && <Chips label="Variant" about="variants" each={(v) => variantTerm(v as GameVariant | null)} options={[null, ...GAME_VARIANTS] as const} value={variant} onChange={(v) => setVariant(v as GameVariant | null)} fmt={(v) => variantLabel(v as GameVariant | null)} disabled={starting} />}
           <p className="small muted">{variant ? VARIANT_INFO[variant].blurb.replace('The host is', 'You are') : `${BOT_LEVEL_INFO[level].blurb} Practice games never touch your rating.`}</p>
           <GuidedButton label="Guided game with a coach" />
@@ -156,6 +158,7 @@ function RandomBattle({ open, setOpen, onHost, onPod }: { open: boolean; setOpen
           <p className="small muted">Everyone gets a random ready-made deck, and nobody knows which until the game starts. Never touches your rating.</p>
           {botOptions.length > 1 && <Chips label="Opponents" options={botOptions} value={bots} onChange={(v: number) => setBots(v)} disabled={starting} />}
           <BotLevelPicker disabled={starting} />
+          <BotSpeedPicker label="Speed" disabled={starting} />
           <button
             className="btn btn-primary"
             disabled={!!busy || starting}
@@ -270,6 +273,7 @@ function Searching({ pod, bracket }: { pod: number; bracket: Bracket }) {
           Leave queue
         </button>
         <BotLevelPicker label="Bots" />
+        <BotSpeedPicker label="Speed" />
       </div>
     </div>
   );

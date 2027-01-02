@@ -19,6 +19,10 @@ export interface Config {
   guidedDecisionMs: number;
   botMinMs: number;
   botMaxMs: number;
+  /** After something happened, at the Relaxed speed */
+  botRelaxedMs: number;
+  /** Step by step goes on by itself after this */
+  botStepMs: number;
   disconnectConcedeMs: number;
   abandonGameMs: number;
   ratedMinTurnsEach: number;
@@ -111,6 +115,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     guidedDecisionMs: num(env.GUIDED_DECISION_MS, 30 * 60_000),
     botMinMs: num(env.BOT_MIN_MS, 300),
     botMaxMs: num(env.BOT_MAX_MS, 900),
+    botRelaxedMs: num(env.BOT_RELAXED_MS, 2500),
+    botStepMs: num(env.BOT_STEP_MS, 10 * 60_000),
     disconnectConcedeMs: num(env.DISCONNECT_CONCEDE_MS, 120_000),
     abandonGameMs: num(env.ABANDON_GAME_MS, 120_000),
     ratedMinTurnsEach: num(env.RATED_MIN_TURNS_EACH, 4),
