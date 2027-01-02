@@ -1,5 +1,6 @@
 import { SoundPicker } from '../components/SoundPicker';
 import { ThemePicker } from '../game/WarTable';
+import { PlaymatPicker } from '../components/PlaymatPicker';
 import { ActionStylePicker } from '../components/ActionStylePicker';
 import { AppThemePicker, LookSwitches } from '../components/AppThemePicker';
 import { DEFAULT_STOPS, type Step } from '@commandery/shared';
@@ -53,6 +54,8 @@ export function SettingsPage() {
         <h2>Table theme</h2>
         <p className="muted small">How the game table looks on a computer screen. Phones keep the compact layout.</p>
         <ThemePicker />
+        <PlaymatPicker />
+        <p className="muted small">A playmat is the painting from the commander's card, behind that player's board. Only you see this choice. The High Contrast theme never shows them.</p>
       </section>
 
       <section className="panel">

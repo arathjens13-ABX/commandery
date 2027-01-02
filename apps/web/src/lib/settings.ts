@@ -11,6 +11,8 @@ export const APP_THEMES = ['clean', 'starfall', 'codex', 'forge', 'atlas'] as co
 export type AppTheme = (typeof APP_THEMES)[number];
 export const COLOR_LEVELS = ['off', 'deck', 'full'] as const;
 export type ColorLevel = (typeof COLOR_LEVELS)[number];
+export const PLAYMATS = ['all', 'mine', 'off'] as const;
+export type Playmats = (typeof PLAYMATS)[number];
 export type LightMode = 'dark' | 'light';
 
 export interface SettingsState {
@@ -41,6 +43,8 @@ export interface SettingsState {
   presetByCommander: Record<string, string>;
   /** Look of the desktop game table. */
   tableTheme: TableTheme;
+  /** Commander art behind the boards */
+  playmats: Playmats;
   appTheme: AppTheme;
   colorLevel: ColorLevel;
   lightMode: LightMode;
@@ -86,6 +90,7 @@ function readSettings(saved: Saved): SettingsData {
     presets: Array.isArray(saved.presets) ? saved.presets.filter((p) => p && typeof p.name === 'string' && p.data) : [],
     presetByCommander: saved.presetByCommander && typeof saved.presetByCommander === 'object' ? saved.presetByCommander : {},
     tableTheme: savedTheme(TABLE_THEMES, saved.tableTheme, saved.look),
+    playmats: PLAYMATS.includes(saved.playmats as Playmats) ? (saved.playmats as Playmats) : 'all',
     appTheme: savedTheme(APP_THEMES, saved.appTheme, saved.look),
     colorLevel: COLOR_LEVELS.includes(saved.colorLevel as ColorLevel) ? (saved.colorLevel as ColorLevel) : 'deck',
     lightMode: saved.lightMode === 'light' ? 'light' : 'dark',

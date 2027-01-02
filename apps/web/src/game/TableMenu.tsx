@@ -1,4 +1,5 @@
 // Table menu
+import { PlaymatPicker } from '../components/PlaymatPicker';
 import { ActionStylePicker } from '../components/ActionStylePicker';
 import { SoundPicker } from '../components/SoundPicker';
 import { ThemePicker } from './WarTable';
@@ -82,6 +83,7 @@ export function TableMenu({ onConcede, onLeave, canPlay, coach, pace }: { pace?:
               <ThemePicker />
             </>
           )}
+          <PlaymatPicker small />
           {pace && canPlay && (
             <>
               <BotSpeedPicker blurb />

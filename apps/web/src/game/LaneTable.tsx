@@ -31,6 +31,7 @@ import { GraveyardBadges, turnLine } from './Trackers';
 import { Modal } from '../components/Modal';
 import { ChatText, QuickTalk } from './TableTalk';
 import { playerMarks, type PlayerMark } from './playerMarks';
+import { Playmat } from './Playmat';
 import { LifeOrb, Portrait } from './WarTable';
 import { pendingVerb } from './turnCues';
 import { nextStep, SIZE_STEPS, steadyWidth } from './steadySize';
@@ -488,6 +489,7 @@ export function Seat({ p, me = false }: { p: PlayerView; me?: boolean }) {
   const dep = `${v.version}:${g.changed.size}`;
   return (
     <section className={cx('seat nx-seat', me ? 'nx-seat-me pos-me' : cx('pos-opp', p.commanders.length > 0 && 'nx-has-oc'), active && 'nx-active', acting && 'nx-acting', p.status !== 'playing' && 'seat-out', hl && 'hl-' + hl, atk && 'nx-attacked')} data-player={p.id} style={seatVar(v, p.id)} {...trig}>
+      <Playmat p={p} />
       {!me && <OppCommanders p={p} />}
       <header className="nx-id" onClick={() => g.onPlayerClick(p.id)}>
         {(me || !p.commanders.length) && <Portrait p={p} size={me ? 36 : 40} />}
