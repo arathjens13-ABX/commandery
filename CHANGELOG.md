@@ -5,6 +5,10 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Commander playmats
+- **Every board shows its commander's painting** as a playmat, yours and your opponents', on computers and phones. Two commanders share the mat.
+- **Menu > Commander playmats** (also in Settings) picks everyone's, only yours or off. Text-only cards and the High Contrast table theme have none.
+
 ### Fixed from game reports
 - **Bestow cards**, such as Celestial Archon, say in your hand and on the table that they boost a creature only when cast for the bestow cost. The log says when one was cast as a creature.
 - **Noxious Gearhulk** gains life equal to the toughness the creature had on the table, with Auras, counters and other bonuses. It used the printed number. The same goes for 30 or so cards that destroy, exile or sacrifice something and then use its power, toughness or counters, such as Disciple of Bolas, Saw in Half, Kalitas, Bloodchief of Ghet, Devour Flesh and Parting Thoughts.
