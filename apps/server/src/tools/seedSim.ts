@@ -37,7 +37,7 @@ export async function seedWith(
   let finished = 0, discarded = 0, failed = 0;
   const deps = {
     cfg, adapter, db, store, log: silentLogger,
-    send: () => {}, isOnline: () => false, onChange: () => {}, onFinished: () => {},
+    send: () => {}, isOnline: () => false, paceOf: () => 'normal' as const, onChange: () => {}, onFinished: () => {},
   };
   for (let i = 0; i < opts.games; i++) {
     const pod = rint(2, 4);

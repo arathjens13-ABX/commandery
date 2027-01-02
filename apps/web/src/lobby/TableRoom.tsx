@@ -8,6 +8,7 @@ import { guestNote, PlayerLink, RankBadge } from '../lib/ratings';
 import { copyText, cx } from '../lib/util';
 import { conn } from '../net/socket';
 import { useLobby, useSession, useToasts } from '../net/stores';
+import { BotSpeedPicker } from './BotSpeed';
 import { BOT_LEVEL_INFO, BotLevelPicker, useBotLevel } from './botLevel';
 import { useLobbyDeck } from './deckChoice';
 import { fillWithBots, VARIANT_INFO } from './playActions';
@@ -189,6 +190,7 @@ export function TableRoom({ table }: { table: TableSummary }) {
             {isHost ? (
               <div className="rc-host">
                 <BotLevelPicker label="New bots" />
+                <BotSpeedPicker />
                 <div className="rc-bots">
                   {!table.randomDecks && (
                     <>

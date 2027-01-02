@@ -30,6 +30,9 @@ export interface UserInfo {
 
 export type BotLevel = 'easy' | 'normal' | 'hard';
 export const BOT_LEVELS: readonly BotLevel[] = ['easy', 'normal', 'hard'];
+/** How fast bots play, fastest first */
+export type BotPace = 'fast' | 'normal' | 'relaxed' | 'step';
+export const BOT_PACES: readonly BotPace[] = ['fast', 'normal', 'relaxed', 'step'];
 
 export interface TableSummary {
   id: string;
@@ -66,6 +69,19 @@ export interface ClockState {
   deadlineTs: number | null;
   bankMs: Record<PlayerId, number>;
   connected: Record<PlayerId, boolean>;
+  /** Games with bots */
+  pace?: BotPace;
+  /** Step by step: the bots wait for this player */
+  step?: BotStep;
+}
+
+export interface BotStep {
+  id: number;
+  player: PlayerId;
+  /** Log entries after this one are new */
+  since: number;
+  /** The turn it happened in */
+  turn: number;
 }
 
 export interface LadderRow {
@@ -188,7 +204,9 @@ export const PASSWORD_MAX = 200;
 
 // ------------------------------------------------------- client -> server ---
 export type ClientMsg = { rid?: number } & (
-  | { t: 'hello'; token?: string; name?: string }
+  | { t: 'hello'; token?: string; name?: string; botPace?: BotPace }
+  | { t: 'botPace'; pace: BotPace }
+  | { t: 'botStep'; gameId: string; id: number; go: 'next' | 'turn' }
   | { t: 'register'; name: string; password: string }
   | { t: 'login'; name: string; password: string }
   | { t: 'logout' }

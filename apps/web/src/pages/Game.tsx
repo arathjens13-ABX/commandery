@@ -146,6 +146,7 @@ export function GamePage() {
       readOnly={spectating}
       reportable
       onInput={onInput}
+      onStep={(stepId, go) => { if (!conn.send({ t: 'botStep', gameId: id, id: stepId, go })) useToasts.getState().push('Not connected', 'error'); }}
       chatLines={rooms[room] ?? []}
       chatLabel={spectating || finished ? 'Spectator chat' : 'Game chat'}
       onChat={(text) => conn.send({ t: 'chat', room, text })}

@@ -256,7 +256,7 @@ export function SourceGlow() {
 // ------------------------------------------------------------------ feed ----
 type FeedRow = { t: 'ev'; e: FeedEvent } | { t: 'since' } | { t: 'chat'; from: string; lines: { text: string; k: number }[]; system?: boolean };
 
-function EventText({ e }: { e: FeedEvent }) {
+export function EventText({ e }: { e: FeedEvent }) {
   return <><EventLine text={e.text} e={e} />{e.count > 1 && !e.counted && <b className="nx-ev-n">×{e.count}</b>}{e.detail && <span className="nx-ev-why" title={plainLog(e.detail, e.entry.refs, (id) => id)}><EventLine text={e.detail} e={e} /></span>}</>;
 }
 
