@@ -1,4 +1,5 @@
 // Table menu
+import { PlaymatPicker } from '../components/PlaymatPicker';
 import { ActionStylePicker } from '../components/ActionStylePicker';
 import { SoundPicker } from '../components/SoundPicker';
 import { ThemePicker } from './WarTable';
@@ -80,6 +81,7 @@ export function TableMenu({ onConcede, onLeave, canPlay, coach }: { coach?: { hi
               <ThemePicker />
             </>
           )}
+          <PlaymatPicker small />
           <label className="row gap small" title="Waits a moment between what opponents do so you can follow it. Only affects what you see; nothing is skipped.">
             Pause on opponent actions
             <select className="input input-sm" value={pacing} aria-label="Pause briefly on opponent actions" onChange={(e) => set({ pacingMs: Number(e.target.value) as 0 | 500 | 1000 })}>

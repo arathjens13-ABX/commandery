@@ -31,6 +31,7 @@ async function siteWorksWithoutArt(page: Page): Promise<void> {
   await page.waitForURL(/\/game\//);
   await expect(decision(page)).toContainText(/Keep this hand/, { timeout: 30_000 });
   await expect(page.locator('.wt-hand .card-text').first()).toBeVisible();
+  await expect(page.locator('.mat img')).toHaveCount(0);
   await expect.poll(() => torn(page)).toBe(0);
 }
 
