@@ -1,9 +1,10 @@
-import { ladderKind, type BotLevel, type ClockState, type DeckList, type FormatId, type GameInput, type GameResult, type GameSummary, type GameVariant, type PlayerId, type RatingChange, type ServerMsg } from '@commandery/shared';
+import { ladderKind, turnOwners, type BotLevel, type BotPace, type BotStep, type ClockState, type DeckList, type FormatId, type GameInput, type GameResult, type GameSummary, type GameVariant, type PlayerId, type RatingChange, type ServerMsg } from '@commandery/shared';
 import type { Config } from './config.js';
 import type { Db, GameRow, StoredSeat } from './db.js';
 import type { EngineAdapter } from './engine/adapter.js';
 import type { CardStore } from './cards/store.js';
 import type { Game, GameConfig, InputResult, RecordedInput } from './engine/types.js';
+import { sharedPace, worthAPause } from './botPace.js';
 import { applyRatings } from './ladder.js';
 import { Journal, type BusyKind, type LiveState, type Rebuilt, type ResumePlan } from './journal.js';
 import type { LiveReportState } from './reports.js';
@@ -27,6 +28,7 @@ export interface RoomDeps {
   log: Logger;
   send(userId: string, msg: ServerMsg): void;
   isOnline(userId: string): boolean;
+  paceOf(userId: string): BotPace;
   onChange(room: GameRoom): void;
   onFinished(room: GameRoom, aborted: boolean): void;
 }
@@ -94,6 +96,13 @@ export class GameRoom {
   private lastPushed = -1;
   private pushTimer: NodeJS.Timeout | null = null;
   private botTimer: NodeJS.Timeout | null = null;
+  /** Step by step */
+  private step: BotStep | null = null;
+  private stepId = 0;
+  private stepTimer: NodeJS.Timeout | null = null;
+  private seenLog = 0;
+  private playOutTurn = 0;
+  private stepAway = false;
   private clockTimer: NodeJS.Timeout | null = null;
   private tick: NodeJS.Timeout | null = null;
   private journal: Journal;
@@ -197,6 +206,7 @@ export class GameRoom {
     room.resumeNote = { text, rewound: cut !== null || tookBack, to: new Set(room.humans().map((s) => s.id)) };
     deps.db.resumedGame(row.id, deps.cfg.buildSha, rated);
     if (crashed) room.undone = [{ at: game.inputLog().length, inputs: [crashed] }]; // for card reports
+    room.seenLog = room.lastLog();
     room.journal.resume(game, Math.min(plan.kept, cut ?? plan.kept));
     return room;
   }
@@ -320,11 +330,14 @@ export class GameRoom {
     let r: InputResult;
     try {
       switch (input.type) {
-        case 'respond':
+        case 'respond': {
           if (version !== this.ver()) return this.stale(userId);
+          const seen = this.step ? this.lastLog() : 0;
           r = this.act('input', () => this.game.respond(pid, input.decisionId, input.response), { ...input, player: pid });
-          if (r.ok) this.timeouts[pid] = 0;
+          if (r.ok && seen) { this.endStep(); this.seenLog = seen; }
+          if (r.ok) { this.timeouts[pid] = 0; this.stepAway = false; }
           break;
+        }
         case 'manual':
           if (version !== this.ver()) return this.stale(userId);
           r = this.act('input', () => this.game.manual(pid, input.op), { ...input, player: pid });
@@ -451,6 +464,8 @@ export class GameRoom {
     this.game = next;
     next.setSlice?.(SLICE_MS);
     this.vOff = before + 1 - next.version();
+    this.endStep();
+    this.playOutTurn = 0;
     this.clock = null;
     this.clearClockTimer();
     this.lastPushed = -1;
@@ -499,13 +514,15 @@ export class GameRoom {
   }
 
   private clockState(): ClockState {
-    if (this.guided) return { running: null, deadlineTs: null, bankMs: {}, connected: { ...this.connected } };
+    const bots = this.seats.some((s) => s.bot) ? { pace: this.pace(), ...(this.step ? { step: this.step } : {}) } : {};
+    if (this.guided) return { running: null, deadlineTs: null, bankMs: {}, connected: { ...this.connected }, ...bots };
     const c = this.clock && !this.clock.bot ? this.clock : null;
     return {
       running: c ? c.player : null,
       deadlineTs: c ? c.startedAt + c.allowance + c.bankAtStart : null,
       bankMs: { ...this.bank },
       connected: { ...this.connected },
+      ...bots,
     };
   }
 
@@ -640,6 +657,7 @@ export class GameRoom {
     if (this.state !== 'running') return;
     this.checkAbandoned();
     if (this.state !== 'running') return;
+    if (this.step && (this.pace() !== 'step' || this.step.player !== this.watchers()[0]?.id)) this.paceChanged();
     const t = Date.now();
     for (const s of this.humans()) {
       const since = this.disconnectedSince[s.id];
@@ -662,11 +680,107 @@ export class GameRoom {
   private scheduleBot(): void {
     if (this.botTimer || this.simulated || this.pausedSince) return;
     const p = this.game.pending();
-    if (!p || !this.seats.find((s) => s.id === p.player)?.bot) return;
-    const { botMinMs, botMaxMs } = this.deps.cfg;
-    const delay = botMaxMs <= 0 ? 0 : rint(botMinMs, Math.max(botMinMs, botMaxMs)) * (this.guided ? 2 : 1);
+    if (!p) return;
+    const pace = this.pace();
+    if (!this.seats.find((s) => s.id === p.player)?.bot) {
+      if (pace === 'step' && this.lastPlayBeforeYou()) return;
+      this.endStep();
+      if (pace === 'relaxed' || pace === 'step') this.seenLog = this.lastLog();
+      return;
+    }
+    if (this.step && pace === 'step' && this.step.player === this.watchers()[0]?.id) return;
+    this.endStep();
+    const delay = this.botDelay(pace);
+    if (delay === null) return;
     this.botTimer = setTimeout(() => { this.botTimer = null; this.botMove(); }, delay);
     this.botTimer.unref?.();
+  }
+
+  /** null: waits for Next */
+  private botDelay(pace: BotPace): number | null {
+    const { botMinMs, botMaxMs, botRelaxedMs } = this.deps.cfg;
+    const base = botMaxMs <= 0 ? 0 : rint(botMinMs, Math.max(botMinMs, botMaxMs));
+    const usual = base * (this.guided ? 2 : 1);
+    if (pace === 'fast') return Math.round(base * 0.3);
+    if (pace === 'normal') return usual;
+    const news = this.newsTurn();
+    if (pace === 'relaxed') {
+      if (!news) return usual;
+      this.seenLog = this.lastLog();
+      return Math.max(usual, botMaxMs <= 0 ? 0 : botRelaxedMs);
+    }
+    if (this.stepAway || (this.playOutTurn && this.playOutTurn === this.liveTurn())) {
+      this.seenLog = this.lastLog();
+      return usual;
+    }
+    this.playOutTurn = 0;
+    if (!news) return Math.round(base * 0.2);
+    this.startStep(news);
+    return null;
+  }
+
+  private startStep(turn: number): void {
+    this.endStep();
+    this.step = { id: ++this.stepId, player: this.watchers()[0]!.id, since: this.seenLog, turn };
+    this.stepTimer = setTimeout(() => { this.stepAway = true; this.endStep(); this.afterChange(); this.broadcastClock(); }, this.deps.cfg.botStepMs);
+    this.stepTimer.unref?.();
+  }
+
+  /** The bots ended their turn with a play, and now it is yours */
+  private lastPlayBeforeYou(): boolean {
+    if (this.stepAway) return false;
+    const news = this.newsTurn();
+    if (!news || news === this.liveTurn() || news === this.playOutTurn) return false;
+    if (this.step?.turn !== news || this.step.since !== this.seenLog) this.startStep(news);
+    return true;
+  }
+
+  /** The turn of the latest thing worth a pause, 0 if there is none */
+  private newsTurn(): number {
+    const people = new Set(this.humans().map((s) => s.id));
+    const log = this.game.log(null);
+    const fresh = log.filter((e) => e.seq > this.seenLog);
+    if (!fresh.length || this.game.view(null).status !== 'playing') return 0;
+    const whose = turnOwners(log);
+    return fresh.filter((e) => worthAPause(e, people, whose.has(e.turn) && !people.has(whose.get(e.turn)!))).at(-1)?.turn ?? 0;
+  }
+
+  private lastLog(): number { return this.game.log(null).at(-1)?.seq ?? 0; }
+
+  /** The people the bots keep pace with */
+  private watchers(): RoomSeat[] {
+    const here = this.humans().filter((s) => !this.left.has(s.id));
+    const playing = here.filter((s) => !this.eliminated.has(s.id));
+    return playing.length ? playing : here;
+  }
+
+  private pace(): BotPace { return sharedPace(this.watchers().map((s) => this.deps.paceOf(s.userId!))); }
+
+  private endStep(): void {
+    if (this.stepTimer) clearTimeout(this.stepTimer);
+    this.stepTimer = null;
+    this.step = null;
+  }
+
+  paceChanged(): void {
+    if (this.state !== 'running') return;
+    this.endStep();
+    this.stepAway = false;
+    this.playOutTurn = 0;
+    if (this.botTimer) clearTimeout(this.botTimer);
+    this.botTimer = null;
+    this.seenLog = this.lastLog();
+    this.scheduleBot();
+    this.broadcastClock();
+  }
+
+  botStep(userId: string, id: number, go: 'next' | 'turn'): void {
+    if (this.state !== 'running' || !this.step || this.step.id !== id || this.step.player !== this.seatOf(userId)?.id) return;
+    if (go === 'turn') this.playOutTurn = this.step.turn;
+    this.endStep();
+    this.seenLog = this.lastLog();
+    this.scheduleBot();
+    this.broadcastClock();
   }
 
   private botMove(): boolean {
@@ -748,6 +862,7 @@ export class GameRoom {
   private stopTimers(): void {
     for (const t of [this.pushTimer, this.botTimer, this.clockTimer]) if (t) clearTimeout(t);
     this.pushTimer = this.botTimer = this.clockTimer = null;
+    this.endStep();
     if (this.workTimer) clearImmediate(this.workTimer);
     this.workTimer = null;
     if (this.tick) clearInterval(this.tick);

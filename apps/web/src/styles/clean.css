@@ -127,7 +127,7 @@ body.in-game:not(.phone-table):has(.wt[data-wt-theme='clean']) { background: var
 .nx[data-wt-theme='clean'] .wt-turn-n { letter-spacing: -.01em; }
 .nx[data-wt-theme='clean'] .wt-dock .decision { box-shadow: none; }
 .nx[data-wt-theme='clean'] .wt-dock .btn-primary { background: var(--wt-accent-hi); border-color: var(--wt-accent-hi); color: var(--wt-on-accent); box-shadow: none; }
-.nx[data-wt-theme='clean'] .wt-dock .btn-primary:hover:not(:disabled) { filter: brightness(.88); }
+.nx[data-wt-theme='clean'] .wt-dock .btn-primary:hover:not(:disabled) { background: var(--wt-accent-hi); border-color: var(--wt-accent-hi); color: var(--wt-on-accent); filter: brightness(.88); }
 .nx[data-wt-theme='clean'] .tile:not(.tile-chip):not([class*='hl-']):not(.pay-now):not(.is-attacking):not(.is-blocking) { box-shadow: none; }
 .nx[data-wt-theme='clean'] .wt-hand .card-md { box-shadow: 0 2px 10px #0006; }
 .nx[data-wt-theme='clean'] .nx-msg p { background: color-mix(in srgb, var(--seat) 13%, var(--bg)); }

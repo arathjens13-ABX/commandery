@@ -12,6 +12,7 @@ import type { ChatLine } from '../net/stores';
 import { CardTile } from './BFCard';
 import { Coach, useCoach } from './Coach';
 import { DecisionPanel } from './DecisionPanel';
+import { StepCard, useStep } from './StepCard';
 import { GameCtx, type GameCtxValue } from './ctx';
 import { useInteraction } from './interaction';
 import { ManualToolbar, ZoneViewer, objectMenu, playerMenu } from './ManualTools';
@@ -59,6 +60,7 @@ export interface GameTableProps {
   log: LogEntry[];
   readOnly?: boolean;
   onInput(input: GameInput): void;
+  onStep?(id: number, go: 'next' | 'turn'): void;
   chatLines?: ChatLine[];
   onChat?(text: string): void;
   chatLabel?: string;
@@ -200,6 +202,7 @@ export function GameTable(props: GameTableProps) {
   const motionOn = motionAllowed && !rush;
   const animationsOn = useSettings((st) => st.animations);
   const reducedMotion = useReducedMotion();
+  const step = useStep(view, clock?.step, !readOnly && !finished && !props.replay, props.onStep);
   const play = usePlayMotion(view, motionOn && !finished);
   const drawPending = !!decision && decision.kind === 'chooseOption' && decision.purpose === 'turnDraw';
   const lines = useMemo(() => buildCombatLines(view), [view]);
@@ -395,7 +398,7 @@ export function GameTable(props: GameTableProps) {
     </div>
   );
   const coachBox = <Coach c={coach} view={view} tab={phone ? ptab : undefined} onFinish={props.onFinishGuided} />;
-  const menu = <TableMenu coach={coach.on ? coach : undefined} canPlay={!readOnly} onConcede={stillPlaying ? concede : null} onLeave={props.onLeave ?? null} />;
+  const menu = <TableMenu pace={clock?.pace} coach={coach.on ? coach : undefined} canPlay={!readOnly} onConcede={stillPlaying ? concede : null} onLeave={props.onLeave ?? null} />;
   const replayBar = props.replay && props.header;
   const topButtons = (
     <div className="row gap">
@@ -445,6 +448,8 @@ export function GameTable(props: GameTableProps) {
       extraBody={panel === 'effects' ? <EffectsPanel /> : panel === 'seen' ? <SeenPanel seen={seen} /> : panel === 'stats' ? <StatsPanel v={view} history={lifeHistory} /> : panel === 'tools' ? phone ? <ManualToolbar /> : <TableKit /> : undefined}
     />
   );
+  const ask = <DecisionPanel view={view} ix={ix} respond={respond} openHand={canOpenHand ? openHand : undefined} />;
+  const choices = step.shown ? <StepCard step={step.shown.step} going={step.shown.going} log={props.log} go={step.go} /> : ask;
   const overlays = (
     <>
       {zoneView && <ZoneViewer pid={zoneView.pid} zone={zoneView.zone} onClose={() => setZoneView(null)} />}
@@ -480,7 +485,7 @@ export function GameTable(props: GameTableProps) {
     ];
     return (
       <GameCtx.Provider value={ctx}>
-        <div className={cx('table-root', 'table-phone', landscape && 'table-landscape', attach && 'picking-attach', motionOn && 'wt-motion', decision && 'my-move', 'nx-phone')}>
+        <div className={cx('table-root', 'table-phone', landscape && 'table-landscape', attach && 'picking-attach', motionOn && 'wt-motion', decision && 'my-move', step.settling && 'step-settling', 'nx-phone')}>
           <div className="ph-head">
             <div className="ph-bar">
               <StepTracker view={view} small />
@@ -530,7 +535,7 @@ export function GameTable(props: GameTableProps) {
           </div>
           <div className="ph-dock">
             {coachBox}
-            <DecisionPanel view={view} ix={ix} respond={respond} openHand={canOpenHand ? openHand : undefined} />
+            {choices}
             {handBtn}
             {handBar}
             {handWindow}
@@ -543,7 +548,7 @@ export function GameTable(props: GameTableProps) {
 
   return (
     <GameCtx.Provider value={ctx}>
-      <div className={cx('table-root', 'wt', 'nx', motionOn && 'wt-motion', attach && 'picking-attach', decision && 'my-move')} data-wt-theme={tableTheme} data-opps={opps.length} style={tableTheme === 'commander' ? (commanderThemeVars(view) as CSSProperties) : undefined}>
+      <div className={cx('table-root', 'wt', 'nx', motionOn && 'wt-motion', attach && 'picking-attach', decision && 'my-move', step.settling && 'step-settling')} data-wt-theme={tableTheme} data-opps={opps.length} style={tableTheme === 'commander' ? (commanderThemeVars(view) as CSSProperties) : undefined}>
         <div className="nx-topbar wt-top">
           <PhaseBar view={view} />
           {topButtons}
@@ -586,7 +591,7 @@ export function GameTable(props: GameTableProps) {
           {feed}
           {coachBox}
           <div className="wt-dock dock">
-            <DecisionPanel view={view} ix={ix} respond={respond} openHand={canOpenHand ? openHand : undefined} />
+            {choices}
           </div>
         </aside>
         <SourceGlow />

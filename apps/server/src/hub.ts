@@ -1,7 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { WebSocket } from 'ws';
 import {
-  BOT_LEVELS, FORMATS, GAME_VARIANTS, preconToDeck, LADDER_KINDS, REPORT_NOTE_MAX, ladderKind, rankOf, type BotLevel, type GameVariant, type ClientMsg, type DeckList, type FormatId, type GameInput, type GameSummary,
+  BOT_LEVELS, BOT_PACES, FORMATS, GAME_VARIANTS, preconToDeck, LADDER_KINDS, REPORT_NOTE_MAX, ladderKind, rankOf, type BotLevel, type BotPace, type GameVariant, type ClientMsg, type DeckList, type FormatId, type GameInput, type GameSummary,
   type ServerMsg, type TableSummary, type UserInfo, type FinishedGame, type GameView, type PreconDeck, type RankId, type ReplayNotes, type ReplayStep, packStep,
 } from '@commandery/shared';
 import type { Config } from './config.js';
@@ -48,12 +48,13 @@ const COMING_BACK = 'The server restarted and is bringing this game back. One mo
 
 interface UserState {
   id: string; name: string; registered: boolean; client: Client | null;
-  tableId?: string; queue?: QueueEntry; chat: SlidingWindow; grace?: NodeJS.Timeout;
+  tableId?: string; queue?: QueueEntry; chat: SlidingWindow; grace?: NodeJS.Timeout; pace?: BotPace;
 }
 
 export class Client {
   user: UserState | null = null;
   token: string | null = null;
+  pace?: BotPace;
   alive = true;
   chain: Promise<void> = Promise.resolve();
   helloTimer?: NodeJS.Timeout;
@@ -395,6 +396,19 @@ export class Hub {
       case 'cancelChallenge': return this.onCancelChallenge(c, u, m);
       case 'rematch': return this.onRematch(c, u, m);
       case 'game': return this.onGame(c, u, m);
+      case 'botPace': {
+        if (!BOT_PACES.includes(m.pace)) return this.err(c, m, 'invalid', 'Unknown bot speed.');
+        c.pace = u.pace = m.pace;
+        for (const r of this.rooms.values()) if (r.seatOf(u.id)) r.paceChanged();
+        return this.ok(c, m);
+      }
+      case 'botStep': {
+        if (typeof m.gameId !== 'string' || typeof m.id !== 'number' || !['next', 'turn'].includes(m.go)) return this.err(c, m, 'invalid', 'Malformed step message.');
+        const room = this.rooms.get(m.gameId);
+        if (!room) return this.err(c, m, 'not_found', this.restoring.has(m.gameId) ? COMING_BACK : 'No such game.');
+        room.botStep(u.id, m.id, m.go);
+        return this.ok(c, m);
+      }
       case 'undo': {
         if (typeof m.gameId !== 'string' || !['request', 'allow', 'deny', 'cancel'].includes(m.action as string)) return this.err(c, m, 'invalid', 'Malformed undo message.');
         const room = this.rooms.get(m.gameId);
@@ -475,6 +489,7 @@ export class Hub {
 
   private async onHello(c: Client, m: Extract<ClientMsg, { t: 'hello' }>): Promise<void> {
     if (c.user) return this.sendWelcome(c, m, c.token!);
+    if (BOT_PACES.includes(m.botPace as BotPace)) c.pace = m.botPace;
     let user: UserState | null = null;
     let token = '';
     if (typeof m.token === 'string' && m.token.length > 0 && m.token.length <= 200) {
@@ -525,6 +540,7 @@ export class Hub {
     u.client = c;
     c.user = u;
     c.token = token;
+    if (c.pace) u.pace = c.pace;
     clearTimeout(c.helloTimer);
     for (const r of this.rooms.values()) r.setConnected(u.id, true);
   }
@@ -1184,6 +1200,7 @@ export class Hub {
       cfg: this.cfg, adapter: this.adapter, db: this.db, store: this.store, log: this.log,
       send: (userId, msg) => this.sendUser(userId, msg),
       isOnline: (userId) => !!this.users.get(userId)?.client,
+      paceOf: (userId) => this.users.get(userId)?.pace ?? 'normal',
       onChange: () => this.lobbyDirty(),
       onFinished: (r, aborted) => this.onRoomFinished(r, aborted),
     };
