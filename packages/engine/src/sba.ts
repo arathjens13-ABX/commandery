@@ -1,4 +1,4 @@
-import { matchesFilter } from './filters.js';
+import { matchesFilter, filterCtxFor } from './filters.js';
 import { assignSectors } from './sectors.js';
 import { staticFc } from './statics/common.js';
 import { activeStatics } from './statics.js';
@@ -276,6 +276,7 @@ function finalChapter(keywords: string[]): number {
 export function auraLegal(g: G, aura: GameObject, to: GameObject): boolean {
   const c = chars(g, aura);
   const tc = chars(g, to);
+  const fc = filterCtxFor(g, aura.controller, aura);
   let spec = 'Permanent';
   for (const k of c.keywords) if (keywordName(k) === 'Enchant') spec = keywordArg(k).split(':')[0] || 'Permanent';
   // Animate Dead
@@ -286,7 +287,9 @@ export function auraLegal(g: G, aura: GameObject, to: GameObject): boolean {
   if (base === 'land' && !tc.types.includes('land')) return false;
   if (base === 'artifact' && !tc.types.includes('artifact')) return false;
   if (base === 'planeswalker' && !tc.types.includes('planeswalker')) return false;
-  if (base === 'player') return false;
+  if (base === 'player' || base === 'opponent') return false;
+  // CR 704.5m: Caribou Range
+  if (to.zone === 'battlefield' && !matchesFilter(fc, spec.replace('.IsRemembered', ''), to)) return false;
   if (queryStatic(g, 'CantAttach', aura, { to })) return false;
   // protection from the aura
   if (tc.keywords.some((k) => keywordName(k) === 'Protection')) {

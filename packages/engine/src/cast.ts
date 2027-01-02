@@ -849,7 +849,7 @@ export function mayPlayGrants(g: G, player: PlayerId): Map<ObjectId, MayPlayGran
     const fc = withRemembered(filterCtxFor(g, player, src, e.st.svars), e.st.remembered);
     for (const z of (sp.AffectedZone ?? '').toLowerCase().split(',').map((x) => x.trim())) {
       for (const p of g.s.seatOrder) {
-        for (const id of z === 'library' ? g.s.lists[p].library.slice(-1) : z === 'hand' ? g.s.lists[p].hand : []) {
+        for (const id of z === 'library' ? g.s.lists[p].library.slice(-1) : z === 'hand' || z === 'graveyard' ? g.s.lists[p][z] : []) {
           const cand = g.s.objects[id];
           if (!cand || !matchesFilter(fc, sp.Affected ?? 'Card', cand)) continue;
           const prev = map.get(id);
@@ -892,6 +892,8 @@ export function playGrantActive(g: G, gr: import('./state.js').PlayGrant): boole
     case 'eot': return g.s.turn === gr.turn;
     case 'yourNextTurn': return taken === gr.taken;
     case 'endOfYourNextTurn': return taken <= gr.taken + 1;
+    // Brazen Cannonade
+    case 'endOfCombatYourNextTurn': return taken <= gr.taken || (taken === gr.taken + 1 && !(g.s.activePlayer === gr.player && ['main2', 'end', 'cleanup'].includes(g.s.step)));
     case 'whileSource': return !!gr.source && g.s.objects[gr.source]?.zone === 'battlefield';
   }
 }
@@ -1618,6 +1620,8 @@ export function legalActions(g: G, player: PlayerId): ActionAux[] {
   // Xantcha, Oft-Nabbed Goat
   const othersWithActivator = g.inZone('battlefield').filter((o) => o.controller !== player && !o.phasedOut && activatedAbilities(chars(g, o)).some((a) => a.params.Activator));
   const abilityObjs: GameObject[] = [...g.battlefieldOf(player), ...othersWithActivator, ...g.inZone('hand', player), ...g.inZone('graveyard', player), ...g.inZone('exile', player), ...g.inZone('command', player)];
+  // Lightning Storm
+  for (const it of g.s.stack) { const o = it.kind === 'spell' ? g.obj(it.sourceId) : undefined; if (o && activatedAbilities(chars(g, o)).some((a) => a.params.ActivationZone === 'Stack')) abilityObjs.push(o); }
   const topId = g.s.lists[player].library.at(-1);
   const libTop = topId ? g.s.objects[topId] : undefined;
   if (libTop && plotsFromLibrary(g, player, libTop)) abilityObjs.push(libTop);
@@ -1982,7 +1986,7 @@ export function activationAllowed(g: G, player: PlayerId, o: GameObject, c: Char
   // Fblthp, Lost on the Range
   if (!zones.includes(o.zone) && !(ab.api === 'KWPlot' && plotsFromLibrary(g, player, o))) return false;
   if (p.Activator) {
-    if (o.zone !== 'battlefield' || !matchesFilter(filterCtxFor(g, o.controller, o, c.svars), p.Activator, player)) return false;
+    if ((o.zone !== 'battlefield' && o.zone !== 'stack') || !matchesFilter(filterCtxFor(g, o.controller, o, c.svars), p.Activator, player)) return false;
   } else {
     if (o.zone === 'battlefield' && o.controller !== player) return false;
     if (o.zone !== 'battlefield' && o.owner !== player) return false;
@@ -2603,7 +2607,7 @@ function* castSpellInner(g: G, player: PlayerId, objId: ObjectId, optionKey: num
   const lost = chNow.keywords.filter((k) => !after.includes(k));
   if (lost.length) g.s.effects.push({ id: ++g.s.nextMisc, ts: g.ts(), turn: g.s.turn, controller: player, source: moved.id, duration: 'forever', objs: [moved.id], mods: { addKeywords: lost } });
   if (limKey) { const t = (ti.tally ??= {}); t[limKey] = (t[limKey] ?? 0) + 1; }
-  g.log(`${g.pn(player)} casts ${faceDownCast ? 'a face-down creature spell' : g.r(moved)}${castHow(item.alt, fromZone)}${forcedPlay.copy && forcedPlay.objId === objId ? ' as a copy' : ''}${!faceDownCast && (x || /\{X\}/.test(g.face(moved).manaCost ?? '')) ? ` with X = ${x}` : ''}${Object.values(item.targets).flat().length ? ' targeting ' + describeTargets(g, Object.values(item.targets).flat()) : ''}.`, { kind: 'action', player });
+  g.log(`${g.pn(player)} casts ${faceDownCast ? 'a face-down creature spell' : g.r(moved)}${castHow(item.alt, fromZone)}${forcedPlay.copy && forcedPlay.objId === objId ? ' as a copy' : ''}${!faceDownCast && item.alt !== 'bestow' && chNow.keywords.some((k) => k.startsWith('Bestow:')) ? ' as a creature, not bestowed' : ''}${!faceDownCast && (x || /\{X\}/.test(g.face(moved).manaCost ?? '')) ? ` with X = ${x}` : ''}${Object.values(item.targets).flat().length ? ' targeting ' + describeTargets(g, Object.values(item.targets).flat()) : ''}.`, { kind: 'action', player });
   g.touch();
   // CR 707.12: Eye of the Storm
   if (forcedPlay.copy && forcedPlay.objId === objId) { item.isCopy = true; moved.isToken = true; }
@@ -2664,6 +2668,8 @@ const xLimit = (svars: Record<string, string>, ...raw: string[]): number => (/\$
 function mostX(g: G, player: PlayerId, obj: GameObject, pc: ParsedCosts, ctx: Ctx, cap: number): number {
   const top = pc.parts.filter((p) => /\bcmcEQX\b/.test(p.filter ?? '')).flatMap((p) => costCandidates(g, player, obj, p, ctx));
   if (pc.parts.some((p) => /\bcmcEQX\b/.test(p.filter ?? ''))) return top.length ? Math.min(cap, Math.max(...top.map((o) => chars(g, o).cmc))) : -1;
+  // Fabrication Foundry
+  if (pc.parts.some((p) => p.total?.want === 'X')) { for (let n = cap; n >= 0; n--) if (canPayParts(g, player, obj, pc, n, { ...ctx, xSet: true })) return n; return -1; }
   return mostPaid(g, player, obj, pc, cap, ctx);
 }
 
@@ -2689,12 +2695,14 @@ function* activateAbilityInner(g: G, player: PlayerId, objId: ObjectId, abIdx: n
     const mpc0 = parseCosts(ab.params.Cost);
     let mx = 0;
     if (mpc0.hasX || mpc0.parts.some((p) => p.n === 'X')) {
+      const least = Math.max(mpc0.xMin ?? 0, Number(ab.params.XMin) || 0);
       // Hazel of the Rootbloom
       const counted = mpc0.parts.some((p) => p.n === 'X' && p.t !== 'subCounter') ? mostX(g, player, obj, mpc0, ctx0, 20) : 0;
       const cap = Math.max(0, ...mpc0.parts.filter((p) => p.n === 'X' && p.t === 'subCounter').map((p) => obj.counters[counterKey(p.counter ?? '')] ?? 0), counted);
-      const xr = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${g.nameOf(obj)}`, sourceId: obj.id, min: 0, max: cap, cancellable: true };
+      const xr = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${g.nameOf(obj)}`, sourceId: obj.id, min: Math.min(least, cap), max: cap, cancellable: true };
       if (xr.kind === 'cancel') return false;
-      mx = xr.kind === 'number' ? Math.max(0, Math.min(cap, xr.value)) : 0;
+      mx = xr.kind === 'number' ? Math.max(least, Math.min(cap, xr.value)) : least;
+      if (mx > cap) return false;
     }
     ctx0.x = mx;
     const opts = h?.manaOptions?.(ctx0, ab) ?? [[]];
@@ -2736,7 +2744,7 @@ function* activateAbilityInner(g: G, player: PlayerId, objId: ObjectId, abIdx: n
   let x = 0;
   if (pc.hasX || ab.params.Announce === 'X') {
     const xMin = Math.max(pc.xMin ?? 0, Number(ab.params.XMin) || 0);
-    const costed = pc.parts.some((p) => p.n === 'X' || /\bcmcEQX\b/.test(p.filter ?? '')) ? mostX(g, player, obj, pc, ctx, 20) : Math.max(xMin, 20, pc.hasX ? highestX((n) => canAffordSlots(g, player, resolveX(pc.slots, n)), xLimit(c.svars, ab.raw)) : 0);
+    const costed = pc.parts.some((p) => p.n === 'X' || p.total?.want === 'X' || /\bcmcEQX\b/.test(p.filter ?? '')) ? mostX(g, player, obj, pc, ctx, 20) : Math.max(xMin, 20, pc.hasX ? highestX((n) => canAffordSlots(g, player, resolveX(pc.slots, n)), xLimit(c.svars, ab.raw)) : 0);
     const max = capX(g, player, obj, c.svars, ab.params.XMax, costed);
     if (max < xMin) return fail();
     const resp = yield { kind: 'chooseNumber', purpose: 'x', player, prompt: `Choose X for ${g.nameOf(obj)}`, sourceId: obj.id, min: xMin, max, cancellable: true };
@@ -2754,7 +2762,7 @@ function* activateAbilityInner(g: G, player: PlayerId, objId: ObjectId, abIdx: n
   }
   ctx.x = x;
   ctx.xSet = pc.hasX;
-  if (pc.parts.some((p) => /\bcmcEQX\b/.test(p.filter ?? '')) && !canPayParts(g, player, obj, pc, x, ctx)) return fail();
+  if (pc.parts.some((p) => p.total || /\bcmcEQX\b/.test(p.filter ?? '')) && !canPayParts(g, player, obj, pc, x, { ...ctx, xSet: true })) return fail();
   // CR 602.2b, 601.2b
   let modes: string[] = [];
   const mh = getEffect(ab.api);

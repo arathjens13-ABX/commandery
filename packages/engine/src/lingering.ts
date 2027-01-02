@@ -53,15 +53,16 @@ function modsSay(g: G, m: Mods, name: string): string {
   return out.join(', ');
 }
 
-function lasts(e: ContEffect): Pick<LingeringEffect, 'until' | 'untilPlayer'> {
+function lasts(e: Pick<ContEffect, 'duration' | 'controller' | 'untilPlayer' | 'onlyTurnOf' | 'whileCounter' | 'ends'>): Pick<LingeringEffect, 'until' | 'untilPlayer'> {
   if (e.onlyTurnOf) return { until: 'duringTurn', untilPlayer: e.onlyTurnOf };
   if (e.whileCounter) return { until: 'counter' };
   switch (e.duration) {
     case 'eot': return { until: 'turn' };
     case 'endOfCombat': return { until: 'combat' };
-    case 'yourNextTurn': case 'yourNextUntap': case 'yourNextUpkeep': return { until: 'nextTurn', untilPlayer: e.untilPlayer ?? e.controller };
+    case 'yourNextTurn': case 'yourNextUntap': case 'yourNextUpkeep': case 'atYourNextUpkeep': return { until: 'nextTurn', untilPlayer: e.untilPlayer ?? e.controller };
     case 'nextEndStep': return { until: 'turn' };
     case 'nextTurnEnd': return { until: 'endOfNextTurn' };
+    case 'endOfYourNextTurn': case 'atYourNextEndStep': return { until: 'endOfNextTurn', untilPlayer: e.untilPlayer ?? e.controller };
     case 'whileControl': return { until: 'control' };
     case 'whileSource': case 'untilLeaves': return { until: e.ends?.untap ? 'tapped' : 'card' };
     case 'forever': return { until: 'game' };
@@ -149,8 +150,8 @@ function collect(g: G): LingeringEffect[] {
   const onTable = (ids: string[] | undefined) => still(ids).filter((id) => s.objects[id].zone === 'battlefield');
 
   for (const d of s.delayed) {
-    const soon = d.oneShot && !d.expireEndOfTurn || d.mode === 'Phase' && d.oneShot;
-    add(`d${d.id}`, { kind: soon ? 'soon' : 'lasting', controller: d.controller, name: d.sourceName, sourceId: d.source, text: delayedSay(d), on: onTable(d.remembered), ...(soon ? {} : { until: d.expireEndOfTurn ? 'turn' as const : 'game' as const }) });
+    const soon = d.oneShot && !d.expireEndOfTurn && !d.lasts || d.mode === 'Phase' && d.oneShot;
+    add(`d${d.id}`, { kind: soon ? 'soon' : 'lasting', controller: d.controller, name: d.sourceName, sourceId: d.source, text: delayedSay(d), on: onTable(d.remembered), ...(soon ? {} : { ...lasts({ controller: d.controller, duration: d.expireEndOfTurn ? 'eot' : 'forever', ...(d.lasts ?? {}), ...(d.lasts?.untap ? { ends: { untap: true } } : {}) }) }) });
   }
   for (const e of s.effects) {
     const name = e.st?.sourceName ?? e.repl?.sourceName ?? e.abilities?.sourceName ?? e.shield?.sourceName ?? e.from ?? '';
@@ -177,7 +178,7 @@ function collect(g: G): LingeringEffect[] {
     const on = still(gr.objs);
     if (!on.length || (gr.limit !== undefined && gr.objs.length - on.length >= gr.limit)) continue;
     const what = on.length === 1 ? 'a card' : `${gr.limit !== undefined ? `${gr.limit} of ` : ''}${on.length} cards`;
-    const until = { eot: 'turn', yourNextTurn: 'nextTurn', endOfYourNextTurn: 'endOfNextTurn', forever: 'game', whileSource: 'card' } as const;
+    const until = { eot: 'turn', yourNextTurn: 'nextTurn', endOfYourNextTurn: 'endOfNextTurn', endOfCombatYourNextTurn: 'endOfNextTurn', forever: 'game', whileSource: 'card' } as const;
     add(`p${gr.id}`, { kind: 'lasting', controller: gr.player, name: gr.sourceName, sourceId: gr.source, text: `${g.player(gr.player).name} may play ${what}${on.every((id) => s.objects[id].zone === 'exile') ? ' exiled with it' : ''}${gr.free ? ' without paying the mana cost' : ''}`, on, until: until[gr.until], untilPlayer: gr.timer ?? gr.player });
   }
   for (const n of s.nextSpellGrants ?? []) {

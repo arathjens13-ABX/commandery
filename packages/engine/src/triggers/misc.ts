@@ -17,9 +17,11 @@ const causedByOpponent = (tc: TrigCtx, ev: GameEvent): boolean => tc.trig.params
   || (!ev.extra?.asCost && !!tc.g.resolvingCtrl && !!ev.player && tc.g.opponents(ev.player).includes(tc.g.resolvingCtrl as PlayerId));
 registerTrigger('Discarded', { handledParams: ['ValidCard', 'ValidPlayer', 'ValidCause'], events: ['Discarded'], matches(tc, ev) { return validCard(tc, ev) && validPlayer(tc, ev, 'ValidPlayer', ev.player) && causedByOpponent(tc, ev); } });
 registerTrigger('DiscardedAll', {
-  handledParams: ['ValidCard', 'ValidPlayer', 'ValidCause'],
+  handledParams: ['ValidCard', 'ValidPlayer', 'ValidCause', 'Random'],
   events: ['DiscardedAll'],
   matches(tc, ev) {
+    // Chira, All In
+    if (tc.trig.params.Random === 'True' && !ev.extra?.random) return false;
     if (!validPlayer(tc, ev, 'ValidPlayer', ev.player) || !causedByOpponent(tc, ev)) return false;
     const vc = tc.trig.params.ValidCard;
     if (!vc) return true;
@@ -182,10 +184,11 @@ registerTrigger('BecomesTarget', {
 });
 
 registerTrigger('BecomesTargetOnce', {
-  handledParams: ['ValidTarget', 'ValidSource', 'ValidCause'],
+  handledParams: ['ValidTarget', 'ValidSource', 'ValidCause', 'Random'],
   events: ['BecomesTargetOnce'],
   matches(tc, ev) {
     const p = tc.trig.params;
+    if (p.Random === 'True') return ev.extra?.random === tc.controller;
     const ex = (ev.extra ?? {}) as { kind?: string; cards?: string[]; players?: string[]; changedBy?: string };
     if (ex.changedBy && p.ValidCause?.includes(`!named${ex.changedBy}`)) return false;
     const fc = trigFc(tc, ev);

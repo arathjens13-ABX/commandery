@@ -130,16 +130,18 @@ registerEffect('Vote', {
 });
 // Pain's Reward, Illicit Auction
 registerEffect('BidLife', {
-  handledParams: ['StartBidding', 'BidSubAbility', 'ValidTgts'],
+  handledParams: ['StartBidding', 'BidSubAbility', 'ValidTgts', 'OtherBidder'],
   *resolve(ctx, ab) {
     const g = ctx.g;
-    const playing = () => g.apnap(ctx.controller).filter((x) => g.player(x).status === 'playing');
+    // Mages' Contest
+    const rival = ab.params.OtherBidder ? resolveDefined(ctx, ab.params.OtherBidder).players : undefined;
+    const playing = () => g.apnap(ctx.controller).filter((x) => g.player(x).status === 'playing' && (!rival || x === ctx.controller || rival.includes(x)));
     const bid = function* (who: PlayerId, min: number, max: number, prompt: string): Generator<DecisionReq, number, DecisionResponse> {
       const resp: DecisionResponse = yield { kind: 'chooseNumber', purpose: 'other', player: who, sourceId: ctx.source?.id, prompt, min, max, cancellable: false };
       return resp.kind === 'number' ? Math.max(min, Math.min(max, resp.value)) : min;
     };
     let leader: PlayerId = ctx.controller;
-    let high = 0;
+    let high = Number(ab.params.StartBidding) || 0;
     if (ab.params.StartBidding === 'Any') high = yield* bid(leader, 0, Math.max(0, g.player(leader).life), `${ctx.sourceName}: your opening bid (life)`);
     g.log(`${g.pn(leader)} opens the bidding at ${high}.`);
     const order = playing();

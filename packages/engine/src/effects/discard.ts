@@ -74,7 +74,7 @@ registerEffect('Discard', {
       }
       // Snort
       if (ab.params.RememberDiscardingPlayers === 'True' && (mode === 'Hand' || chosen.length) && !ctx.remembered.includes('p:' + p)) ctx.remembered.push('p:' + p);
-      emitDiscardedAll(g, p, batch);
+      emitDiscardedAll(g, p, batch, mode === 'Random');
       if (chosen.length) g.log(`${g.pn(p)} discards ${chosen.map((o) => g.r(g.obj(o.id) ?? o.id)).join(', ')}.`);
     }
   },

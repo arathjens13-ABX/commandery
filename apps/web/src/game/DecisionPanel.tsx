@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { fateButton, fateTitle, pickMissing, pickProblem, pickTotal } from '@commandery/shared';
 import { ExplainButton } from '../components/Explain';
+import { HandAdvice } from '../components/HandAdvice';
+import { useHandVerdict } from './handAdvice';
 import type { TermId } from '../lib/glossary';
 import type { CardView, CombatCost, DecisionResponse, GameView, LegalAction, ManaPick, ManaPool, ManaSymbol, ObjectId, TargetRef } from '@commandery/shared';
 import { GameText, ManaCost, ManaSymbol as Pip, RichText } from '../components/ManaCost';
@@ -252,6 +254,7 @@ function DealtDeck() {
 
 function MulliganPanel({ d, title, respond }: { d: DecisionOf<'mulligan'>; title: string; respond: Respond }) {
   const g = useGame();
+  const verdict = useHandVerdict(d);
   const keep = () => respond({ kind: 'mulligan', keep: true });
   const inBar = new Set(g.you ? (g.view.zones[g.you]?.hand ?? []) : []);
   const missing = d.hand.filter((id) => !inBar.has(id));
@@ -259,6 +262,7 @@ function MulliganPanel({ d, title, respond }: { d: DecisionOf<'mulligan'>; title
     <Shell kind="mulligan" title={title || 'Keep this hand?'} hint={`Your hand is below. Mulligans taken: ${d.mulligansTaken}.${d.freeMulligan ? ' Your next mulligan is free (you keep seven cards).' : ''}`}>
       <Keys onPrimary={keep} />
       <DealtDeck />
+      {verdict && <HandAdvice key={d.id} v={verdict} />}
       {missing.length > 0 && (
         <div className="tile-row">
           {missing.map((id) => (
@@ -597,6 +601,7 @@ function TargetsPanel({ d, title, ix, respond, view }: { d: DecisionOf<'chooseTa
             <div className="row gap wrap chip-box">
               {chosen.map((r) => (
                 <button key={refKey(r)} className="chip chip-on" onClick={() => click(r, s.id)} title="Click to remove" {...(r.kind === 'object' ? flashProps(r.id) : {})}>
+                  <PickBox on />
                   {name(r)} x
                 </button>
               ))}
@@ -754,6 +759,7 @@ function CardsPanel({ d, title, ix, respond, openHand }: { d: DecisionOf<'choose
           <div className="row gap wrap">
             {sel.map((id) => (
               <button key={id} className="chip chip-on" onClick={() => ix.onObjectClick(id)} {...flashProps(id)}>
+                <PickBox on />
                 {labels[id]} x
               </button>
             ))}
@@ -983,6 +989,15 @@ function StorePanel({ d, title, respond, view }: { d: DecisionOf<'chooseOption'>
   );
 }
 
+/** Rain of Thorns: what is picked so far */
+function PickBox({ on }: { on: boolean }) {
+  return (
+    <span className="pick-box" aria-hidden>
+      {on && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l5 5 9-11" /></svg>}
+    </span>
+  );
+}
+
 function OptionPanel({ d, title, respond, view }: { d: DecisionOf<'chooseOption'>; title: string; respond: Respond; view: GameView }) {
   const g = useGame();
   const [sel, setSel] = useState<string[]>([]);
@@ -1005,13 +1020,15 @@ function OptionPanel({ d, title, respond, view }: { d: DecisionOf<'chooseOption'
   const toggle = (o: (typeof d.options)[number]) => {
     const on = sel.includes(o.id);
     if (single) respond({ kind: 'options', ids: [o.id] });
-    else setSel(on ? sel.filter((x) => x !== o.id) : sel.length < d.max ? [...sel, o.id] : sel);
+    else setSel(on ? sel.filter((x) => x !== o.id) : d.max === 1 ? [o.id] : sel.length < d.max ? [...sel, o.id] : sel);
   };
+  const full = !single && d.max > 1 && sel.length >= d.max;
   const btn = (r: (typeof rows)[number]) => {
     const o = r.o;
     const on = sel.includes(o.id);
     return (
-      <button key={o.id} className={cx('btn', on && 'btn-on', d.purpose === 'color' && 'btn-color')} disabled={o.disabled} title={o.hint && symbolWords(o.hint)} onClick={() => toggle(o)}>
+      <button key={o.id} className={cx('btn', on && 'btn-on', !single && 'btn-multi', full && !on && 'btn-full', d.purpose === 'color' && 'btn-color')} aria-pressed={single ? undefined : on} disabled={o.disabled} title={full && !on ? `You have picked ${d.max}. Click one of them to take it back.` : o.hint && symbolWords(o.hint)} onClick={() => toggle(o)}>
+        {!single && <PickBox on={on} />}
         {/\{[^}]+\}/.test(r.label) ? <RichText text={r.label} size="in" /> : r.label}
         {o.hint && <span className="muted small"> <GameText text={o.hint} /></span>}
       </button>

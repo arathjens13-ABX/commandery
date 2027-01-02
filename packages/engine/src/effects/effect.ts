@@ -121,6 +121,12 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           g.s.effects[g.s.effects.length - 1].st = { line: st, svars: { ...ctx.svars }, remembered: [...ctx.remembered, ...rememberedObjects(ctx, p)], sourceName: ctx.sourceName };
           continue;
         }
+        // Bösium Strip
+        if (sp.MayPlay === 'True' && /\bTopGraveyard\b/.test(sp.Affected ?? '') && Object.keys(sp).every((k) => LIVE_LOOK_PLAY.includes(k))) {
+          addEffect(g, { controller: ctx.controller, source: ctx.source?.id, duration: dur, mods: {}, untilPlayer: ctx.controller });
+          g.s.effects[g.s.effects.length - 1].st = { line: st, svars: { ...ctx.svars }, remembered: [...ctx.remembered], sourceName: ctx.sourceName };
+          continue;
+        }
         if (sp.MayPlay === 'True') { grantPlay(ctx, p, sp); continue; }
         // Chiss-Goria, Forge Tyrant
         if (sp.Affected === 'Card.CastSa Spell.MayPlaySource' && /^Affinity:/.test(sp.AddKeyword ?? '')) {
@@ -334,6 +340,7 @@ function* resolveEffectBody(ctx: Ctx, ab: ScriptAbility): Gen<void> {
           ...(imprinted.length ? { imprinted } : {}),
           id: ++g.s.nextMisc, controller: owner, source: ctx.source?.id, sourceName: ctx.sourceName, mode: trig.api, params: trig.params, execute: exec, svars: ctx.svars,
           remembered: [...ctx.remembered, ...rememberedObjects(ctx, p)], oneShot: trig.params.OneOff === 'True' || /Origin\$ Command\b/.test(chain), turn: g.s.turn, expireEndOfTurn: dur === 'eot',
+          ...(dur === 'eot' || dur === 'forever' ? {} : { lasts: { duration: dur, untilPlayer: owner, ...(p.Duration?.trim() === 'UntilUntaps' ? { untap: true } : {}) } }),
         };
         g.s.delayed.push(dt);
         g.touch();
@@ -385,7 +392,8 @@ function grantPlay(ctx: Ctx, p: Record<string, string>, sp: Record<string, strin
   const d = (p.Duration ?? 'EndOfTurn').trim();
   const until = d === 'Permanent' || d === 'Perpetual' ? 'forever'
     : d === 'UntilYourNextTurn' || d === 'UntilYourNextUpkeep' ? 'yourNextTurn'
-      : d === 'UntilTheEndOfYourNextTurn' || d === 'UntilYourNextEndStep' || d === 'UntilEndOfCombatYourNextTurn' ? (d === 'UntilYourNextEndStep' && g.s.activePlayer === who ? 'eot' : 'endOfYourNextTurn')
+      : d === 'UntilTheEndOfYourNextTurn' || d === 'UntilYourNextEndStep' ? (d === 'UntilYourNextEndStep' && g.s.activePlayer === who ? 'eot' : 'endOfYourNextTurn')
+        : d === 'UntilEndOfCombatYourNextTurn' ? 'endOfCombatYourNextTurn'
         : d === 'AsLongAsControl' || d === 'UntilHostLeavesPlay' ? 'whileSource' : 'eot';
   if (sp.Condition && sp.Condition !== 'PlayerTurn') throw new EngineUnsupported('Effect static param Condition');
   const limit = sp.MayPlayLimit !== undefined ? parseInt(sp.MayPlayLimit, 10) || 1 : undefined;

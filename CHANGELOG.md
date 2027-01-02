@@ -5,7 +5,15 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Keep or mulligan
+- **Your opening hand gets a verdict**: Keep, Close call or Mulligan, with the reason in a sentence, such as "Two lands plus Sol Ring: a quick start." Below it are your lands, ramp, plays by turn 3 and the colors your hand can make.
+- **"Why?"** lists the cards behind it and your chance of the next land, worked out from your own deck.
+- **After a mulligan** it judges the hand you would have left and names the card to put on the bottom. It is stricter while a mulligan is still free.
+- **Test hand** on the deck page gives the same verdict.
+- **Turn it off** in the table menu or in Settings. The guided first game leaves it to the coach.
+
 ### Fixed from game reports
+- **Bestow cards**, such as Celestial Archon, say in your hand and on the table that they boost a creature only when cast for the bestow cost. The log says when one was cast as a creature.
 - **Noxious Gearhulk** gains life equal to the toughness the creature had on the table, with Auras, counters and other bonuses. It used the printed number. The same goes for 30 or so cards that destroy, exile or sacrifice something and then use its power, toughness or counters, such as Disciple of Bolas, Saw in Half, Kalitas, Bloodchief of Ghet, Devour Flesh and Parting Thoughts.
 - **Fall from Favor** lets the creature untap while its controller is the monarch. It never did.
 - **Cemetery Protector, Cemetery Illuminator, Thought Prison, Godsend, Ashiok's Erasure and Circle of Confinement** compare spells with the card they exiled. They never matched.
@@ -94,6 +102,15 @@ Found by playing the most popular Commander combos through the game.
 - **Automatic payment** uses as many colors as it can for cards that count them, such as Pentad Prism, Engineered Explosives, Prismatic Ending and Bring to Light. Etched Oracle could die at once.
 - **Costs in questions** are written in words: "remove X +1/+1 counters" instead of "SubCounter<X/P1P1>".
 - **The game log** says "from graveyard" or "without paying its mana cost" instead of "(mayplay)" and "(free)".
+- **Cards that hand a bonus on to something else** now do so: the five Runes on an Equipment, Dan Lewis, Gemcutter Buccaneer, Bram, Arterial Alchemy, Armed with Proof, Bludgeon Brawl, Sedge Sliver, Inspiring Leader, Criminal Past and Dancer's Chakrams.
+- **March of the Machines, Karn, Titania's Song and similar cards** give the artifact its power and toughness.
+- **Craft with one or more cards** can be used: Altar of the Wretched, Saheeli's Lattice, Sunbird Standard, Paleontologist's Pick-Axe, The Enigma Jewel and Ore-Rich Stalactite.
+- **Auras like "enchant creature you control"** fall off when the creature changes hands (about 120 cards).
+- **"Until your next turn" and "until your next end step"** end at the right time, as on Jace, Architect of Thought and Season of the Bold.
+- **Angel's Grace, Angel of Grace and the emblem of Serra the Benevolent** keep you at 1 life.
+- **Tresserhorn's Lord, The Legend of Yangchen and Shakedown Heavy** let the right player draw.
+- **Lightning Storm** can be charged by any player while it waits. **Spy Kit** gives its creature every creature name. **Mages' Contest** is a bidding war between two players.
+- **Fabrication Foundry, Baron Helmut Zemo, The Capitoline Triad, Ooze Flux, Jetfire, Rasputin, Bösium Strip, Volrath's Shapeshifter, Spellweaver Volute, Goldberry, Chira and Kitsune** do what they say.
 
 ### Endless loops
 - **A loop nobody can stop is now a draw**, as the rules say: Worldgorger Dragon with Animate Dead, three Oblivion Rings, Polyraptor with Marauding Raptor. They used to run on and on and hold up every other game on the server.
@@ -117,6 +134,7 @@ Found by playing the most popular Commander combos through the game.
 - **The stack keeps showing a spell or ability while it resolves**, marked "Resolving now". It used to vanish before its questions were asked, so nothing on the table explained them. Opponents see it too while they wait.
 
 ### See what happens to the card you pick
+- **Picked options stand out:** when you can pick several things (Rain of Thorns), each option has a box to tick, and picked ones turn bright blue with a check mark, the same as picked cards. Picked targets, lands you pay with, attackers and blockers stand out in their lists too.
 - **Every pick says what it does** in its title and on its button: "Choose a card to put into your hand", "on the bottom of your library", "to exile", "to sacrifice", "to keep". Targets too: "Select target creature to destroy".
 - **It also says what happens to the other cards**, such as "The other 3 cards go on the bottom of your library" or "What you don't pick is sacrificed".
 - **Yes or no questions** that only said "do you want to do this?" say what yes does (Path to Exile).

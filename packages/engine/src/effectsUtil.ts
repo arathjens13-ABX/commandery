@@ -7,7 +7,13 @@ export type Duration = ContEffect['duration'];
 export function durationFromForge(d: string | undefined): Duration {
   switch ((d ?? 'EndOfTurn').trim()) {
     case 'Permanent': return 'forever';
-    case 'UntilYourNextTurn': case 'UntilYourNextUntap': case 'UntilYourNextUpkeep': case 'UntilTheEndOfYourNextTurn': return 'yourNextTurn';
+    case 'UntilYourNextTurn': case 'UntilYourNextUntap': return 'yourNextTurn';
+    // Oracle en-Vec
+    case 'UntilTheEndOfYourNextTurn': return 'endOfYourNextTurn';
+    // Spatial Binding
+    case 'UntilYourNextUpkeep': return 'atYourNextUpkeep';
+    // Discord, Lord of Disharmony
+    case 'UntilYourNextEndStep': return 'atYourNextEndStep';
     case 'UntilEndOfCombat': case 'UntilHostLeavesPlayOrEndOfCombat': return 'endOfCombat';
     case 'UntilTheEndOfYourNextUntap': return 'yourNextUntap';
     case 'UntilTheEndOfYourNextUpkeep': return 'yourNextUpkeep';
@@ -33,6 +39,13 @@ export function addEffect(g: G, e: { controller: PlayerId; source?: ObjectId; du
   g.s.effects.push(eff);
   g.touch();
   return eff;
+}
+
+/** Effects and the triggers they made: Jace, Architect of Thought */
+export function endTimed(g: G, pred: (x: { duration: Duration; who: PlayerId; turn: number }) => boolean): void {
+  removeEffects(g, (e) => pred({ duration: e.duration, who: e.untilPlayer ?? e.controller, turn: e.turn }));
+  const keep = g.s.delayed.filter((d) => !d.lasts || !pred({ duration: d.lasts.duration, who: d.lasts.untilPlayer, turn: d.turn }));
+  if (keep.length !== g.s.delayed.length) { g.s.delayed = keep; g.touch(); }
 }
 
 export function removeEffects(g: G, pred: (e: ContEffect) => boolean): void {

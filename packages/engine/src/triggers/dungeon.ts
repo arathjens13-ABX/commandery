@@ -146,9 +146,9 @@ for (const api of ['Crewed', 'Saddled']) registerTrigger(api, {
 });
 
 for (const api of ['RolledDieOnce', 'FacesDilemma']) registerTrigger(api, {
-  handledParams: ['ValidPlayer'],
+  handledParams: ['ValidPlayer', 'Random'],
   events: [api],
-  matches(tc, ev) { return validPlayer(tc, ev, 'ValidPlayer', ev.player); },
+  matches(tc, ev) { return (tc.trig.params.Random === 'True') === !!ev.extra?.random && validPlayer(tc, ev, 'ValidPlayer', ev.player); },
 });
 
 registerTrigger('SearchedLibrary', {
