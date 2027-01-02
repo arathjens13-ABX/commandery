@@ -6,6 +6,7 @@ import {
 } from '@commandery/shared';
 import type { Config } from './config.js';
 import type { Db, LiveGameRow, StoredSeat } from './db.js';
+import { seatArt, showArt } from './cards/art.js';
 import type { CardStore } from './cards/store.js';
 import type { EngineAdapter } from './engine/adapter.js';
 import { applyRecorded } from './engine/adapter.js';
@@ -778,7 +779,9 @@ export class Hub {
       cards.push({ name: e.name.trim(), count: e.count });
     }
     const name = typeof raw.name === 'string' ? cleanText(raw.name).slice(0, 60) : 'Deck';
-    return { name: name || 'Deck', format: format as FormatId, commanders, cards };
+    const deck: DeckList = { name: name || 'Deck', format: format as FormatId, commanders, cards };
+    const art = this.store.art.ofDeck(raw.art, deck, this.store.lookup);
+    return art ? { ...deck, art } : deck;
   }
 
   private checkDeck(c: Client, m: ClientMsg, raw: unknown, format?: FormatId): DeckList | null {
@@ -1520,13 +1523,14 @@ export class Hub {
     const result = JSON.parse(row.result!) as import('@commandery/shared').GameResult;
     const inputs = JSON.parse(row.inputs) as RecordedInput[];
     const steps: ReplayStep[] = [];
+    const arts = seatArt(JSON.parse(row.seats) as StoredSeat[]);
     const notes: ReplayNotes = row.build !== this.cfg.buildSha ? { updated: true } : {};
     this.replaysRunning++;
     try {
       const game = this.adapter.createGame(replayConfigFor(this.adapter, row));
       let prev: GameView | null = null;
       const frame = () => {
-        const v = game.view(viewer);
+        const v = showArt(game.view(viewer), arts);
         steps.push(packStep(prev, v));
         prev = v;
       };

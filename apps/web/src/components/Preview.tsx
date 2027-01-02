@@ -3,6 +3,7 @@ import { useEffect, type MouseEvent } from 'react';
 import { create } from 'zustand';
 import { CardFrame, type CardDisplay, type CardFaceText } from './CardFrame';
 import { GameText, ManaCost, RichText } from './ManaCost';
+import { useArtPicker } from './ArtPicker';
 import { term } from '../lib/glossary';
 import { useReport } from '../game/ReportCard';
 
@@ -137,7 +138,7 @@ export function PreviewHost() {
   }
   const body = (
     <>
-      <CardFrame d={d} size="lg" halves />
+      <CardFrame d={d} size="lg" halves readable />
       {d.notes && d.notes.length ? (
         <div className="preview-notes">
           {d.notes.map((n, i) => (
@@ -176,6 +177,11 @@ export function PreviewHost() {
             <button className="btn btn-primary" onClick={unpin} autoFocus>
               Close
             </button>
+            {!d.hidden && d.image?.card && (
+              <button className="btn btn-sm" onClick={() => { unpin(); useArtPicker.getState().open({ cardId: d.image!.card!, name: d.image!.name ?? d.name }); }}>
+                Change its art for me
+              </button>
+            )}
             {report && (
               <button className="btn btn-sm" onClick={() => { unpin(); report({ name: d.name, objectId: d.key }); }}>
                 Report this card

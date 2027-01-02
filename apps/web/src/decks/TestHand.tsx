@@ -39,7 +39,7 @@ export function TestHand({ deck, onClose }: { deck: DeckList; onClose(): void })
   const need = bottomNeeded(s) - s.bottomed.length;
   const card = (n: string) => {
     const c = lookup(n);
-    return c ? <CardFrame d={displayFromClient(c)} size="md" /> : <div className="card card-md card-text"><div className="card-name">{n}</div></div>;
+    return c ? <CardFrame d={displayFromClient(c, 0, deck.art)} size="md" /> : <div className="card card-md card-text"><div className="card-name">{n}</div></div>;
   };
   return (
     <Modal title={`Test hand: ${deck.name}`} onClose={onClose} wide>
@@ -54,7 +54,7 @@ export function TestHand({ deck, onClose }: { deck: DeckList; onClose(): void })
                 {deck.commanders.map((n) => {
                   const c = lookup(n);
                   return (
-                    <div key={n} className="goldfish-card" {...deckHover(c ? displayFromClient(c) : null)}>
+                    <div key={n} className="goldfish-card" {...deckHover(c ? displayFromClient(c, 0, deck.art) : null)}>
                       {card(n)}
                     </div>
                   );
@@ -107,7 +107,7 @@ export function TestHand({ deck, onClose }: { deck: DeckList; onClose(): void })
                 aria-label={s.phase === 'bottoming' ? `Put ${name} on the bottom` : undefined}
                 onKeyDown={(e) => s.phase === 'bottoming' && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setS(bottomCard(s, index)))}
                 onClick={() => s.phase === 'bottoming' && setS(bottomCard(s, index))}
-                {...deckHover(lookup(name) ? displayFromClient(lookup(name)!) : null)}
+                {...deckHover(lookup(name) ? displayFromClient(lookup(name)!, 0, deck.art) : null)}
               >
                 {card(name)}
                 {drawnOnTurn > 0 && <div className="small th-turn">Turn {drawnOnTurn}</div>}

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { bannedAsCommander, legalityIn, type ClientCard } from '@commandery/shared';
 import { useCardCache } from '../cards/store';
 import { CardFrame, displayFromClient } from '../components/CardFrame';
+import { useArtPicker } from '../components/ArtPicker';
 import { CardSearch } from '../components/CardSearch';
 import { ColorPips, ManaCost, RichText } from '../components/ManaCost';
 import { PLAYABLE_FORMATS } from '../components/FormatPicker';
@@ -42,6 +43,9 @@ export function CardDetailPage() {
           {faces.map((d, i) => (
             <CardFrame key={i} d={d} size="lg" />
           ))}
+          <button className="btn" onClick={() => useArtPicker.getState().open({ cardId: card.id, name: card.name })}>
+            Choose art
+          </button>
         </div>
         <div className="detail-info">
           {card.faces.map((f, i) => (

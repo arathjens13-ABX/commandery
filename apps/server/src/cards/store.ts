@@ -5,6 +5,7 @@ import {
   type BracketData, type ClientCard, type DeckList, type DeckValidation, type PreconDeck, type FormatId,
 } from '@commandery/shared';
 import { FIXTURE_BRACKETS, FIXTURE_CARDS, FIXTURE_PRECONS } from './fixture.js';
+import { ArtBook } from './art.js';
 import type { Logger } from '../util.js';
 
 export const DATA_FILES = [
@@ -18,12 +19,15 @@ export class CardStore {
   precons: PreconDeck[] = [];
   version = 'fixture';
   fixture = false;
+  readonly art: ArtBook;
   /** Raw bytes for HTTP serving. */
   files = new Map<string, Buffer>();
   private sharedValidatorWorks = true;
   private resolvablePrecons = new Map<FormatId, PreconDeck[]>();
 
-  constructor(readonly dir: string, private log: Logger) {}
+  constructor(readonly dir: string, private log: Logger) {
+    this.art = new ArtBook(dir);
+  }
 
   static async load(dir: string, log: Logger): Promise<CardStore> {
     const s = new CardStore(dir, log);

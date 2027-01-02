@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FORMATS, formatOfText, parseDeckText, preconToDeck, type DeckList, type FormatId } from '@commandery/shared';
+import { FORMATS, formatOfText, parseDeckText, preconToDeck, type ArtCode, type DeckList, type FormatId } from '@commandery/shared';
 import { cacheLookup, useCardCache } from '../cards/store';
 import { getCardService } from '../cards/service';
 import { FormatSelect } from '../components/FormatPicker';
 import { Modal } from '../components/Modal';
 import { useBrackets, usePrecons } from '../lib/data';
 import { useToasts } from '../net/stores';
-import { cx } from '../lib/util';
+import { cx, plural } from '../lib/util';
+import { artFromList } from '../cards/printings';
 import { defaultDeckName, uniqueDeckName, type ImportedDeck, type SavedDeck } from './deckOps';
 import { hasVersion } from './formatVersion';
-import { EXPORT_STYLES, exportDeck, type ExportStyle } from './exportFormats';
+import { artSuffix, EXPORT_STYLES, exportDeck, type ExportStyle } from './exportFormats';
 import { leadersTitle, mainSize } from './leaders';
 import { shareUrl } from './shareLink';
 import { isSpellFactory } from './useDeckAnalysis';
@@ -363,6 +364,21 @@ function ReviewStep({
   const companion = model.companion ?? initialCompanion;
   const byHand = useMemo(() => handPlayed({ ...model.deck, companion }, lookup), [model.deck, companion, lookup]);
 
+  const cardKey = [...model.deck.commanders, ...model.deck.cards.map((c) => c.name)].join('\n');
+  const [listArt, setListArt] = useState<Record<string, ArtCode>>({});
+  const [useListArt, setUseListArt] = useState(true);
+  const artJob = useRef<Promise<Record<string, ArtCode>>>(Promise.resolve({}));
+  useEffect(() => {
+    if (!ready) return;
+    let live = true;
+    artJob.current = artFromList(parsed.printings, model.deck, lookup).catch(() => ({}));
+    void artJob.current.then((a) => live && setListArt(a));
+    return () => {
+      live = false;
+    };
+  }, [ready, parsed.printings, cardKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const artCount = Object.keys(listArt).length;
+
   const defaultName = useMemo(() => defaultDeckName({ ...model.deck, name: siteName || parsed.detectedName || '' }), [model.deck, siteName, parsed.detectedName]);
   const chosenName = (nameEdit ?? defaultName).trim() || 'Imported deck';
   const existing = mode === 'replace' && current ? existingNames.filter((n) => n !== current.name) : existingNames;
@@ -387,7 +403,10 @@ function ReviewStep({
   const { leader } = FORMATS[format];
 
   const nothing = ready && model.matched === 0;
-  const doImport = () => {
+  const [saving, setSaving] = useState(false);
+  const doImport = async () => {
+    setSaving(true);
+    const art = useListArt ? await Promise.race([artJob.current, new Promise<Record<string, ArtCode>>((r) => setTimeout(() => r({}), 4000))]) : {};
     const deck: ImportedDeck = {
       ...model.deck,
       name: finalName,
@@ -396,6 +415,7 @@ function ReviewStep({
       check: model.validation ? { ok: model.validation.ok, errors: model.validation.errors.length, at: Date.now() } : undefined,
       skipped: model.skipped,
       companion,
+      ...(Object.keys(art).length ? { art } : {}),
     };
     const parts = [`Imported ${model.matched}/${model.requested} cards`];
     if (model.unknownCount) parts.push(`${model.unknownCount} not found`);
@@ -491,6 +511,13 @@ function ReviewStep({
             </div>
           </div>
 
+          {artCount > 0 && (
+            <label className="row gap imp-section imp-art">
+              <input type="checkbox" checked={useListArt} onChange={(e) => setUseListArt(e.target.checked)} />
+              <span>Use the art this list names ({plural(artCount, 'card')}). You can change it per card later.</span>
+            </label>
+          )}
+
           {model.unknown.length > 0 && (
             <div className="imp-section">
               <div className="imp-label">Not found ({model.unknownCount})</div>
@@ -569,7 +596,7 @@ function ReviewStep({
         <button className="btn" onClick={onBack}>
           Back
         </button>
-        <button className="btn btn-primary" disabled={!ready || nothing} onClick={doImport}>
+        <button className="btn btn-primary" disabled={!ready || nothing || saving} onClick={() => void doImport()}>
           {mode === 'replace' && current ? 'Replace deck' : 'Import'} {ready && model.matched ? `${model.matched} cards` : ''}
         </button>
       </div>
@@ -583,10 +610,12 @@ function ignoredSummary(m: ReviewModel): string {
   return [...by.entries()].map(([k, v]) => `${ignoredLabel(k)} ${v}`).join(', ');
 }
 
-export async function copyShareLink(d: { name: string; format: DeckList['format']; commanders: string[]; cards: DeckList['cards']; companion?: string }): Promise<void> {
+export async function copyShareLink(d: { name: string; format: DeckList['format']; commanders: string[]; cards: DeckList['cards']; companion?: string; art?: DeckList['art'] }): Promise<void> {
   const toast = useToasts.getState().push;
   try {
-    const url = await shareUrl(d);
+    const lookup = cacheLookup();
+    const at = (n: string) => `${n}${artSuffix(d.art?.[lookup(n)?.id ?? ''])}`;
+    const url = await shareUrl({ ...d, commanders: d.commanders.map(at), cards: d.cards.map((c) => ({ ...c, name: at(c.name) })) });
     try {
       await navigator.clipboard.writeText(url);
       toast(`Share link copied (${Math.round(url.length / 100) / 10} KB). Anyone with it can import this deck.`, 'good');

@@ -11,6 +11,9 @@ npm test -w @commandery/carddb               # runs against the generated JSON (
 `npm run pictures -w @commandery/carddb` rewrites it from Scryfall's daily card file and rebuilds. Run it after moving Forge to
 a newer commit (a test fails until you do) or to pick up better scans.
 
+`printings.tsv` lists every official printing of each card and token, for the art picker. The same command rewrites it, and the build
+turns it into `data/generated/art/00.json` to `ff.json`. Run it after a new set to offer its art.
+
 Output goes to `data/generated/` (override with `CARDDB_OUT`). The build never aborts on a bad file; problems are
 collected as categorised warnings (printed, and stored in `meta.json`).
 

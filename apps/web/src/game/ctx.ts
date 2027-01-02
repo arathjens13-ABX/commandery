@@ -17,6 +17,8 @@ export interface GameCtxValue {
   /** Paying for attackers or blockers */
   paying?: Interaction['paying'];
   cardOf(o: CardView): CardDisplay;
+  /** Art this player chose */
+  artOf?(pid: PlayerId): Record<string, string> | undefined;
   onObjectClick(id: ObjectId): void;
   onPlayerClick(id: PlayerId): void;
   objectMenu(o: CardView): MenuItem[];

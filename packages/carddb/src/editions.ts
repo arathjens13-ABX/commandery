@@ -125,7 +125,16 @@ export function printingsOf(ed: EditionData, card: Pick<CardDef, 'name' | 'layou
   return [...new Set(names.map(normalizeName))].flatMap((k) => ed.printings.get(k) ?? []);
 }
 
-export function rankImagePrintings(ps: Printing[]): Printing[] {
+export type IsCrossover = (set: string, collector: string) => boolean;
+
+/** Universes Beyond: only when Magic has no paper printing of its own */
+function crossoverLast<P extends { set: string; setType: string; date: string; collector: string }>(ps: P[], isCrossover: IsCrossover, skip: (p: P) => boolean = () => false): (p: P) => number {
+  const today = new Date().toISOString().slice(0, 10);
+  const own = ps.some((p) => !NON_PAPER_TYPES.has(p.setType) && p.date <= today && !skip(p) && !isCrossover(p.set, p.collector));
+  return (p) => (own && isCrossover(p.set, p.collector) ? 1 : 0);
+}
+
+export function rankImagePrintings(ps: Printing[], isCrossover: IsCrossover): Printing[] {
   const tier = (p: Printing): number => {
     const good = !NON_PAPER_TYPES.has(p.setType);
     if (p.section === 'cards' && good && !['Collector_Edition', 'Boxed_Set', 'Promo'].includes(p.setType)) return 0;
@@ -138,9 +147,11 @@ export function rankImagePrintings(ps: Printing[]): Printing[] {
   const future = (p: Printing) => (p.date > today ? 1 : 0);
   const usual = ps.some((p) => p.section === 'cards' && ['C', 'U', 'R', 'L'].includes(p.rarity));
   const showcase = (p: Printing) => (usual && (p.rarity === 'M' || p.rarity === 'S') ? 1 : POOR_PICTURES[p.set.toLowerCase()]?.(p.collector) ? 1 : 0);
+  const crossover = crossoverLast(ps, isCrossover, (p) => p.section === 'rebalanced' || !!POOR_PICTURES[p.set.toLowerCase()]?.(p.collector));
   return [...ps].sort(
     (a, b) =>
       future(a) - future(b) ||
+      crossover(a) - crossover(b) ||
       showcase(a) - showcase(b) ||
       tier(a) - tier(b) ||
       collectorQuality(a.collector) - collectorQuality(b.collector) ||
@@ -149,13 +160,14 @@ export function rankImagePrintings(ps: Printing[]): Printing[] {
   );
 }
 
-export function rankTokenImages(ps: TokenPrinting[] | undefined): TokenPrinting[] {
+export function rankTokenImages(ps: TokenPrinting[] | undefined, isCrossover: IsCrossover): TokenPrinting[] {
   if (!ps?.length) return [];
   const today = new Date().toISOString().slice(0, 10);
   const future = (p: TokenPrinting) => (p.date > today ? 1 : 0);
+  const crossover = crossoverLast(ps, isCrossover);
   const good = ps.filter((p) => !NON_PAPER_TYPES.has(p.setType));
   const pool = good.length ? good : ps;
-  const by = (a: TokenPrinting, b: TokenPrinting) => future(a) - future(b) || (b.date || '').localeCompare(a.date || '') || a.set.localeCompare(b.set);
+  const by = (a: TokenPrinting, b: TokenPrinting) => future(a) - future(b) || crossover(a) - crossover(b) || (b.date || '').localeCompare(a.date || '') || a.set.localeCompare(b.set);
   return [...[...pool].sort(by), ...ps.filter((p) => !pool.includes(p)).sort(by)];
 }
 

@@ -1,5 +1,5 @@
 // Pure deck manipulation helpers (unit-tested).
-import { commandZoneSize, FORMATS, normalizeName, type ClientCard, type DeckList, type FormatId } from '@commandery/shared';
+import { commandZoneSize, FORMATS, normalizeName, readArtMap, type ClientCard, type DeckList, type FormatId } from '@commandery/shared';
 import { autoCategory } from './analysis';
 
 export interface SavedDeck extends DeckList {
@@ -22,6 +22,7 @@ export function readDeck(raw: unknown, id: string): SavedDeck | null {
   const lines = (v: unknown[]) =>
     (v as { name: string; count: number }[]).filter((c) => c && typeof c.name === 'string' && Number.isFinite(c.count) && c.count > 0).map((c) => ({ name: c.name.slice(0, 200), count: Math.max(1, Math.min(999, Math.trunc(c.count))) }));
   const src = r.source;
+  const art = readArtMap(r.art);
   const format: FormatId = typeof r.format === 'string' && Object.hasOwn(FORMATS, r.format) ? r.format : 'commander';
   return {
     id,
@@ -36,11 +37,12 @@ export function readDeck(raw: unknown, id: string): SavedDeck | null {
     ...(r.check && typeof r.check.ok === 'boolean' && typeof r.check.errors === 'number' ? { check: { ok: r.check.ok, errors: r.check.errors, at: Number(r.check.at) || 0 } } : {}),
     ...(Array.isArray(r.skipped) && r.skipped.length ? { skipped: lines(r.skipped) } : {}),
     ...(typeof r.companion === 'string' && r.companion ? { companion: r.companion.slice(0, 200) } : {}),
+    ...(Object.keys(art).length ? { art } : {}),
   };
 }
 
 export function toDeckList(d: SavedDeck): DeckList {
-  return { name: d.name, format: d.format, commanders: [...d.commanders], cards: d.cards.map((c) => ({ ...c })) };
+  return { name: d.name, format: d.format, commanders: [...d.commanders], cards: d.cards.map((c) => ({ ...c })), ...(d.art ? { art: d.art } : {}) };
 }
 
 export function deckSize(d: DeckList): number {

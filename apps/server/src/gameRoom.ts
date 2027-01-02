@@ -2,6 +2,7 @@ import { ladderKind, turnOwners, type BotLevel, type BotPace, type BotStep, type
 import type { Config } from './config.js';
 import type { Db, GameRow, StoredSeat } from './db.js';
 import type { EngineAdapter } from './engine/adapter.js';
+import { seatArt, showArt, type SeatArt } from './cards/art.js';
 import type { CardStore } from './cards/store.js';
 import type { Game, GameConfig, InputResult, RecordedInput } from './engine/types.js';
 import { sharedPace, worthAPause } from './botPace.js';
@@ -167,7 +168,7 @@ export class GameRoom {
     const game = adapter.createGame(config);
     const stored: StoredSeat[] = params.seats.map((s) => ({
       id: s.id, name: s.name, bot: s.bot, ...(s.level ? { level: s.level } : {}), userId: s.userId, preconId: s.preconId,
-      deck: { name: s.deck.name, format: s.deck.format, commanders: store.commanderNames(s.deck), cards: s.deck.cards },
+      deck: { name: s.deck.name, format: s.deck.format, commanders: store.commanderNames(s.deck), cards: s.deck.cards, ...(s.deck.art ? { art: s.deck.art } : {}) },
     }));
     db.insertGame({
       id, format: params.format, rated: rated ? 1 : 0, bracket: params.bracket, pod_size: params.seats.length, seed,
@@ -374,8 +375,9 @@ export class GameRoom {
   private ver(): number {
     return this.game.version() + this.vOff;
   }
+  private arts?: SeatArt;
   private viewFor(pid: PlayerId | null) {
-    const v = this.game.view(pid);
+    const v = showArt(this.game.view(pid), (this.arts ??= seatArt(this.seats)));
     if (!this.vOff && !this.randomDecks && !this.guided) return v;
     return { ...v, version: v.version + this.vOff, ...(this.guided ? { guided: true } : {}), ...(this.randomDecks ? { dealt: Object.fromEntries(this.seats.map((s) => [s.id, s.deck.name])) } : {}) };
   }

@@ -19,7 +19,12 @@ async function newest(page: Page): Promise<any> {
 const dialog = (page: Page) => page.getByRole('dialog', { name: /^Report / });
 /** Right-click like a person does */
 async function rightClick(page: Page, card: Locator): Promise<void> {
-  const b = (await card.boundingBox())!;
+  let b = (await card.boundingBox())!;
+  await expect.poll(async () => {
+    const was = b;
+    b = (await card.boundingBox())!;
+    return b.x === was.x && b.y === was.y;
+  }, { intervals: [150] }).toBe(true);
   await page.mouse.move(b.x + 40, b.y + 40);
   await page.waitForTimeout(400);
   await page.mouse.click(b.x + 40, b.y + 40, { button: 'right' });

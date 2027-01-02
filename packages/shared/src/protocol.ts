@@ -197,7 +197,7 @@ export interface SaveItem {
   at: number;
   data: unknown;
 }
-export const SAVE_KEY_RE = /^(deck:[A-Za-z0-9_-]{1,40}|set:[A-Za-z]{1,40}|pins|choice|bots)$/;
+export const SAVE_KEY_RE = /^(deck:[A-Za-z0-9_-]{1,40}|set:[A-Za-z]{1,40}|art:[0-9a-f]|pins|choice|bots)$/;
 export const SAVE_ITEM_MAX = 48 * 1024;
 export const PASSWORD_MIN = 6;
 export const PASSWORD_MAX = 200;

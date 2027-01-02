@@ -6,6 +6,7 @@ import { getCardService } from '../cards/service';
 import { useCardCache } from '../cards/store';
 import { CardFrame, displayFromClient } from '../components/CardFrame';
 import { ColorPips, ManaCost } from '../components/ManaCost';
+import { useArtPicker } from '../components/ArtPicker';
 import { deckHover } from '../components/Preview';
 import { isTouchLike, useCardSheet } from '../components/CardSheet';
 import { handPlayed, handPlayedTitle } from './byHand';
@@ -363,6 +364,14 @@ const loadPref = <T extends string>(k: string, d: T): T => {
   }
 };
 
+function ArtButton({ card, deck }: { card: ClientCard; deck: SavedDeck }) {
+  return (
+    <button className="btn btn-xs" title="Choose the art for this card" aria-label={`Choose art for ${card.name}`} onClick={() => useArtPicker.getState().open({ cardId: card.id, name: card.name, deckId: deck.id })}>
+      Art
+    </button>
+  );
+}
+
 export function CommanderBox({ deck, lookup, onFindPartner }: Pick<DeckPanelProps, 'deck' | 'lookup' | 'onFindPartner'>) {
   const store = useDecks();
   const isSpell = isSpellFactory(lookup, deck.format);
@@ -378,13 +387,14 @@ export function CommanderBox({ deck, lookup, onFindPartner }: Pick<DeckPanelProp
         {deck.commanders.map((n) => {
           const c = lookup(n);
           return (
-            <div key={n} className="deck-row cmd-row" {...deckHover(c ? displayFromClient(c) : null)}>
+            <div key={n} className="deck-row cmd-row" {...deckHover(c ? displayFromClient(c, 0, deck.art) : null)}>
               <span className="dr-count">★</span>
               <span className={cx('dr-name', !c && 'unknown')}>
                 {n} {isSpell(n) && <span className="badge">Signature spell</span>}
               </span>
               <ManaCost cost={c?.faces[0]?.manaCost} size="sm" />
               <SupportBadge level={c?.support} compact />
+              {c && <ArtButton card={c} deck={deck} />}
               <button className="btn btn-xs btn-step" onClick={() => store.removeCommander(deck.id, n)} aria-label={`Remove ${roleName(isSpell(n) ? 'spell' : 'leader', deck.format)} ${n}`}>
                 x
               </button>
@@ -438,8 +448,12 @@ export function DeckCards({ deck, lookup, onSetCommander, flash }: Pick<DeckPane
     const role = leaderRole(card, deck.format);
     useCardSheet.getState().open({
       card,
+      art: deck.art,
       actions: (
         <>
+          <button className="btn grow" onClick={() => useArtPicker.getState().open({ cardId: card.id, name: card.name, deckId: deck.id })}>
+            Choose art
+          </button>
           <button className="btn grow" onClick={() => store.removeCard(deck.id, name)}>
             Remove one
           </button>
@@ -462,7 +476,7 @@ export function DeckCards({ deck, lookup, onSetCommander, flash }: Pick<DeckPane
     const pairs = role === 'leader' && canPairTo(name);
     const legal = card ? legalityIn(card, deck.format) : 'legal';
     return (
-      <div key={name} onClick={touch ? () => inspect(name, card) : undefined} className={cx('deck-row', view === 'compact' && 'deck-row-compact', flash && normalizeName(flash) === normalizeName(name) && 'flash')} data-card={normalizeName(name)} {...deckHover(card ? displayFromClient(card) : null)}>
+      <div key={name} onClick={touch ? () => inspect(name, card) : undefined} className={cx('deck-row', view === 'compact' && 'deck-row-compact', flash && normalizeName(flash) === normalizeName(name) && 'flash')} data-card={normalizeName(name)} {...deckHover(card ? displayFromClient(card, 0, deck.art) : null)}>
         <span className="dr-count">{count}</span>
         <span className={cx('dr-name', !card && 'unknown')} title={!card ? 'Unknown card' : undefined}>
           {name}
@@ -478,6 +492,7 @@ export function DeckCards({ deck, lookup, onSetCommander, flash }: Pick<DeckPane
           <button className="btn btn-xs btn-step" onClick={() => store.addCard(deck.id, name, 1, max)} disabled={count >= max} aria-label={`Add one ${name}`}>
             +
           </button>
+          {card && <ArtButton card={card} deck={deck} />}
           {role && (
             <button className="btn btn-xs" title={pairs ? 'Add as partner / background' : `Make ${roleName(role, deck.format)}`} onClick={() => onSetCommander?.(name)}>
               {pairs ? 'Partner' : role === 'spell' ? 'Signature' : deck.format === 'oathbreaker' ? 'Oathbreaker' : 'Cmdr'}
@@ -516,8 +531,8 @@ export function DeckCards({ deck, lookup, onSetCommander, flash }: Pick<DeckPane
             {view === 'grid' ? (
               <div className="deck-grid">
                 {g.rows.map((r) => (
-                  <div key={r.name} className="deck-tile" onClick={touch ? () => inspect(r.name, r.card) : undefined} {...deckHover(r.card ? displayFromClient(r.card) : null)}>
-                    {r.card ? <CardFrame d={displayFromClient(r.card)} size="sm" /> : <div className="deck-tile-unknown">{r.name}</div>}
+                  <div key={r.name} className="deck-tile" onClick={touch ? () => inspect(r.name, r.card) : undefined} {...deckHover(r.card ? displayFromClient(r.card, 0, deck.art) : null)}>
+                    {r.card ? <CardFrame d={displayFromClient(r.card, 0, deck.art)} size="sm" /> : <div className="deck-tile-unknown">{r.name}</div>}
                     <div className="tile-name" title={r.name}>
                       {r.name}
                     </div>
@@ -526,6 +541,7 @@ export function DeckCards({ deck, lookup, onSetCommander, flash }: Pick<DeckPane
                         {r.count}x
                       </span>
                       <span className="tile-actions">
+                      {r.card && <ArtButton card={r.card} deck={deck} />}
                       <button className="btn btn-xs btn-step" onClick={() => store.removeCard(deck.id, r.name)} aria-label={`Remove one ${r.name}`}>
                         -
                       </button>

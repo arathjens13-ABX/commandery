@@ -1,3 +1,4 @@
+import type { ArtCode } from './art.js';
 import type { PickRule } from './pickRule.js';
 import type { CardFormat, Color } from './cards.js';
 
@@ -243,6 +244,8 @@ export interface GameView {
   version: number;
   result?: GameResult;
   dealt?: Record<PlayerId, string>;
+  /** Chosen art: owner, then card id */
+  art?: Record<PlayerId, Record<string, ArtCode>>;
   /** Guided first game: the coach is on and there is no clock */
   guided?: boolean;
 }
@@ -580,6 +583,8 @@ export interface DeckList {
   format: FormatId;
   commanders: string[];
   cards: { name: string; count: number }[]; // the 99 (excludes commanders)
+  /** Chosen art by card id */
+  art?: Record<string, ArtCode>;
 }
 
 export interface DeckValidation {

@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync as DatabaseSyncT, StatementSync } from 'node:sqlite';
-import type { BotLevel, FormatId, GameResult, LadderKind } from '@commandery/shared';
+import type { ArtCode, BotLevel, FormatId, GameResult, LadderKind } from '@commandery/shared';
 
 const require_ = createRequire(import.meta.url);
 const { DatabaseSync } = require_('node:sqlite') as typeof import('node:sqlite');
@@ -17,7 +17,7 @@ export interface LadderDbRow { user_id: string; name: string; rank: number; rati
 export interface PlayedRow { game_id: string; placement: number; commanders: string; ended_at: number; private: number; won: number; rating_before: number | null; rating_after: number | null }
 export interface StoredSeat {
   id: string; name: string; bot: boolean; level?: BotLevel; userId?: string; preconId?: string;
-  deck: { name: string; format: FormatId; commanders: string[]; cards: { name: string; count: number }[] };
+  deck: { name: string; format: FormatId; commanders: string[]; cards: { name: string; count: number }[]; art?: Record<string, ArtCode> };
 }
 export interface GameRow {
   id: string; format: string; rated: number; bracket: number | null; pod_size: number; seed: string; engine: string;

@@ -9,6 +9,7 @@ import { Modal } from './Modal';
 interface Sheet {
   card: ClientCard;
   actions?: ReactNode;
+  art?: Record<string, string>;
 }
 export const useCardSheet = create<{ sheet: Sheet | null; open(s: Sheet): void; close(): void }>((set) => ({
   sheet: null,
@@ -27,7 +28,7 @@ export function CardSheetHost() {
     <Modal title={c.name} onClose={close}>
       <div className="card-sheet">
         <div className="card-sheet-art">
-          <CardFrame d={displayFromClient(c)} size="lg" />
+          <CardFrame d={displayFromClient(c, 0, sheet.art)} size="lg" />
         </div>
         <pre className="card-sheet-text">{text}</pre>
         <div className="row gap wrap card-sheet-actions" onClick={close}>

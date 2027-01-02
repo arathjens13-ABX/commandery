@@ -5,6 +5,7 @@ import { ExplainHost } from './components/Explain';
 import { KeywordDialogHost } from './game/KeywordDialog';
 import { ReportHost } from './game/ReportCard';
 import { AccountButton, AccountHost } from './account/Account';
+import { ArtPickerHost } from './components/ArtPicker';
 import { CardSheetHost } from './components/CardSheet';
 import { Footer } from './components/Footer';
 import { Icon } from './components/Icon';
@@ -248,6 +249,7 @@ export function App() {
       <ReportHost />
       <AccountHost />
       <CardSheetHost />
+      <ArtPickerHost />
       <Toasts />
     </div>
   );

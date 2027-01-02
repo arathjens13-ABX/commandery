@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode } from 'react';
 import type { CardView, GameView } from '@commandery/shared';
-import { artCropUrl, useImageSet } from '../../cards/images';
+import { artCropUrl, useChosenRef, useImageSet } from '../../cards/images';
 import { artFocus } from '../../cards/artFocus';
 import type { CardDisplay } from '../../components/CardFrame';
 import { cx } from '../../lib/util';
@@ -16,9 +16,10 @@ type CardOf = (o: CardView) => CardDisplay;
 
 export function Art({ o, cardOf, className }: { o?: CardView; cardOf: CardOf; className?: string }) {
   const d = o && cardOf(o);
-  const set = useImageSet(d && !d.hidden ? d.image : undefined);
+  const ref = useChosenRef(d && !d.hidden ? d.image : undefined);
+  const set = useImageSet(ref && { ...ref, plain: true });
   const url = artCropUrl(set?.normal[o?.faceIndex ?? 0] ?? set?.normal[0]);
-  const f = artFocus(d?.image);
+  const f = artFocus(ref ?? undefined);
   return <span className={cx('ax-art', className)} style={url ? { backgroundImage: `url("${url}")`, backgroundPosition: `${f.x}% ${f.top}%` } : undefined} />;
 }
 

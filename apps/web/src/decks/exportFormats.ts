@@ -1,4 +1,4 @@
-import { normalizeName, zoneHeader, type ClientCard, type DeckList } from '@commandery/shared';
+import { artPrinting, normalizeName, zoneHeader, type ArtCode, type ClientCard, type DeckList } from '@commandery/shared';
 import { autoCategory } from './analysis';
 
 export type ExportStyle = 'plain' | 'moxfield' | 'archidekt';
@@ -18,7 +18,15 @@ export interface ExportOptions {
 
 type Lookup = (name: string) => ClientCard | undefined;
 
-function printing(card: ClientCard | undefined): { set: string; num: string } | null {
+/** " (CMM) 703" */
+export const artSuffix = (art: ArtCode | undefined): string => {
+  const [set, num] = art ? artPrinting(art).split('/') : [];
+  return set && num ? ` (${set.toUpperCase()}) ${num}` : '';
+};
+
+function printing(card: ClientCard | undefined, art?: ArtCode): { set: string; num: string } | null {
+  const [set, num] = art ? artPrinting(art).split('/') : [];
+  if (set && num) return { set, num };
   const i = card?.image;
   return i?.scryfallSet && i.collectorNumber && !i.borrowed ? { set: i.scryfallSet, num: i.collectorNumber } : null;
 }
@@ -32,7 +40,8 @@ export function exportDeck(deck: DeckList, lookup: Lookup, opts: ExportOptions):
   const withSet = style !== 'plain' && opts.setCodes !== false;
   const cat = !!opts.categories;
   const line = (name: string, count: number, tag?: string): string => {
-    const p = withSet ? printing(lookup(name)) : null;
+    const card = lookup(name);
+    const p = withSet ? printing(card, deck.art?.[card?.id ?? '']) : null;
     if (style === 'archidekt') {
       const base = `${count}x ${name}${p ? ` (${p.set.toLowerCase()}) ${p.num}` : ''}`;
       return tag ? `${base} [${tag}]` : base;

@@ -423,7 +423,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, textarea:focus-visi
 .result-tile { padding: 2px; border-radius: 6px; }
 .tile-name { width: var(--sw, 86px); font-size: 11px; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; margin-top: 2px; }
 .deck-tile { display: flex; flex-direction: column; width: var(--sw, 86px); }
-.tile-bar { display: flex; align-items: center; justify-content: space-between; gap: 2px; margin-top: 2px; }
+.tile-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px; margin-top: 2px; }
 .tile-count { position: static; background: #0008; padding: 0 5px; border-radius: 9px; color: #fff; font-size: 12px; font-weight: 700; }
 .tile-actions { position: static; display: flex; gap: 2px; }
 .play-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; text-align: left; white-space: normal; min-height: 56px; }
@@ -511,4 +511,40 @@ button:focus-visible, a:focus-visible, select:focus-visible, textarea:focus-visi
 @media (max-width: 759px) { .glance :is(thead, td:not(.on)) { display: none; } .glance .on { background: none; } }
 @media (max-width: 759px) {
   .first-deck .pick { display: grid; grid-template-columns: 128px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 14px; } .first-deck .pick-art { grid-row: 1 / 3; } .first-deck .pick-art small { font-size: 8.5px; padding: 1px 4px; } .first-deck .pick strong { margin-top: 4px; }
+}
+
+/* Art picker */
+.modal-backdrop:has(.art-picker) { backdrop-filter: none; }
+.art-picker { display: flex; flex-direction: column; gap: 10px; }
+.art-scope { align-self: flex-start; }
+.art-hint { margin: 0; color: var(--muted); }
+.art-clash { color: var(--text); background: var(--bg2); border-radius: var(--radius); padding: 8px 10px; }
+.art-body { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 20px; align-items: start; }
+.art-big { position: sticky; top: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.art-big > :is(img, .art-none) { width: 100%; aspect-ratio: 488 / 680; border-radius: 4.75% / 3.5%; }
+.art-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.art-filters { display: flex; flex-direction: column; gap: 8px; }
+.art-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.art-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 14px 12px; }
+.art-tile { display: flex; flex-direction: column; gap: 3px; padding: 5px; border: 2px solid transparent; border-radius: 10px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.art-tile:hover { background: var(--panel2); }
+.art-tile.on { border-color: var(--accent); background: var(--sel-bg); }
+.art-tile > :is(img, .art-none) { width: 100%; aspect-ratio: 488 / 680; border-radius: 4.75% / 3.5%; }
+.art-none { display: grid; place-items: center; background: var(--panel2); color: var(--muted); font-size: 12px; }
+.art-picker img { background: var(--panel2); }
+.art-set { font-size: 12.5px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
+.art-notes { font-size: 12px; line-height: 1.25; color: var(--muted); }
+.my-art { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 8px; margin: 8px 0; }
+.my-art li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.my-art-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.my-art-pick:hover { background: var(--panel2); }
+.my-art-pick img { width: 42px; aspect-ratio: 488 / 680; border-radius: 3px; flex: none; }
+.my-art-pick span { display: flex; flex-direction: column; min-width: 0; }
+.my-art-pick strong { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 700px) {
+  .art-body { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .art-big { position: static; flex-flow: row wrap; align-items: center; gap: 4px 10px; }
+  .art-big > :is(img, .art-none) { display: none; }
+  .art-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .art-scope .btn { flex: 1; } .art-scope { align-self: stretch; }
 }

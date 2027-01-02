@@ -10,6 +10,7 @@ import { Explain, ExplainButton } from '../components/Explain';
 import { BotSpeedPicker } from '../lobby/BotSpeed';
 import { stepTerm } from '../lib/glossary';
 import { AutoToggles } from '../game/AutoToggles';
+import { MyArtList } from '../components/MyArtList';
 import { AccountSettings } from '../account/AccountSettings';
 
 const STOP_STEPS: Step[] = ['upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'combatDamage', 'endCombat', 'main2', 'end'];
@@ -48,6 +49,18 @@ export function SettingsPage() {
             <option value="normal">Normal</option>
           </select>
         </label>
+      </section>
+
+      <section className="panel" id="card-art">
+        <h2>Card art</h2>
+        <label className="row gap">
+          <input type="checkbox" checked={s.othersArt} onChange={(e) => s.set({ othersArt: e.target.checked })} />
+          <span>
+            <strong>Show art other players chose</strong> - turn this off to see their cards in the usual art.
+          </span>
+        </label>
+        <h3>Your own picks</h3>
+        <MyArtList />
       </section>
 
       <section className="panel">

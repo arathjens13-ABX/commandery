@@ -3,7 +3,7 @@ import { FORMATS, type GameView, type ObjectId, type PlayerView } from '@command
 import { Explain, explains } from '../components/Explain';
 import { STOP_NOTE, stepTerm } from '../lib/glossary';
 import { artFocus, faceBackground } from '../cards/artFocus';
-import { useImageSet } from '../cards/images';
+import { useChosenRef, useImageSet } from '../cards/images';
 import { TABLE_THEMES, useSettings, type TableTheme } from '../lib/settings';
 import { cx, plural } from '../lib/util';
 import { CardTile } from './BFCard';
@@ -83,7 +83,8 @@ export function Portrait({ p, size }: { p: PlayerView; size: number }) {
   const cmd = p.commanders[0];
   const o = cmd?.objectId ? v.objects[cmd.objectId] : undefined;
   const d = o ? g.cardOf(o) : null;
-  const set = useImageSet(d && !d.hidden ? d.image : undefined);
+  const ref = useChosenRef(d && !d.hidden ? d.image : undefined);
+  const set = useImageSet(ref && { ...ref, plain: true });
   const url = set?.normal[0]?.replace('/normal/', '/art_crop/');
   const cols = p.commanders.flatMap((c) => (c.objectId ? (v.objects[c.objectId]?.colors ?? []) : []));
   const tints = [...new Set(cols)].map((c) => IDENTITY_TINT[c]).filter(Boolean) as string[];
@@ -91,7 +92,7 @@ export function Portrait({ p, size }: { p: PlayerView; size: number }) {
     tints.length > 1
       ? `conic-gradient(from 200deg, ${[...tints, tints[0]].join(', ')})`
       : `radial-gradient(circle at 35% 30%, ${tints[0] ?? '#9aa3ad'}, #14191b 78%)`;
-  const bg = url ? `${faceBackground(artFocus(d?.image))} no-repeat url("${url}"), ${plain}` : plain;
+  const bg = url ? `${faceBackground(artFocus(ref ?? undefined))} no-repeat url("${url}"), ${plain}` : plain;
   const initial = (cmd?.name ?? p.name).slice(0, 1).toUpperCase();
   return (
     <span className="wt-portrait" style={{ width: size, height: size, background: bg }} aria-hidden>

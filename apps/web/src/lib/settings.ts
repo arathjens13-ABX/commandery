@@ -48,6 +48,8 @@ export interface SettingsState {
   appTheme: AppTheme;
   colorLevel: ColorLevel;
   lightMode: LightMode;
+  /** Art other players chose for their cards */
+  othersArt: boolean;
   set(patch: Partial<Omit<SettingsState, 'set'>>): void;
 }
 
@@ -93,6 +95,7 @@ function readSettings(saved: Saved): SettingsData {
     playmats: PLAYMATS.includes(saved.playmats as Playmats) ? (saved.playmats as Playmats) : 'all',
     appTheme: savedTheme(APP_THEMES, saved.appTheme, saved.look),
     colorLevel: COLOR_LEVELS.includes(saved.colorLevel as ColorLevel) ? (saved.colorLevel as ColorLevel) : 'deck',
+    othersArt: saved.othersArt ?? true,
     lightMode: saved.lightMode === 'light' ? 'light' : 'dark',
     stops: Array.isArray(saved.stops?.myTurn) && Array.isArray(saved.stops.opponentsTurn) ? saved.stops : { myTurn: [...DEFAULT_STOPS.myTurn], opponentsTurn: [...DEFAULT_STOPS.opponentsTurn] },
   };
