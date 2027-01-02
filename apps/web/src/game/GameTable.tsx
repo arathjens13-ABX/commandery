@@ -76,7 +76,7 @@ export interface GameTableProps {
   onLeaveOut?(): void;
   /** Guided first game */
   onFinishGuided?(): void;
-  undo?: { state: { by: string; byName: string; waitingOn: string[]; waitingNames: string[]; expiresAt: number } | null; send(action: 'request' | 'allow' | 'deny' | 'cancel'): void } | null;
+  undo?: { state: { by: string; byName: string; waitingOn: string[]; waitingNames: string[]; expiresAt: number; back?: boolean } | null; send(action: 'request' | 'back' | 'allow' | 'deny' | 'cancel'): void } | null;
 }
 
 export function useIsPhone(): boolean {
@@ -297,6 +297,7 @@ export function GameTable(props: GameTableProps) {
         connected: clock?.connected[pid],
       };
     },
+    backToMain: !readOnly && !finished && props.undo && !props.undo.state ? () => props.undo!.send('back') : undefined,
     pickMode: attach ? { kind: 'attach', card: attach } : null,
     phone,
   };
@@ -361,7 +362,7 @@ export function GameTable(props: GameTableProps) {
       {u.by === you ? (
         <>
           <span>
-            <strong>Undo requested.</strong> Waiting for {u.waitingNames.join(', ')} to allow it.
+            <strong>{u.back ? 'Asked to go back to your main phase.' : 'Undo requested.'}</strong> Waiting for {u.waitingNames.join(', ')} to allow it.
           </span>
           <button className="btn btn-sm" onClick={() => props.undo!.send('cancel')}>
             Withdraw
@@ -370,7 +371,7 @@ export function GameTable(props: GameTableProps) {
       ) : (
         <>
           <span>
-            <strong>{u.byName}</strong> asks to take back their last action. The game rewinds to just before it.
+            <strong>{u.byName}</strong> {u.back ? 'asks to go back to their main phase, before attacking. What happened since then is undone.' : 'asks to take back their last action. The game rewinds to just before it.'}
           </span>
           {you && u.waitingOn.includes(you) ? (
             <span className="row gap">
@@ -409,7 +410,7 @@ export function GameTable(props: GameTableProps) {
         </span>
       )}
       {stillPlaying && props.undo && rated === false && !props.undo.state && (
-        <button className="btn btn-sm" onClick={() => props.undo!.send('request')} title="Ask the table to take back your last action (a choice, a pass or a table tool). Everyone else has to allow it.">
+        <button className="btn btn-sm" onClick={() => props.undo!.send('request')} title="Take back your last action (a choice, a pass or a table tool). Other people at the table have to allow it. Bots always do.">
           Undo
         </button>
       )}

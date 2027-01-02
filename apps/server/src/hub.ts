@@ -410,7 +410,7 @@ export class Hub {
         return this.ok(c, m);
       }
       case 'undo': {
-        if (typeof m.gameId !== 'string' || !['request', 'allow', 'deny', 'cancel'].includes(m.action as string)) return this.err(c, m, 'invalid', 'Malformed undo message.');
+        if (typeof m.gameId !== 'string' || !['request', 'back', 'allow', 'deny', 'cancel'].includes(m.action as string)) return this.err(c, m, 'invalid', 'Malformed undo message.');
         const room = this.rooms.get(m.gameId);
         if (!room) return this.err(c, m, 'not_found', this.restoring.has(m.gameId) ? COMING_BACK : 'No such game.');
         const r = room.undoAction(u.id, m.action);

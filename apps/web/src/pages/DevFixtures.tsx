@@ -1155,6 +1155,7 @@ export function DevFixturesPage() {
   if (fx4 && new URLSearchParams(location.search).get('sector') === '1') fx4 = { ...fx4, view: withSectors(fx4.view) };
   const demoSrc = typeof location !== 'undefined' && new URLSearchParams(location.search).get('src') === '1';
   const fx = fx4 && demoSrc && fx4.view.pending?.mine && fx4.view.you ? { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...fx4.view.pending.decision, sourceId: fx4.view.zones[fx4.view.you]?.hand.at(-1) } } } } : fx4;
+  const back = params.get('back') as 'now' | 'ask' | null;
   const ensure = useCardCache((s) => s.put);
   const loadSample = () => {
     setCardService(new LocalService(SAMPLE_CARDS, 'sample'));
@@ -1182,7 +1183,8 @@ export function DevFixturesPage() {
         <GameTable
           key={fx.name}
           rated={new URLSearchParams(location.search).has('rated') ? new URLSearchParams(location.search).get('rated') === '1' : null}
-          view={fx.view}
+          view={back ? { ...fx.view, backToMain: back } : fx.view}
+          undo={back ? { state: null, send: (a) => console.log('[fixture undo]', a) } : null}
           log={fx.view.log}
           onInput={(i) => {
             // eslint-disable-next-line no-console

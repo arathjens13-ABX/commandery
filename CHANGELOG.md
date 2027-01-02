@@ -5,6 +5,13 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Back to main phase
+- **"Back to main phase"** takes you out of combat in one press, with everything as it was when you left your first main phase. It is there until you confirm your attackers.
+- **Against bots** it always works at once. With other people it works at once if nothing has happened since. After a trigger, a response or a change made by hand, the button says "Ask to go back to main phase" and the table has to allow it.
+- **Rated games** don't have it, the same as Undo.
+- **Undo has no 10-second wait** when you only play bots.
+- **Undo no longer brings back** a player who conceded after the move being undone.
+
 ### Bot speed and step by step
 - **Pick how fast bots play:** Fast, Normal (as before), Relaxed or Step by step. It is next to the bot difficulty everywhere you start a bot game, in Settings, and in the table menu during a game.
 - **Step by step** stops after each bot play, shows the card and what happened, and waits for Next or Space. "Play out turn" skips to the end of that turn. You are still asked whenever you can act.

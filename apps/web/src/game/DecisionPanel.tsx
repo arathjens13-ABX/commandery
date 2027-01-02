@@ -131,6 +131,17 @@ function CombatCostRow({ cost }: { cost: CombatCost }) {
   );
 }
 
+function BackToMain() {
+  const g = useGame();
+  const how = g.view.backToMain;
+  if (!how || !g.backToMain) return null;
+  return (
+    <button type="button" className="btn back-to-main" data-peek="" onClick={g.backToMain} title={how === 'ask' ? 'Something has happened since you left your main phase, so the other players have to allow it' : 'Leave combat and go back to your first main phase, as it was'}>
+      {how === 'ask' ? 'Ask to go back to main phase' : 'Back to main phase'}
+    </button>
+  );
+}
+
 function Shell({ title, hint, children, kind, peek = true, windowed }: { title: string; hint?: string; children?: React.ReactNode; kind: string; peek?: boolean; windowed?: boolean }) {
   const g = useGame();
   const compactDefault = g.phone && !g.landscape && peek;
@@ -167,6 +178,7 @@ function Shell({ title, hint, children, kind, peek = true, windowed }: { title: 
         {!windowed && <WhyRow title={title} />}
         {says && says !== why?.text && <div className="pick-rest" data-peek=""><GameText text={says} /></div>}
         {children}
+        {!windowed && kind !== 'priority' && kind !== 'attackers' && <BackToMain />}
       </div>
     </div>
   );
@@ -184,6 +196,7 @@ export function DecisionPanel({ view, ix, respond, openHand }: { view: GameView;
         <span className="spinner" /> <span>{p.mine ? 'Working...' : <GameText text={readablePrompt(p.prompt)} />}</span>
         {!p.mine && view.resolving && <span>for <b>{view.resolving.name}</b></span>}
         {!p.mine && !p.prompt.includes(playerName(view, p.player)) && <span className="muted small">&nbsp;({playerName(view, p.player)})</span>}
+        <BackToMain />
       </div>
     );
   }
@@ -374,6 +387,7 @@ function PriorityPanel({ d, title, ix, respond }: { d: DecisionOf<'priority'>; t
         {pa.plain && <ActionButton key={pa.plain.id} a={pa.plain} onGo={() => pass(pa.plain!)} keyHint={keyHint(pa.plain)} hero={!picking} leadsTo={passOutcome(g.view)} />}
         {free.filter(isRepeat).map((a) => <ActionButton key={a.id} a={{ ...a, costText: '' }} onGo={() => go(a)} leadsTo={`Each time: ${a.costText}`} />)}
         {free.filter((a) => a !== pa.plain && a !== pa.group && !isRepeat(a)).map((a) => <ActionButton key={a.id} a={a} onGo={() => go(a)} keyHint={keyHint(a)} />)}
+        <BackToMain />
         {!d.manualAllowed && <span className="muted small">(manual tools unavailable)</span>}
       </div>
       {sel && (
@@ -440,6 +454,7 @@ function AttackersPanel({ d, title, ix, respond, view }: { d: DecisionOf<'declar
         <button className="btn" onClick={() => ix.patch(() => ({ attacks: {}, atkPick: null }))} disabled={!n}>
           Clear
         </button>
+        <BackToMain />
       </div>
       <ul className="plain-list small pick-list">
         {d.attackers.map((a) => {

@@ -287,10 +287,11 @@ class Connection {
         useGames.getState().applyUndo(msg.gameId, msg.state, msg.outcome === 'done');
         const me = useSession.getState().user?.name;
         const text =
-          msg.outcome === 'done' ? (msg.who === me ? 'Your last action was undone.' : `${msg.who} took back their last action.`)
-          : msg.outcome === 'denied' ? `${msg.who === me ? 'You' : msg.who} declined the undo request.`
-          : msg.outcome === 'expired' ? 'The undo request ran out of time.'
-          : msg.outcome === 'cancelled' ? 'The undo request was withdrawn.'
+          msg.outcome === 'done' && msg.back ? (msg.who === me ? 'You are back in your main phase.' : `${msg.who} went back to their main phase.`)
+          : msg.outcome === 'done' ? (msg.who === me ? 'Your last action was undone.' : `${msg.who} took back their last action.`)
+          : msg.outcome === 'denied' ? `${msg.who === me ? 'You' : msg.who} declined ${msg.back ? 'going back to the main phase' : 'the undo request'}.`
+          : msg.outcome === 'expired' ? `The ${msg.back ? 'request to go back' : 'undo request'} ran out of time.`
+          : msg.outcome === 'cancelled' ? `The ${msg.back ? 'request to go back' : 'undo request'} was withdrawn.`
           : null;
         if (text) useToasts.getState().push(text, 'info');
         break;

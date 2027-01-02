@@ -52,6 +52,8 @@ export interface Game {
   result(): GameResult | null;
   log(viewer: PlayerId | null): LogEntry[];
   inputLog(): RecordedInput[];
+  /** Where the active player left main phase 1, until attackers are declared */
+  mainExit?(): { player: PlayerId; at: number; quiet: boolean } | null;
   version(): number;
   digest(): string;
 }
