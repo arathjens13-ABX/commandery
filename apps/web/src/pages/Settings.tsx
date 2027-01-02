@@ -1,6 +1,7 @@
 import { SoundPicker } from '../components/SoundPicker';
 import { ThemePicker } from '../game/WarTable';
 import { PlaymatPicker } from '../components/PlaymatPicker';
+import { LanePicker } from '../game/laneFold';
 import { ActionStylePicker } from '../components/ActionStylePicker';
 import { AppThemePicker, LookSwitches } from '../components/AppThemePicker';
 import { DEFAULT_STOPS, type Step } from '@commandery/shared';
@@ -144,6 +145,8 @@ export function SettingsPage() {
         <label className="row gap">
           <input type="checkbox" checked={s.expandActive} onChange={(e) => s.set({ expandActive: e.target.checked })} /> Widen the active opponent's board: on an opponent's turn their play area gets wider and the others narrower
         </label>
+        <LanePicker />
+        <p className="muted small">The column on the right of the table holds the stack, the chat and your choices. Folded, it slides in when you have something to do. Press C at the table to switch. Phones and upright tablets keep their own layout.</p>
         <p className="muted small">While the game is waiting on you and the tab is in the background, its title changes to "Your move".</p>
       </section>
     </div>

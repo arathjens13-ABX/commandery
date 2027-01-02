@@ -237,3 +237,25 @@ body:has(.table-root) .toasts { top: 112px; right: auto; bottom: auto; left: cal
 .may-list .btn { margin-left: auto; }
 .may-why { font-weight: 600; }
 .modal .tag-badge { white-space: normal; line-height: 1.3; font-size: 12px; font-weight: 700; }
+
+/* folded chat, folded column */
+.nx-tabs .nx-fold { display: grid; place-items: center; width: 32px; height: 30px; margin-left: 2px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--wt-dim); cursor: pointer; } .nx-tabs .nx-fold:hover { background: var(--wt-btn); color: var(--wt-ink); } .nx-tabs > .wt-rail { margin-left: auto; }
+.nx .lane-btn { display: inline-flex; align-items: center; padding-inline: 8px; }
+.nx-lane .nx-folded { flex: none; min-height: 0; order: 9; }
+.nx-folded > button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 4px 10px; cursor: pointer; font: 400 13px/1.3 var(--font); color: var(--wt-dim); } .nx-folded > button:hover { background: var(--wt-btn); color: var(--wt-ink); } .nx-folded > button:focus-visible { outline: 2px solid var(--nx-you); outline-offset: -2px; border-radius: var(--nx-r); }
+.nx-folded svg { flex: none; } .nx-latest { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: nx-just .25s ease-out; } .nx-latest .nx-link { cursor: inherit; text-decoration: none; } .nx-folded .nx-missed { flex: none; margin: 0; }
+.nx-fold-chat.nx-feed-folded .nx-stack { flex: 1 1 auto; max-height: none; } .nx-fold-chat.nx-feed-folded .nx-lane .wt-dock { max-height: 64%; flex-shrink: 0; } .nx-fold-chat.nx-feed-folded .nx-lane .nx-going { max-height: 34%; }
+
+.table-root.nx-fold-column { position: relative; grid-template-areas: 'top top' 'boards boards' 'hand lane'; }
+.nx-fold-column .nx-seat-me.nx-seat { padding-right: calc(var(--nx-lane) + 17px); }
+.nx-fold-column .nx-lane { grid-row: 2 / 4; grid-column: 2; position: relative; z-index: 11; align-self: end; max-height: var(--lane-room, 60%); padding: 8px 0 0; pointer-events: none; }
+.nx-fold-column .nx-lane > * { transition: opacity .18s ease-out, translate .18s ease-out, visibility 0s .18s; opacity: 0; translate: 48px 0; visibility: hidden; pointer-events: auto; }
+.nx-fold-column.nx-lane-in .nx-lane > *, .nx-fold-column .nx-lane > .nx-folded { opacity: 1; translate: none; visibility: visible; transition-delay: 0s; }
+.nx-fold-column .nx-lane:has(.modal-backdrop) { z-index: auto; } .nx-fold-column.nx-lane-in .nx-lane > :has(.modal-backdrop) { transition: none; }
+.nx-fold-column .nx-lane .nx-stack { max-height: none; min-height: 96px; flex-shrink: 1000; } .nx-fold-column .nx-stack:not(:has(.nx-top)) { display: none; }
+.nx-fold-column .nx-lane .wt-dock { max-height: none; flex-shrink: 1; } .nx-fold-column .nx-lane .nx-going { flex-shrink: 0; max-height: 92px; }
+.nx-fold-column:not(.nx-feed-folded) .nx-lane { height: var(--lane-room, 60%); } .nx-fold-column .nx-lane .vp { max-height: 120px; }
+.nx:not(.wt-motion) .nx-lane > *, .nx:not(.wt-motion) .nx-latest { transition: none; animation: none; } @media (prefers-reduced-motion: reduce) { .nx-lane > *, .nx-latest { transition: none !important; animation: none; } }
+body:has(.nx-fold-column) .toasts { left: 50%; }
+@media (max-height: 820px) { .nx-fold-column .nx-stack header { display: none; } .nx-fold-column .nx-top { grid-template-columns: 44px minmax(0, 1fr); --sw: 44px; --sh: 62px; } .nx-fold-column .nx-top .card-sm { width: 44px; height: 62px; } .nx-fold-column .nx-top > :is(.nx-top-rules, .nx-aim, .nx-tool) { order: 2; } .nx-fold-column .nx-top > .nx-all { order: 1; } }
+.nx-fold-column .nx-stack { padding: 4px; border-radius: var(--nx-r); background: var(--wt-panel-solid); }

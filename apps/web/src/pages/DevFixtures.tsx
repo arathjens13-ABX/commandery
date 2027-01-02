@@ -1009,6 +1009,16 @@ export function DevFixturesPage() {
     return () => clearTimeout(t);
   }, [demoPlay]);
   let fx4 = fx3 && demoMotion && motionStep === 1 ? { ...fx3, view: withDemoAftermath(fx3.view) } : fx3;
+  const demoCome = params.get('come') === '1';
+  const [come, setCome] = useState(0);
+  const [talk, setTalk] = useState(0);
+  useEffect(() => {
+    const on = new URLSearchParams(location.search);
+    const ts = on.get('come') === '1' ? [2000, 4500].map((ms, i) => setTimeout(() => setCome(i + 1), ms)) : [];
+    const say = () => setTalk((n) => n + 1);
+    window.addEventListener('fixture-talk', say);
+    return () => { ts.forEach(clearTimeout); window.removeEventListener('fixture-talk', say); };
+  }, []);
   const demoStats = params.get('stats') === '1';
   const [statStep, setStatStep] = useState(0);
   useEffect(() => {
@@ -1063,6 +1073,10 @@ export function DevFixturesPage() {
   if (fx4 && params.get('plan') === '1' && fx4.view.pending?.mine && fx4.view.pending.decision.kind === 'payMana' && 'sources' in fx4.view.pending.decision) {
     const d = fx4.view.pending.decision;
     fx4 = { ...fx4, view: { ...fx4.view, pending: { ...fx4.view.pending, decision: { ...d, autoPlan: d.sources.slice(0, 2).map((x) => ({ id: x.id, ability: x.ability, option: 0 })) } } } };
+  }
+  if (fx4 && demoCome && come !== 1) {
+    const bob = fx4.view.players.find((p) => p.id !== fx4!.view.you)!;
+    fx4 = { ...fx4, view: { ...fx4.view, pending: { player: bob.id, kind: 'priority', prompt: `${bob.name} has priority`, mine: false } as GameView['pending'] } };
   }
   const extraSources = Number(params.get('sources') ?? 0);
   if (fx4 && extraSources > 0 && fx4.view.pending?.mine && fx4.view.pending.decision.kind === 'payMana' && 'sources' in fx4.view.pending.decision) {
@@ -1189,7 +1203,7 @@ export function DevFixturesPage() {
             console.log('[fixture input]', JSON.stringify(i));
             setOut((o) => [i, ...o].slice(0, 6));
           }}
-          chatLines={[{ from: 'Alice', text: 'good luck', ts: 0 }]}
+          chatLines={[{ from: 'Alice', text: 'good luck', ts: 0 }, ...['hello from Bob', 'still there?'].slice(0, talk).map((text) => ({ from: 'Bob', text, ts: 0 }))]}
           onChat={(t) => console.log('[fixture chat]', t)}
           header={
             <div className="dev-out mono small" title="Last inputs (also in the console)">

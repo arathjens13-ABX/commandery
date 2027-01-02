@@ -16,6 +16,7 @@ import { AutoToggles } from './AutoToggles';
 import { PresetsPanel } from './Presets';
 import { ImagesToggle } from '../components/ImageControls';
 import { useGameMaybe } from './ctx';
+import { LanePicker, useCanFold } from './laneFold';
 import { BOT_PACE_INFO, BotSpeedPicker } from '../lobby/BotSpeed';
 
 const STOP_STEPS: Step[] = ['upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'combatDamage', 'main2', 'end'];
@@ -32,6 +33,7 @@ export function TableMenu({ onConcede, onLeave, canPlay, coach, pace }: { pace?:
   const pacing = useSettings((s) => s.pacingMs);
   const botPace = useSettings((s) => s.botPace);
   const g = useGameMaybe();
+  const canFold = useCanFold();
   const stops = useSettings((s) => s.stops);
   const autoConfirm = useSettings((s) => s.autoConfirm);
   const confirmPass = useSettings((s) => s.confirmPass);
@@ -120,6 +122,7 @@ export function TableMenu({ onConcede, onLeave, canPlay, coach, pace }: { pace?:
           <label className="row gap small">
             <input type="checkbox" checked={expandActive} onChange={(e) => set({ expandActive: e.target.checked })} /> Widen the board of whoever's turn it is
           </label>
+          {!g?.phone && canFold && <LanePicker />}
           {coach && (
             <label className="row gap small">
               <input type="checkbox" checked={!coach.hidden} onChange={(e) => coach.setHidden(!e.target.checked)} /> Show the coach
