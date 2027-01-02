@@ -66,7 +66,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
       const step = page.locator(size.width < 500 ? '.ph-bar' : '[aria-current=step]').first();
       for (let i = 0; i < 2; i++) {
         await expect(d).toContainText('Declare attackers');
-        await shot(page, `game-${size.width}`);
+        if (!i) await shot(page, `game-${size.width}`);
         await button(page).click();
         await expect(page.getByText('You are back in your main phase.').first()).toBeVisible();
         await expect(step).toHaveText(/Main 1/);
