@@ -21,7 +21,9 @@ async function untilStep(page: Page) {
     if (await next(page).isVisible()) return;
     const d = decision(page);
     const b = d.getByRole('button', { name: /^(Pass priority|Yes, pass|No attackers|No blocks|Auto pay|Done|OK|Confirm)/ });
-    if (await b.count()) await b.first().click({ timeout: 1500 }).catch(() => {});
+    const pick = page.locator('.modal-backdrop .btn-primary:enabled').first();
+    if (await pick.isVisible()) await pick.click({ timeout: 1500 }).catch(() => {});
+    else if (await b.count()) await b.first().click({ timeout: 1500 }).catch(() => {});
     else if (await page.locator('.tile.hl-legal').count()) {
       await page.locator('.tile.hl-legal').first().click({ timeout: 1500 }).catch(() => {});
       await d.locator('.btn-primary').first().click({ timeout: 1500 }).catch(() => {});
@@ -96,9 +98,10 @@ for (const [size, viewport] of Object.entries({ computer: { width: 1440, height:
     await expect(step(page).locator('.step-line').first()).not.toHaveText('');
     await expect(next(page)).toBeInViewport({ ratio: 1 });
     const steps = () => msgs.filter((m) => m.t === 'botStep');
-    const text = await step(page).innerText();
+    const says = step(page).locator('.step-says');
+    const text = await says.innerText();
     await page.waitForTimeout(700);
-    expect(await step(page).innerText()).toBe(text);
+    expect(await says.innerText()).toBe(text);
     await next(page).click();
     await expect.poll(() => steps().length).toBe(1);
 
@@ -106,8 +109,13 @@ for (const [size, viewport] of Object.entries({ computer: { width: 1440, height:
     await shot(page, `${size}-2`);
     const answers = () => msgs.filter((m) => m.t === 'game' && m.input?.type === 'respond').length;
     const before = answers();
-    await page.keyboard.press('Space');
-    await page.keyboard.press('Space');
+    await page.waitForTimeout(400);
+    await page.evaluate(async () => {
+      const space = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true }));
+      space();
+      await new Promise((r) => setTimeout(r, 200));
+      space();
+    });
     await expect.poll(() => steps().length).toBe(2);
     expect(answers()).toBe(before);
     expect(steps().map((m) => m.go)).toEqual(['next', 'next']);

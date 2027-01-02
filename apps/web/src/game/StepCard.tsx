@@ -17,11 +17,13 @@ import { condenseLog, type FeedEvent } from './stackGroups';
 
 const GOING_MS = 1500;
 const SETTLE_MS = 600;
+const DOUBLE_MS = 350;
 const LINES = 5;
 
 /** The step to show. After Next it stays, greyed, until something new comes */
 export function useStep(view: GameView, step: BotStep | undefined, on: boolean, send?: (id: number, go: 'next' | 'turn') => void) {
   const [sent, setSent] = useState<BotStep | null>(null);
+  const sentAt = useRef(0);
   const playing = on && view.status === 'playing';
   const waiting = playing && !view.pending?.mine;
   const live = (waiting || (playing && step && step.turn !== view.turn)) && step && step.player === view.you && step.id !== sent?.id ? step : null;
@@ -47,7 +49,8 @@ export function useStep(view: GameView, step: BotStep | undefined, on: boolean, 
     shown: shown ? { step: shown, going: !live } : null,
     settling,
     go: (how: 'next' | 'turn') => {
-      if (!live) return;
+      if (!live || (how === 'next' && Date.now() - sentAt.current < DOUBLE_MS)) return;
+      sentAt.current = Date.now();
       setSent(live);
       send?.(live.id, how);
     },
