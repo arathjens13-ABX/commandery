@@ -41,6 +41,7 @@ export const SHORTCUT_HELP: { keys: string; what: string }[] = [
   { keys: 'T', what: 'Tap or untap the permanent under the pointer' },
   { keys: 'U', what: 'Untap all your permanents' },
   { keys: 'G / X', what: 'Look through your graveyard / exile' },
+  { keys: 'C', what: 'Fold the chat, then the whole column, then open both' },
   { keys: 'R', what: 'Report the card under the pointer' },
 ];
 

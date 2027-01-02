@@ -13,6 +13,8 @@ export const COLOR_LEVELS = ['off', 'deck', 'full'] as const;
 export type ColorLevel = (typeof COLOR_LEVELS)[number];
 export const PLAYMATS = ['all', 'mine', 'off'] as const;
 export type Playmats = (typeof PLAYMATS)[number];
+export const LANE_MODES = ['open', 'chat', 'column'] as const;
+export type LaneMode = (typeof LANE_MODES)[number];
 export type LightMode = 'dark' | 'light';
 
 export interface SettingsState {
@@ -38,6 +40,8 @@ export interface SettingsState {
   /** Play areas */
   boardLayout: 'zones' | 'compact';
   expandActive: boolean;
+  /** Right-hand column */
+  lane: LaneMode;
   /** Saved table presets (see lib/presets.ts). */
   presets: TablePreset[];
   presetByCommander: Record<string, string>;
@@ -87,6 +91,7 @@ function readSettings(saved: Saved): SettingsData {
     botPace: BOT_PACES.includes(saved.botPace as BotPace) ? (saved.botPace as BotPace) : 'normal',
     boardLayout: saved.boardLayout === 'compact' ? 'compact' : 'zones',
     expandActive: saved.steadyBoards === STEADY_BOARDS && saved.expandActive === true,
+    lane: LANE_MODES.includes(saved.lane as LaneMode) ? (saved.lane as LaneMode) : 'open',
     presets: Array.isArray(saved.presets) ? saved.presets.filter((p) => p && typeof p.name === 'string' && p.data) : [],
     presetByCommander: saved.presetByCommander && typeof saved.presetByCommander === 'object' ? saved.presetByCommander : {},
     tableTheme: savedTheme(TABLE_THEMES, saved.tableTheme, saved.look),
@@ -107,7 +112,7 @@ export const useSettings = create<SettingsState>((set, get) => ({
 }));
 onOtherTab(KEY, () => useSettings.setState(readSettings(loadJSON<Saved>(KEY, {}))));
 
-export const DEVICE_SETTINGS: readonly (keyof SettingsData)[] = ['textOnly', 'imageSize', 'sound', 'soundOn', 'soundSet', 'volume'];
+export const DEVICE_SETTINGS: readonly (keyof SettingsData)[] = ['textOnly', 'imageSize', 'sound', 'soundOn', 'soundSet', 'volume', 'lane'];
 
 export function applySavedSettings(patch: Record<string, unknown>): void {
   const { set, ...cur } = useSettings.getState();

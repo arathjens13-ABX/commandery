@@ -66,11 +66,11 @@ export function TargetArrows() {
       setLines(out);
     };
     measure();
-    const t = setTimeout(measure, 120);
+    const t = [120, 320].map((ms) => setTimeout(measure, ms));
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', measure, true);
     return () => {
-      clearTimeout(t);
+      t.forEach(clearTimeout);
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', measure, true);
     };

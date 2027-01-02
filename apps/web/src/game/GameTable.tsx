@@ -48,6 +48,7 @@ import { HitFx } from './HitFx';
 import { EffectsPanel, EffectsStrip } from './InEffect';
 import { useJustNow } from './justNow';
 import { NowStrip, Seat, SourceGlow, StackBar, StackLane, TableFeed, useLastCast } from './LaneTable';
+import { LaneButton, useCanFold, useLaneMode, useLaneRoom, useLaneShown } from './laneFold';
 import { passActions } from './helpers';
 import { deckColor, usePageTone } from '../lib/deckColor';
 import { identityOf, useCommanderCards } from '../lobby/visuals';
@@ -216,6 +217,16 @@ export function GameTable(props: GameTableProps) {
   const seen = useSeenCards(view);
   const lastCast = useLastCast(view);
   const justNow = useJustNow(view);
+  const laneMode = useLaneMode();
+  const canFold = useCanFold();
+  const setSetting = useSettings((s) => s.set);
+  const [peek, setPeek] = useState(false);
+  useEffect(() => { setPeek(false); setPanel(null); }, [laneMode]);
+  const laneShown = useLaneShown(!!decision || !!step.shown || !!view.stack.length || !!view.resolving || !!lastCast || peek || !!panel || (coach.on && !coach.hidden));
+  useLaneRoom(seatsRef, !phone && laneMode === 'column');
+  const folded = !phone && laneMode !== 'open' && !peek && !panel;
+  const foldFeed = () => { if (laneMode === 'open') setSetting({ lane: 'chat' }); setPeek(false); setPanel(null); };
+  const unfoldFeed = () => (laneMode === 'chat' ? setSetting({ lane: 'open' }) : setPeek(true));
   const lifeHistory = useLifeHistory(view);
   const [localPing, setLocalPing] = useState<{ id: ObjectId; n: number } | null>(null);
   mark.current = mark.current ? advanceMark(mark.current, mineId, logMax) : initMark(logMax);
@@ -426,6 +437,7 @@ export function GameTable(props: GameTableProps) {
       )}
       {!phone && <ReportButton />}
       <SoundButton />
+      {!phone && <LaneButton />}
       {menu}
     </div>
   );
@@ -443,7 +455,10 @@ export function GameTable(props: GameTableProps) {
       label={props.chatLabel}
       onSend={props.onChat}
       onPing={(id) => setLocalPing({ id, n: Date.now() })}
-      onTab={() => setPanel(null)}
+      onTab={() => { if (panel && laneMode !== 'open') unfoldFeed(); setPanel(null); }}
+      folded={folded}
+      onFold={!phone && canFold ? foldFeed : undefined}
+      onUnfold={unfoldFeed}
       extra={<SideRail open={panel === 'effects' ? null : panel} onOpen={setPanel} seenCount={seen.length} player={!readOnly && !!you} />}
       extraBody={panel === 'effects' ? <EffectsPanel /> : panel === 'seen' ? <SeenPanel seen={seen} /> : panel === 'stats' ? <StatsPanel v={view} history={lifeHistory} /> : panel === 'tools' ? phone ? <ManualToolbar /> : <TableKit /> : undefined}
     />
@@ -548,7 +563,7 @@ export function GameTable(props: GameTableProps) {
 
   return (
     <GameCtx.Provider value={ctx}>
-      <div className={cx('table-root', 'wt', 'nx', motionOn && 'wt-motion', attach && 'picking-attach', decision && 'my-move', step.settling && 'step-settling')} data-wt-theme={tableTheme} data-opps={opps.length} style={tableTheme === 'commander' ? (commanderThemeVars(view) as CSSProperties) : undefined}>
+      <div className={cx('table-root', 'wt', 'nx', motionOn && 'wt-motion', attach && 'picking-attach', decision && 'my-move', step.settling && 'step-settling', laneMode !== 'open' && `nx-fold-${laneMode}`, laneShown && 'nx-lane-in', folded && 'nx-feed-folded')} data-wt-theme={tableTheme} data-opps={opps.length} style={tableTheme === 'commander' ? (commanderThemeVars(view) as CSSProperties) : undefined}>
         <div className="nx-topbar wt-top">
           <PhaseBar view={view} />
           {topButtons}

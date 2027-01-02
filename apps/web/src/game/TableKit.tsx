@@ -9,6 +9,7 @@ import { loadJSON, saveJSON } from '../lib/storage';
 import { cx } from '../lib/util';
 import type { GameCtxValue } from './ctx';
 import { useGame } from './ctx';
+import { cycleLane } from './laneFold';
 import { TokenPicker } from './ManualTools';
 import { RATED_WHY } from './manualRules';
 
@@ -180,7 +181,7 @@ export function TableKit() {
 }
 
 // ------------------------------------------------------------------ hotkeys ----
-export type TableKey = 'draw' | 'tap' | 'untapAll' | 'graveyard' | 'exile' | 'report';
+export type TableKey = 'draw' | 'tap' | 'untapAll' | 'graveyard' | 'exile' | 'report' | 'lane';
 export function mapTableKey(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }, typing: boolean): TableKey | null {
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return null;
   switch (e.key.toLowerCase()) {
@@ -190,6 +191,7 @@ export function mapTableKey(e: { key: string; ctrlKey?: boolean; metaKey?: boole
     case 'g': return 'graveyard';
     case 'x': return 'exile';
     case 'r': return 'report';
+    case 'c': return 'lane';
     default: return null;
   }
 }
@@ -210,6 +212,7 @@ export function runTableKey(k: TableKey, g: GameCtxValue): boolean {
     g.report(o ? { name: o.name ?? 'Face-down card', cardId: o.cardId, objectId: o.id } : null);
     return true;
   }
+  if (k === 'lane') return cycleLane();
   const me = g.you;
   if (!me || g.readOnly) return false;
   switch (k) {

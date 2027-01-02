@@ -5,6 +5,12 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### More room at the table
+- **Fold the chat**: the arrow in its corner shrinks the chat and log to one line with the latest event and a count of new messages. The stack and your choices get the space. Click the line to open it again.
+- **Fold the whole column**: opponents' boards use the full width. The stack and your choices slide in beside your own board when something happens or you have to act, and leave again. They never cover a card.
+- **One button** next to Menu, or the **C** key, goes through the settings. It is also in the table menu and in Settings, and this computer remembers it.
+- **Cards change size only when you press it**, never when the column slides in. Phones and upright tablets keep their own layout.
+
 ### Bot speed and step by step
 - **Pick how fast bots play:** Fast, Normal (as before), Relaxed or Step by step. It is next to the bot difficulty everywhere you start a bot game, in Settings, and in the table menu during a game.
 - **Step by step** stops after each bot play, shows the card and what happened, and waits for Next or Space. "Play out turn" skips to the end of that turn. You are still asked whenever you can act.

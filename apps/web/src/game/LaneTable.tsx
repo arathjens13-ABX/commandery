@@ -34,6 +34,7 @@ import { playerMarks, type PlayerMark } from './playerMarks';
 import { Playmat } from './Playmat';
 import { LifeOrb, Portrait } from './WarTable';
 import { pendingVerb } from './turnCues';
+import { useLaneMode } from './laneFold';
 import { nextStep, SIZE_STEPS, steadyWidth } from './steadySize';
 import { Piles, ZonedBattlefield } from './Zones';
 
@@ -260,7 +261,7 @@ export function EventText({ e }: { e: FeedEvent }) {
   return <><EventLine text={e.text} e={e} />{e.count > 1 && !e.counted && <b className="nx-ev-n">×{e.count}</b>}{e.detail && <span className="nx-ev-why" title={plainLog(e.detail, e.entry.refs, (id) => id)}><EventLine text={e.detail} e={e} /></span>}</>;
 }
 
-function EventLine({ text, e }: { text: string; e: FeedEvent }) {
+function EventLine({ text, e, plain = false }: { text: string; e: FeedEvent; plain?: boolean }) {
   const g = useGame();
   const byId = useCardCache((s) => s.byId);
   return (
@@ -271,6 +272,7 @@ function EventLine({ text, e }: { text: string; e: FeedEvent }) {
         const o = g.view.objects[t.id];
         const c = t.ref?.cardId ? byId[t.ref.cardId] : undefined;
         const d = o ? g.cardOf(o) : c ? displayFromClient(c, t.ref?.faceIndex ?? 0) : null;
+        if (plain) return <span key={i} className="nx-link">{o?.name ?? t.ref?.name ?? t.id}</span>;
         return <span key={i} className="nx-link" {...hoverProps(d)} onClick={() => o && g.onObjectClick(t.id)}>{o?.name ?? t.ref?.name ?? t.id}</span>;
       })}
     </>
@@ -280,7 +282,7 @@ function EventLine({ text, e }: { text: string; e: FeedEvent }) {
 type FeedTab = 'all' | 'chat' | 'game';
 const PAGE = 90;
 
-export function TableFeed({ lines, log, since, label, onSend, onPing, onTab, extra, extraBody }: {
+export function TableFeed({ lines, log, since, label, onSend, onPing, onTab, extra, extraBody, folded = false, onFold, onUnfold }: {
   lines: (ChatLine & { seq?: number })[];
   log: LogEntry[];
   since?: number;
@@ -290,6 +292,9 @@ export function TableFeed({ lines, log, since, label, onSend, onPing, onTab, ext
   onTab?(): void;
   extra?: ReactNode;
   extraBody?: ReactNode;
+  folded?: boolean;
+  onFold?(): void;
+  onUnfold?(): void;
 }) {
   const v = useGame().view;
   const [tab, setTab] = useState<FeedTab>('all');
@@ -330,24 +335,43 @@ export function TableFeed({ lines, log, since, label, onSend, onPing, onTab, ext
   }, [evs, all, lines, tab, since]);
   const nLines = lines.length;
   const lastN = useRef(nLines);
-  const chatShown = !extraBody && tab !== 'game';
+  const chatShown = !folded && !extraBody && tab !== 'game';
   const readN = useRef(nLines);
   if (chatShown) readN.current = nLines;
   const missed = nLines - readN.current;
+  const pid = (name: string) => v.players.find((p) => p.name === name)?.id;
+  const readTo = useRef(lines.at(-1));
+  if (chatShown) readTo.current = lines.at(-1);
+  const waiting = lines.slice(readTo.current ? lines.indexOf(readTo.current) + 1 : 0).filter((l) => !l.system && (!v.you || pid(l.from) !== v.you)).length;
+  const latest = useMemo(() => (folded ? condenseLog(log.slice(-60), (id) => playerName(v, id)).at(-1) : undefined), [folded, log, v]);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
     if (stick.current) { el.scrollTop = el.scrollHeight; setUnread(0); } else if (nLines > lastN.current) setUnread((n) => n + nLines - lastN.current);
     lastN.current = nLines;
-  }, [rows, nLines]);
+  }, [rows, nLines, folded]);
   useEffect(() => {
     const el = box.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => { if (stick.current) el.scrollTop = el.scrollHeight; });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [extraBody]);
-  const pid = (name: string) => v.players.find((p) => p.name === name)?.id;
+  }, [extraBody, folded]);
+  if (folded) {
+    const said = lines.at(-1);
+    const chat = said && (at.current[nLines - 1] ?? 0) >= (latest?.entry.seq ?? 0) ? said : undefined;
+    return (
+      <section className="nx-feed nx-folded" aria-label="Chat and game events">
+        <button type="button" title="Open the chat and the log" aria-label={`Open the chat and the log${waiting ? `, ${waiting} new message${waiting === 1 ? '' : 's'}` : ''}`} onClick={onUnfold}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 15l6-6 6 6" /></svg>
+          <span className="nx-latest" key={chat ? `c${nLines}` : latest?.entry.seq}>
+            {chat ? <>{!chat.system && <b style={{ color: seatColor(v, pid(chat.from)) }}>{chat.from}: </b>}{chat.text.replace(/^\/me /, '')}</> : latest ? <EventLine text={latest.text} e={latest} plain /> : 'Chat and log'}
+          </span>
+          {waiting > 0 && <span className="nx-missed" aria-hidden>{waiting}</span>}
+        </button>
+      </section>
+    );
+  }
   return (
     <section className="nx-feed" aria-label="Chat and game events">
       <div className="nx-tabs">
@@ -355,6 +379,7 @@ export function TableFeed({ lines, log, since, label, onSend, onPing, onTab, ext
           {(['all', 'chat', 'game'] as const).map((t) => <button key={t} type="button" aria-pressed={!extraBody && tab === t} onClick={() => { setTab(t); stick.current = true; onTab?.(); }}>{t === 'all' ? 'All' : t === 'chat' ? 'Chat' : 'Game'}{t === 'chat' && missed > 0 && <span className="nx-missed" aria-label={`${missed} new`}>{missed}</span>}</button>)}
         </div>
         {extra}
+        {onFold && <button type="button" className="nx-fold" title="Fold the chat to one line" aria-label="Fold the chat to one line" onClick={onFold}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 9l6 6 6-6" /></svg></button>}
       </div>
       {!extraBody && tab === 'game' && (
         <div className="nx-filter" role="group" aria-label="Log filter">
@@ -388,8 +413,11 @@ export function TableFeed({ lines, log, since, label, onSend, onPing, onTab, ext
 }
 
 // ------------------------------------------------------------------ seats ----
-function FitField({ children, dep, max, zones = false, min = 30 }: { children: ReactNode; dep: unknown; max: number; zones?: boolean; min?: number }) {
+function FitField({ children, dep, max, zones = false, min = 30, still = false }: { /** same room with the column folded */ still?: boolean; children: ReactNode; dep: unknown; max: number; zones?: boolean; min?: number }) {
   const ref = useRef<HTMLDivElement>(null);
+  const wide = useLaneMode() === 'column' && !still;
+  const was = useRef(wide);
+  const [settled, settle] = useState(0);
   const held = useRef({ screen: '', room: 0, across: 0, step: 0, chips: 0, before: 0, until: 0 });
   useLayoutEffect(() => {
     const el = ref.current;
@@ -397,7 +425,7 @@ function FitField({ children, dep, max, zones = false, min = 30 }: { children: R
     let retry = 0;
     const fit = () => {
       const h = held.current;
-      const screen = `${window.innerWidth}x${window.innerHeight}`;
+      const screen = `${window.innerWidth}x${window.innerHeight}${wide ? ' wide' : ''}`;
       if (h.screen !== screen) held.current = { screen, room: 0, across: 0, step: 0, chips: 0, before: 0, until: 0 };
       const st = held.current;
       const known = el.parentElement?.querySelector<HTMLElement>(':scope > .known-hand');
@@ -438,7 +466,13 @@ function FitField({ children, dep, max, zones = false, min = 30 }: { children: R
     ro.observe(el);
     if (el.firstElementChild) ro.observe(el.firstElementChild);
     return () => { ro.disconnect(); clearTimeout(retry); };
-  }, [dep, max, min, zones]);
+  }, [dep, max, min, zones, wide, settled]);
+  useEffect(() => {
+    if (was.current === wide) return;
+    was.current = wide;
+    const t = requestAnimationFrame(() => { held.current.screen = ''; settle((n) => n + 1); });
+    return () => cancelAnimationFrame(t);
+  }, [wide]);
   return <div className="nx-fit" ref={ref}><div>{children}</div></div>;
 }
 
@@ -520,7 +554,7 @@ export function Seat({ p, me = false }: { p: PlayerView; me?: boolean }) {
       </header>
       {me && <CommandSpot p={p} />}
       {!me && <KnownHand pid={p.id} />}
-      <FitField dep={dep} zones={me && zoned} max={me ? 118 : v.players.length === 2 ? 112 : 96}>{me && zoned ? <ZonedBattlefield pid={p.id} /> : <Battlefield pid={p.id} />}</FitField>
+      <FitField still={me} dep={dep} zones={me && zoned} max={me ? 118 : v.players.length === 2 ? 112 : 96}>{me && zoned ? <ZonedBattlefield pid={p.id} /> : <Battlefield pid={p.id} />}</FitField>
       {dmg && <CommanderDamage p={p} onClose={() => setDmg(false)} />}
       {zoom && (
         <Modal title={`${p.name}: battlefield`} onClose={() => setZoom(false)} wide>
