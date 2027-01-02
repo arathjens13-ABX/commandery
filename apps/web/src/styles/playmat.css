@@ -15,12 +15,12 @@
 }
 .mat::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--mat-base) var(--veil), transparent); }
 .nx .mat { --at-x: 62cqw; }
-.nx .pos-opp > .mat { --at-y: 64cqh; }
+.nx .pos-opp > .mat { --at-y: 64cqh; --veil: 34%; }
 .nx .pos-me > .mat { left: 190px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 60px); mask-image: linear-gradient(90deg, transparent, #000 60px); }
-.nx .pos-opp > .mat::after { background: linear-gradient(color-mix(in srgb, var(--mat-base) 80%, transparent) 84px, color-mix(in srgb, var(--mat-base) var(--veil), transparent) 150px); }
+.nx .pos-opp > .mat::after { background: linear-gradient(color-mix(in srgb, var(--mat-base) 80%, transparent) 110px, color-mix(in srgb, var(--mat-base) var(--veil), transparent) 180px); }
 .nx .nx-seat:has(> .mat) { --wt-dim: color-mix(in srgb, var(--wt-ink) 88%, var(--mat-base, var(--wt-felt2))); }
 .nx .nx-seat:has(> .mat) :is(.bz-label, .bf-empty, .cz-why, .cz-tax) { color: var(--wt-ink); text-shadow: 0 0 3px var(--wt-felt2), 0 0 8px var(--wt-felt2); }
-[data-app-theme='atlas'] .mat, [data-app-theme='clean'][data-mode='light'] .mat { --veil: 64%; --glare: 1.1; }
+[data-app-theme='atlas'] .mat, [data-app-theme='clean'][data-mode='light'] .mat { --veil: 64%; --glare: 1.1; } :is([data-app-theme='atlas'], [data-app-theme='clean'][data-mode='light']) .nx .pos-opp > .mat { --veil: 48%; }
 .table-phone .mat { inset: 0; }
 .table-phone .mat-near { --w: min(150cqw, 720px); top: 56px; -webkit-mask-image: linear-gradient(transparent, #000 18%, #000 72%, transparent); mask-image: linear-gradient(transparent, #000 18%, #000 72%, transparent); }
 .table-phone .mat::after { background: linear-gradient(color-mix(in srgb, var(--mat-base) 76%, transparent) 90px, color-mix(in srgb, var(--mat-base) var(--veil), transparent) 190px); }
