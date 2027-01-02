@@ -5,6 +5,13 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Back to main phase
+- **"Back to main phase"** takes you out of combat in one press, with everything as it was when you left your first main phase. It is there until you confirm your attackers.
+- **Against bots** it always works at once. With other people it works at once if nothing has happened since. After a trigger, a response or a change made by hand, the button says "Ask to go back to main phase" and the table has to allow it.
+- **Rated games** don't have it, the same as Undo.
+- **Undo has no 10-second wait** when you only play bots.
+- **Undo no longer brings back** a player who conceded after the move being undone.
+
 ### Keep or mulligan
 - **Your opening hand gets a verdict**: Keep, Close call or Mulligan, with the reason in a sentence, such as "Two lands plus Sol Ring: a quick start." Below it are your lands, ramp, plays by turn 3 and the colors your hand can make.
 - **"Why?"** lists the cards behind it and your chance of the next land, worked out from your own deck.

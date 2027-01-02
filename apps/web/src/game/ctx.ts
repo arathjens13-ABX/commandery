@@ -27,6 +27,8 @@ export interface GameCtxValue {
   manual(op: ManualOp): void;
   clockFor(pid: PlayerId): { bankMs?: number; running: boolean; remainingMs: number | null; connected?: boolean };
   pickMode: { kind: 'attach'; card: ObjectId } | null;
+  /** Leave combat before attacking */
+  backToMain?(): void;
   phone: boolean;
   /** Phone held sideways */
   landscape: boolean;

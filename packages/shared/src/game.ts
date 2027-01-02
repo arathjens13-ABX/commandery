@@ -240,6 +240,8 @@ export interface GameView {
   dealt?: Record<PlayerId, string>;
   /** Guided first game: the coach is on and there is no clock */
   guided?: boolean;
+  /** Back to main phase 1: at once, or after asking the table */
+  backToMain?: 'now' | 'ask';
 }
 
 export type PendingView =

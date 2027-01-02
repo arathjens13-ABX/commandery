@@ -225,7 +225,7 @@ export type ClientMsg = { rid?: number } & (
   | { t: 'getReplay'; gameId: string; hideHands?: boolean }
   | { t: 'myGames' }
   | { t: 'getGameDecks'; gameId: string }
-  | { t: 'undo'; gameId: string; action: 'request' | 'allow' | 'deny' | 'cancel' }
+  | { t: 'undo'; gameId: string; action: 'request' | 'back' | 'allow' | 'deny' | 'cancel' }
   | { t: 'reportCard'; gameId: string; card: CardReportRef | null; note: string; seen: ReportSeen | null }
   | { t: 'getLadder'; format: FormatId; kind?: LadderKind; season?: number }
   | { t: 'getMeta'; format: FormatId; period?: string; bracket?: number | null; games?: MetaGames }
@@ -273,7 +273,8 @@ export type ServerMsg = { rid?: number } & (
   | {
       t: 'undo';
       gameId: string;
-      state: { by: PlayerId; byName: string; waitingOn: PlayerId[]; waitingNames: string[]; expiresAt: number } | null;
+      state: { by: PlayerId; byName: string; waitingOn: PlayerId[]; waitingNames: string[]; expiresAt: number; back?: boolean } | null;
+      back?: boolean;
       outcome?: 'done' | 'denied' | 'expired' | 'cancelled';
       who?: string;
     }

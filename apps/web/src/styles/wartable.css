@@ -711,6 +711,7 @@ button.wt-chip:hover { border-color: var(--wt-brass); color: var(--wt-ink); }
 .deckstats-h { font: 700 10px var(--font); letter-spacing: .1em; text-transform: uppercase; color: var(--wt-faint, var(--muted)); }
 .deckstats-n { display: inline-block; min-width: 16px; text-align: right; color: var(--teal); font-variant-numeric: tabular-nums; }
 .undo-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.back-to-main { align-self: flex-start; }
 
 .wt-top:has(> .replay-ctl) { flex-wrap: wrap; }
 .replay-ctl { flex: 1 0 100%; min-width: 0; flex-wrap: wrap; }

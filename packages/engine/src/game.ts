@@ -38,6 +38,7 @@ export class GameImpl implements Game {
   private sliceMs = 0;
   private sliceEnd = 0;
   private waiting = false;
+  private left: { player: PlayerId; at: number; turn: number; seq: number; rng: string; quiet: boolean } | null = null;
   private readonly conceded = new Set<PlayerId>();
 
   constructor(cfg: GameConfig) {
@@ -174,6 +175,23 @@ export class GameImpl implements Game {
     return this.pend?.aux;
   }
 
+  /** Main phase 1 left for combat */
+  private noteMain(player: PlayerId, d: Decision, r: DecisionResponse): void {
+    const s = this.g.s;
+    const pass = d.kind === 'priority' && r.kind === 'action' && d.actions.find((a) => a.id === r.actionId)?.type === 'pass';
+    if (d.kind === 'declareAttackers') this.left = null;
+    else if (s.step === 'main1' && d.player === s.activePlayer) {
+      if (!pass) this.left = null;
+      else if (!s.stack.length) this.left = { player, at: this.inputs.length - 1, turn: s.turn, seq: s.nextSeq, rng: JSON.stringify(s.rng), quiet: true };
+    } else if (!pass && this.left) this.left.quiet = false;
+  }
+  mainExit(): { player: PlayerId; at: number; quiet: boolean } | null {
+    const e = this.left;
+    const s = this.g.s;
+    if (!e || this.waiting || this.isOver() || e.turn !== s.turn || !['beginCombat', 'declareAttackers'].includes(s.step) || (s.turnInfo.tally?.combats ?? 0) !== 1) return null;
+    return { player: e.player, at: e.at, quiet: e.quiet && !s.stack.length && !s.pending.length && s.nextSeq === e.seq && JSON.stringify(s.rng) === e.rng };
+  }
+
   respond(player: PlayerId, decisionId: number, response: DecisionResponse): InputResult {
     if (this.ended || this.g.finished()) return { ok: false, error: 'game is over' };
     const p = this.pend;
@@ -185,6 +203,7 @@ export class GameImpl implements Game {
     const err = validateResponse(this.g, p.decision, p.aux, response);
     if (err) return { ok: false, error: err };
     this.inputs.push({ player, type: 'respond', decisionId, response });
+    this.noteMain(player, p.decision, response);
     this.g.loop.answered(this.g, p.decision, response);
     this.g.combo.saw(this.g, p.decision, response);
     this.pend = null;
@@ -231,6 +250,8 @@ export class GameImpl implements Game {
     const perm = checkManualPermission(this.g, p, player, op);
     if (perm.ok === false) return { ok: false, error: perm.error };
     this.inputs.push({ player, type: 'manual', op });
+    if (this.g.s.step === 'main1') this.left = null;
+    else if (this.left) this.left.quiet = false;
     this.g.loop.reset();
     this.g.combo.reset();
     this.suspended = p;
@@ -255,6 +276,7 @@ export class GameImpl implements Game {
     const pl = this.g.s.players.find((x) => x.id === player);
     if (!pl || pl.status !== 'playing') return { ok: false, error: 'not in the game' };
     this.inputs.push({ player, type: 'concede' });
+    if (this.left) this.left.quiet = false;
     this.conceded.add(player);
     this.applyConcessions();
     return { ok: true };
@@ -289,6 +311,7 @@ export class GameImpl implements Game {
     const err = validateResponse(this.g, p.decision, p.aux, resp);
     if (err) return { ok: false, error: `no valid default: ${err}` };
     this.inputs.push({ player: p.player, type: 'timeout', decisionId: p.decision.id });
+    this.noteMain(p.player, p.decision, resp);
     this.g.loop.answered(this.g, p.decision, resp);
     this.g.combo.saw(this.g, p.decision, resp);
     this.pend = null;
