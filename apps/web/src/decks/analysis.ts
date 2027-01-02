@@ -3,11 +3,13 @@ import type { ClientCard, Color, DeckList } from '@commandery/shared';
 import { parseManaCost } from '../lib/mana';
 
 export const COLORS: Color[] = ['W', 'U', 'B', 'R', 'G'];
+/** What these checks read of a card */
+export type CardText = Pick<ClientCard, 'types' | 'subtypes'> & { faces: { oracle: string }[] };
 export type Lookup = (name: string) => ClientCard | undefined;
 
 const BASIC_LAND_COLOR: Record<string, Color> = { plains: 'W', island: 'U', swamp: 'B', mountain: 'R', forest: 'G' };
 
-function rules(card: ClientCard): string {
+export function rules(card: CardText): string {
   return card.faces
     .map((f) => f.oracle)
     .join('\n')
@@ -15,7 +17,7 @@ function rules(card: ClientCard): string {
     .toLowerCase();
 }
 
-export function producedColors(card: ClientCard): Color[] {
+export function producedColors(card: CardText): Color[] {
   const out = new Set<Color>();
   const isLand = card.types.includes('land');
   if (isLand) for (const s of card.subtypes) { const c = BASIC_LAND_COLOR[s.toLowerCase()]; if (c) out.add(c); }
@@ -31,7 +33,7 @@ export function producedColors(card: ClientCard): Color[] {
   return COLORS.filter((c) => out.has(c));
 }
 
-export function isManaSource(card: ClientCard): boolean {
+export function isManaSource(card: CardText): boolean {
   if (producedColors(card).length) return true;
   const text = rules(card);
   return /\{t\}[^.\n]*?\badd\b[^.\n]*\{[c0-9wubrg]\}/.test(text) || /\{t\}[^.\n]*?\badd\b[^.\n]*(mana|any)/.test(text);
@@ -39,7 +41,7 @@ export function isManaSource(card: ClientCard): boolean {
 
 export type CardTag = 'ramp' | 'draw' | 'removal' | 'wipe';
 
-export function cardTags(card: ClientCard | undefined): Set<CardTag> {
+export function cardTags(card: CardText | undefined): Set<CardTag> {
   const tags = new Set<CardTag>();
   if (!card || card.types.includes('land')) return tags;
   const text = rules(card);
