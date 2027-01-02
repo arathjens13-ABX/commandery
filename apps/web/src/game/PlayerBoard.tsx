@@ -16,6 +16,7 @@ import { KnownHand, LibraryTop } from './Reveals';
 import { ShownLife } from './HitFx';
 import { playerMarks } from './playerMarks';
 import { CommandSpot, OppCommanders } from './CommandSpot';
+import { Playmat } from './Playmat';
 
 const MANA_KEYS = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 
@@ -148,6 +149,7 @@ export function PlayerBoard({ p, pos, summary = false }: { p: PlayerView; pos: s
       data-player={p.id}
       {...trig}
     >
+      {open && <Playmat p={p} />}
       <header className="seat-head" onClick={() => g.onPlayerClick(p.id)} title={hl ? 'Click to select this player' : undefined}>
         <div className="seat-row1">
           <span className={cx('dot', hasPriority && 'dot-prio')} title={hasPriority ? 'Has priority' : pendingPlayer ? 'Decision pending' : ''} />

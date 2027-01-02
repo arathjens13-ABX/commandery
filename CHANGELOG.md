@@ -5,6 +5,10 @@ What comes next is in [ROADMAP.md](ROADMAP.md).
 
 ## [Unreleased]
 
+### Commander playmats
+- **Every board shows its commander's painting** as a playmat, yours and your opponents', on computers and phones. Two commanders share the mat.
+- **Menu > Commander playmats** (also in Settings) picks everyone's, only yours or off. Text-only cards and the High Contrast table theme have none.
+
 ### Keep or mulligan
 - **Your opening hand gets a verdict**: Keep, Close call or Mulligan, with the reason in a sentence, such as "Two lands plus Sol Ring: a quick start." Below it are your lands, ramp, plays by turn 3 and the colors your hand can make.
 - **"Why?"** lists the cards behind it and your chance of the next land, worked out from your own deck.
